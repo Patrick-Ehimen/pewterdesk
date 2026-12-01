@@ -1,6 +1,7 @@
 import { alertsEn } from "./alerts/en";
 import { backtestEn } from "./backtest/en";
 import { botsEn } from "./bots/en";
+import { chartToolsEn } from "./chartTools/en";
 import { dictationEn } from "./dictation/en";
 import type { Messages } from "./en";
 import { ideasEn } from "./ideas/en";
@@ -24,6 +25,8 @@ export const messages: Messages = {
   ...ideasEn,
   // The notes panel (`notes/en.ts`).
   ...notesEn,
+  // The drawing rail's tool menus (`chartTools/en.ts`).
+  ...chartToolsEn,
   // Dictation (`dictation/en.ts`).
   ...dictationEn,
   // Notifications' newer kinds and their sounds (`alerts/en.ts`).

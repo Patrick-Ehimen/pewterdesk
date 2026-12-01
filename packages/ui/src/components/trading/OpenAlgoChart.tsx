@@ -62,7 +62,7 @@ import { favoriteChartTypes, groupedChartTypes } from "../../lib/chartTypes";
 import { drawingTemplateStore } from "../../lib/drawingTemplates";
 import { decimalsOf, formatCompact, formatNumber, formatSigned } from "../../lib/format";
 import { ALL_INTERVALS, type ChartType } from "../../lib/indicators";
-import { logoImage } from "../../lib/logo";
+import { LOGO_HEIGHT, LOGO_WIDTH, logoImage } from "../../lib/logo";
 import {
   analysisDrawings,
   asInterval,
@@ -117,6 +117,7 @@ import {
   registerHighlighterDot,
 } from "./highlighterDot";
 import { registerLineText } from "./lineText";
+import { attachPriceActionSnap, registerPriceActionTools } from "./priceActionTools";
 import { registerRangeProfile } from "./rangeProfile";
 import {
   isProfileType,
@@ -127,6 +128,7 @@ import {
 } from "./SessionProfiles";
 import { TokenIcon } from "./TokenIcon";
 import { attachTemplateManager } from "./templateManager";
+import { attachToolMenu } from "./toolMenu";
 import {
   type Profiles,
   registerVisibleRangeProfile,
@@ -1026,6 +1028,7 @@ export function OpenAlgoChart({
     registerProfileChartTypes();
     registerLineText();
     registerRangeProfile();
+    registerPriceActionTools();
     registerHighlighterDot();
     registerToolShortcuts();
     registerFrameFilter();
@@ -1483,21 +1486,27 @@ export function OpenAlgoChart({
     );
   }, [widget, fills, interval, loaded, themed]);
 
-  // Our logo in the chart's corner, in the theme's colours. The library's own
-  // words and link are its; the mark here is only a mark.
+  // Our mark in the chart's corner, in the theme's colours, with the wordmark
+  // beside it while it's pointed at, as TradingView's does. The library can
+  // unroll a label itself, but then paints the mark in one ink; so the mark
+  // is swapped for the whole logo here instead, both in their own colours.
+  // The library's own words and link are its; ours opens nothing.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `themed` recolours it
   useEffect(() => {
     const host = hostRef.current;
     if (!widget || !host || widget.isDestroyed) return;
     const { chart } = widget;
+    const height = compact ? 28 : 34;
+    const margin = 10;
+    let shown = false;
     const put = () => {
       const t = tokens(host);
       chart.setBranding({
-        src: logoImage({ pewter: t.text, accent: t.brass, text: t.line }, compact),
+        src: logoImage({ pewter: t.text, accent: t.brass, text: t.line }, !shown),
         position: "bottom-left",
-        height: compact ? 22 : 26,
-        margin: 10,
-        opacity: 0.8,
+        height,
+        margin,
+        opacity: 0.85,
         padding: 0,
         background: "none",
         borderColor: "none",
@@ -1506,7 +1515,33 @@ export function OpenAlgoChart({
       });
     };
     put();
-    return chart.on("state:restore:end", put);
+    const offRestore = chart.on("state:restore:end", put);
+
+    // Whether the pointer is on it: the mark at rest, the whole logo once shown.
+    const area = widget.root.querySelector("canvas")?.parentElement;
+    const over = (e: PointerEvent) => {
+      const plot = chart.plotRect(chart.primaryPaneIndex());
+      if (!area || !plot) return false;
+      const at = area.getBoundingClientRect();
+      const x = e.clientX - at.left - plot.left - margin;
+      const y = e.clientY - at.top - plot.top - (plot.height - margin - height);
+      const width = shown ? (height * LOGO_WIDTH) / LOGO_HEIGHT : height;
+      return x >= -4 && x <= width + 4 && y >= -4 && y <= height + 4;
+    };
+    const set = (on: boolean) => {
+      if (on === shown) return;
+      shown = on;
+      put();
+    };
+    const onMove = (e: PointerEvent) => set(over(e));
+    const onLeave = () => set(false);
+    area?.addEventListener("pointermove", onMove);
+    area?.addEventListener("pointerleave", onLeave);
+    return () => {
+      offRestore();
+      area?.removeEventListener("pointermove", onMove);
+      area?.removeEventListener("pointerleave", onLeave);
+    };
   }, [widget, themed, compact]);
 
   useEffect(() => (widget ? attachDragDraw(widget) : undefined), [widget]);
@@ -1514,6 +1549,8 @@ export function OpenAlgoChart({
   useEffect(() => (widget ? attachHighlighterWidths(widget) : undefined), [widget]);
   useEffect(() => (widget ? attachChartShortcuts(widget) : undefined), [widget]);
   useEffect(() => (widget ? attachTemplateManager(widget) : undefined), [widget]);
+  useEffect(() => (widget ? attachToolMenu(widget) : undefined), [widget]);
+  useEffect(() => (widget ? attachPriceActionSnap(widget) : undefined), [widget]);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const [newsCard, setNewsCard] = useState<{

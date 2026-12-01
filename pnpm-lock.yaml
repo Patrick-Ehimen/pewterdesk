@@ -126,8 +126,8 @@ importers:
         specifier: ^5.2.1
         version: 5.2.1
       openalgo-charts:
-        specifier: 2.6.9
-        version: 2.6.9
+        specifier: 2.7.5
+        version: 2.7.5
       react-icons:
         specifier: ^5.7.0
         version: 5.7.0(react@19.3.1)
@@ -952,8 +952,8 @@ packages:
     resolution: {integrity: sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA==}
     engines: {node: '>=14.0.0'}
 
-  openalgo-charts@2.6.9:
-    resolution: {integrity: sha512-NGtU5MfgCU8DYVlgKCYXbY/IkCYemyj+E8qEs3krrWr4edryshrEDveSGJE46fOmOcdWqCO/SnLwGlDbdhVqJQ==}
+  openalgo-charts@2.7.5:
+    resolution: {integrity: sha512-ncgxm9YEvzda1qm5Cbmtttn+xT53SGT/c485XK8YKUMLhflSQ0fVTvgom95UxEQDlY6xPsAvei03bFkVpVwj9g==}
     engines: {node: '>=20'}
 
   ox@0.9.3:
@@ -2082,7 +2082,7 @@ snapshots:
 
   on-exit-leak-free@2.1.2: {}
 
-  openalgo-charts@2.6.9: {}
+  openalgo-charts@2.7.5: {}
 
   ox@0.9.3(typescript@7.0.2):
     dependencies:

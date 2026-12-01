@@ -811,7 +811,7 @@ timeframe ticks (`lib/drawingFrames.ts`: the library's one unbroken range, and t
 in it kept on the drawing's `props`, left out by `frameFilter.ts`, which wraps every tool)
 and an alert, which opens the alerts dialog on the drawing's
 readings (`drawingPrice`, `AlertPreset`; a plain price alert fixed when it's set,
-not on a converted chart, nor on Multi-chart). Line tools paint their words along the line (`lineText.ts`, wrapping the library's tools), with the rectangle's text settings (all but inside / outside): left, center or right along the line, and above it, below it, or on it, where the line breaks for them. The fixed range volume profile (`rangeProfile.ts`, wrapping the library's tool) draws up and down volume side by side in two colours of the trader's, one line at the point of control, paler rows outside the value area and a background over the range, from `lib/volumeProfile.ts`. A drawing's dialog changes it as you go, so it gets a Cancel of ours, which puts back what the drawing held on opening (`ChartColors.tsx`, `lib/drawingRevert.ts`). Double-click
+not on a converted chart, nor on Multi-chart). Line tools paint their words along the line (`lineText.ts`, wrapping the library's tools), with the rectangle's text settings (all but inside / outside): left, center or right along the line, and above it, below it, or on it, where the line breaks for them. The fixed range volume profile (`rangeProfile.ts`, wrapping the library's tool) draws up and down volume side by side in two colours of the trader's, one line at the point of control, paler rows outside the value area and a background over the range, from `lib/volumeProfile.ts`. The rail's Fibonacci menu has a Price action section of our own (`priceActionTools.ts`, the arithmetic in `lib/priceAction.ts`): a Fair Value Gap, an Order Block and Liquidity, each placed on a candle and snapped to what the candles show (the three-candle gap, the candle's range, its high or low), marked once price fills, breaks or sweeps it; they draw only. Its menus have a search, counted sections and a card on what each tool does (`toolMenu.ts`). A drawing's dialog changes it as you go, so it gets a Cancel of ours, which puts back what the drawing held on opening (`ChartColors.tsx`, `lib/drawingRevert.ts`). Double-click
 a starred tool to keep it armed; right-click to take it off the bar. Drawing tools have keys while the pointer is on a chart
 (`chartShortcuts.ts`): the library's five (Alt+T, H, J, V, C) and more given
 the same way (a tool's `shortcut`, so the widget binds them and its "?"
@@ -821,8 +821,9 @@ its keymap; Settings › Hotkeys lists them (`drawing` in `lib/hotkeys.ts`). A t
 the drag runs, for the library's preview, which places the points itself on release). Colours in the chart open our own picker (`ChartColors.tsx`, `lib/chartColors.ts`:
 a grid, a custom colour, opacity, no recent list) in place of the library's,
 and a selected drawing's toolbar gains fill and text colours. The price axis has a currency menu (`ChartCurrency.tsx`, `FxSource`, `lib/fxRates.ts`):
-history at each month's rate, live candles at today's, USDT and USDC as dollars. The chart's corner carries our logo in the theme's colours (`logoImage` in
-`lib/logo.ts`, the library's own words and link cleared: it opens nothing). The library's top bar, status line,
+history at each month's rate, live candles at today's, USDT and USDC as dollars. The chart's corner carries our mark in the theme's colours, the name
+unrolling beside it on hover (`logoImage` in `lib/logo.ts`, the library's
+own words and link cleared: it opens nothing). The library's top bar, status line,
 symbol search, side panels and alerts are off, and its colours come from the
 theme's tokens. On the Trade page its layout is kept in this machine's
 browser storage; a multi-chart cell keeps its layout in the cell

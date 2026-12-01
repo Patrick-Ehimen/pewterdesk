@@ -9291,11 +9291,6 @@ button.pd-drawer-exit:hover {
   padding: 6px 0;
   border-radius: 6px;
 }
-.pd-oachart-chart .oac-widget .oac-fly__row {
-  gap: 10px;
-  padding: 6px 10px 6px 12px;
-  border-radius: 0;
-}
 .pd-oachart-chart .oac-widget .oac-ctx {
   padding: 6px 0;
   border-radius: 6px;
@@ -9803,4 +9798,213 @@ button.pd-drawer-exit:hover {
 .pd-color-aligns button[aria-pressed="true"] {
   color: var(--pd-float-on, var(--pd-brass-text));
   background: color-mix(in srgb, var(--pd-brass) 24%, transparent);
+}
+
+/* A tool menu (`toolMenu.ts`): a search over the tools, sections with a rule
+   and a count, each tool's icon on a tile, a count at the foot, and a card
+   beside the tool pointed at. */
+.pd-oachart-chart .oac-widget .oac-fly.pd-fly {
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row[hidden],
+.pd-oachart-chart .oac-widget .pd-fly .oac-head[hidden] {
+  display: none;
+}
+.pd-oachart-chart .oac-widget .pd-fly__find {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--oac-bd-soft);
+  color: var(--oac-faint);
+  cursor: text;
+}
+.pd-oachart-chart .oac-widget .pd-fly__find:focus-within {
+  color: var(--oac-mut);
+}
+.pd-oachart-chart .oac-widget .pd-fly .pd-fly__find > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.pd-oachart-chart .oac-widget .pd-fly .pd-fly__find > input,
+.pd-oachart-chart
+  .oac-widget
+  .pd-fly
+  .pd-fly__find
+  > input[type]:is(:focus, :focus-visible, :hover) {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  color: var(--oac-tx);
+  font-size: 13px;
+}
+.pd-oachart-chart .oac-widget .pd-fly .pd-fly__find > input::placeholder {
+  color: var(--oac-faint);
+}
+.pd-oachart-chart .oac-widget .pd-fly__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 8px;
+}
+.pd-oachart-chart .oac-widget .pd-fly__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--oac-faint);
+}
+.pd-oachart-chart .oac-widget .pd-fly__rule {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--oac-bd-soft);
+}
+.pd-oachart-chart .oac-widget .pd-fly__badge {
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--oac-bd-soft);
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--oac-mut);
+}
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row {
+  gap: 12px;
+  min-height: 38px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--oac-tx);
+  cursor: pointer;
+  user-select: none;
+  pointer-events: auto;
+}
+/* The row is what's pointed at, wherever on it: its words never take the
+   pointer (no text cursor, no hover lost between them); the star does. */
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row > :not(.oac-fly__star) {
+  pointer-events: none;
+}
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row:is(:hover, :focus-visible) {
+  background: var(--oac-elev-2);
+  outline: none;
+}
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row[aria-checked="true"] {
+  background: var(--oac-on-bg);
+}
+/* Each tool's icon on a tile: a raised face, lit from above, the line art
+   bright on it. No colour: the tiles stand out by light alone. */
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row > .oac-glyph,
+.pd-oachart-chart .oac-widget .pd-fly-card .pd-fly-card__tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid color-mix(in srgb, var(--oac-tx) 12%, transparent);
+  border-radius: 8px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--oac-tx) 9%, var(--oac-panel)),
+    color-mix(in srgb, var(--oac-tx) 3%, var(--oac-panel))
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--oac-tx) 10%, transparent),
+    0 1px 2px color-mix(in srgb, black 35%, transparent);
+  color: color-mix(in srgb, var(--oac-tx) 82%, transparent);
+  transition:
+    color 0.12s,
+    border-color 0.12s,
+    background 0.12s;
+}
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row > .oac-glyph > svg,
+.pd-oachart-chart .oac-widget .pd-fly-card .pd-fly-card__tile > .oac-glyph > svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.6;
+}
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row:is(:hover, :focus-visible) > .oac-glyph {
+  border-color: color-mix(in srgb, var(--oac-tx) 22%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--oac-tx) 14%, var(--oac-panel)),
+    color-mix(in srgb, var(--oac-tx) 6%, var(--oac-panel))
+  );
+  color: var(--oac-tx);
+}
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__row[aria-checked="true"] > .oac-glyph {
+  color: var(--oac-acc-2);
+}
+/* While a tool menu is open, nothing else on the chart takes the pointer:
+   the readout, the starred tools, badges and chips stay where they are. */
+.pd-oachart-stage:has(.pd-fly) > :not(.pd-oachart-chart),
+.pd-oachart-stage:has(.pd-fly) > :not(.pd-oachart-chart) * {
+  pointer-events: none;
+}
+.pd-oachart-chart .oac-widget .pd-fly .oac-fly__chord {
+  min-width: 0;
+  font-size: 11px;
+}
+.pd-oachart-chart .oac-widget .pd-fly__empty {
+  padding: 18px 16px;
+  color: var(--oac-faint);
+  text-align: center;
+}
+.pd-oachart-chart .oac-widget .pd-fly__foot {
+  flex: none;
+  padding: 8px 14px;
+  border-top: 1px solid var(--oac-bd-soft);
+  font-size: 11px;
+  color: var(--oac-faint);
+}
+.pd-oachart-chart .oac-widget .pd-fly-card {
+  position: absolute;
+  z-index: 210;
+  width: 220px;
+  padding: 10px 12px 11px;
+  background: var(--oac-panel);
+  border: 1px solid var(--oac-bd);
+  border-radius: 9px;
+  box-shadow: var(--oac-shadow);
+  pointer-events: none;
+}
+.pd-oachart-chart .oac-widget .pd-fly-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--oac-tx);
+}
+.pd-oachart-chart .oac-widget .pd-fly-card__about {
+  margin: 9px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--oac-bd-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--oac-mut);
 }
