@@ -5,6 +5,11 @@ export interface VenueInfo {
   label: string;
   /** Opened when the saved market isn't listed (or on first run). */
   defaultMarket: string;
+  /**
+   * The quote asset its perpetuals mostly trade in, and so the one a list of
+   * coins picks first: USDT, or USDC where the venue settles in it.
+   */
+  quote: "USDT" | "USDC";
   /** Base-tier perp fees (taker / maker), for the order ticket. */
   fees: { taker: number; maker: number };
   /** The venue's default cap on how far a market order may fill from the touch. */
@@ -25,6 +30,7 @@ export const VENUES: Record<VenueId, VenueInfo> = {
   bybit: {
     label: "Bybit",
     defaultMarket: "BTCUSDT",
+    quote: "USDT",
     // Bybit's non-VIP perpetual fees.
     fees: { taker: 0.00055, maker: 0.0002 },
     // pewterdesk's own cap; Bybit's price protection varies by market.
@@ -37,6 +43,7 @@ export const VENUES: Record<VenueId, VenueInfo> = {
   hyperliquid: {
     label: "Hyperliquid",
     defaultMarket: "HYPE",
+    quote: "USDC",
     fees: { taker: 0.00045, maker: 0.00015 },
     maxSlippage: 0.08,
     majors: ["BTC", "ETH", "SOL", "BNB", "HYPE", "ASTER"],
@@ -47,6 +54,7 @@ export const VENUES: Record<VenueId, VenueInfo> = {
   binance: {
     label: "Binance",
     defaultMarket: "BTCUSDT",
+    quote: "USDT",
     // Binance's regular-tier USDⓈ-M fees.
     fees: { taker: 0.0005, maker: 0.0002 },
     // Binance refuses a limit price outside the market's band around the
@@ -60,6 +68,7 @@ export const VENUES: Record<VenueId, VenueInfo> = {
   blofin: {
     label: "BloFin",
     defaultMarket: "BTC-USDT",
+    quote: "USDT",
     // BloFin's base-tier perpetual fees.
     fees: { taker: 0.0006, maker: 0.0002 },
     // BloFin refuses a price outside its limits around the mark; Rust pulls
@@ -72,6 +81,7 @@ export const VENUES: Record<VenueId, VenueInfo> = {
   aster: {
     label: "Aster",
     defaultMarket: "BTCUSDT",
+    quote: "USDT",
     fees: { taker: 0.00035, maker: 0.0001 },
     // Aster's `marketTakeBound` for its main markets.
     maxSlippage: 0.05,
@@ -86,7 +96,7 @@ export const VENUE_IDS = Object.keys(VENUES) as VenueId[];
 
 const STORAGE_KEY = "pd.venue";
 
-const isVenue = (v: string | null): v is VenueId => VENUE_IDS.some((id) => id === v);
+export const isVenue = (v: string | null): v is VenueId => VENUE_IDS.some((id) => id === v);
 
 /** The venue last on screen, so a restart opens there. */
 export function loadVenue(): VenueId {

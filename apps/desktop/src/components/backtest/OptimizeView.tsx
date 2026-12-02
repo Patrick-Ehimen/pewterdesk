@@ -21,6 +21,10 @@ interface AxisDraft {
   by: number;
 }
 
+/** A setting's name: its own label (a graph node's), or the template's word for it. */
+const nameOf = (spec: ParamSpec | undefined, name: string) =>
+  spec?.label ?? t(`bt.p.${name}` as "bt.p.fast");
+
 const shown = (spec: ParamSpec | undefined, v: number) =>
   spec?.kind === "pct" ? `${Number((v * 100).toFixed(2))}%` : String(Number(v.toFixed(4)));
 
@@ -64,7 +68,7 @@ function AxisForm({
         >
           {specs.map((s) => (
             <option key={s.name} value={s.name}>
-              {t(`bt.p.${s.name}` as "bt.p.fast")}
+              {nameOf(s, s.name)}
             </option>
           ))}
         </select>
@@ -286,7 +290,7 @@ export function OptimizeView({
                 <tr>
                   <th>
                     {done.y
-                      ? `${t(`bt.p.${done.y.param}` as "bt.p.fast")} ↓ / ${t(`bt.p.${done.x.param}` as "bt.p.fast")} →`
+                      ? `${nameOf(ySpec, done.y.param)} ↓ / ${nameOf(xSpec, done.x.param)} →`
                       : ""}
                   </th>
                   {[...new Set(done.cells.map((c) => c.x))].map((v) => (
@@ -297,11 +301,7 @@ export function OptimizeView({
               <tbody>
                 {[...new Set(done.cells.map((c) => c.y))].map((yv) => (
                   <tr key={String(yv)}>
-                    <th>
-                      {yv === undefined
-                        ? t(`bt.p.${done.x.param}` as "bt.p.fast")
-                        : shown(ySpec, yv)}
-                    </th>
+                    <th>{yv === undefined ? nameOf(xSpec, done.x.param) : shown(ySpec, yv)}</th>
                     {done.cells
                       .filter((c) => c.y === yv)
                       .map((c) => (

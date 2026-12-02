@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { LuSearch } from "react-icons/lu";
 import { venueClient } from "../../api/venueClient";
 import { fullRules } from "../../lib/rules";
+import { outline } from "../../lib/strategyGraph";
 import { condText } from "./ruleText";
 
 export const pct = (v: number, dp = 1, sign = true) =>
@@ -47,6 +48,22 @@ const Tok = ({ children }: { children: ReactNode }) => <span className="lab-tok"
 /** The strategy, read out as a sentence, its settings marked. */
 export function Sentence({ config }: { config: StrategyConfig }) {
   switch (config.template) {
+    case "graph": {
+      // Its flow in words, the first few steps.
+      const said = outline(config).slice(0, 6);
+      return (
+        <>
+          {t("bt.g.sentence", { nodes: config.nodes.length })}{" "}
+          {said.map((l, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines have no ids; their order is what they are
+            <span key={i}>
+              {i > 0 ? " → " : ""}
+              <Tok>{l.text}</Tok>
+            </span>
+          ))}
+        </>
+      );
+    }
     case "ema":
       return (
         <>
