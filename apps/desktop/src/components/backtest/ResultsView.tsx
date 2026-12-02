@@ -12,14 +12,24 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { LuCheck, LuChevronDown, LuCircleAlert, LuInfo, LuPlay } from "react-icons/lu";
+import {
+  LuCheck,
+  LuChevronDown,
+  LuCircleAlert,
+  LuInfo,
+  LuPanelLeftClose,
+  LuPanelRightClose,
+  LuPlay,
+} from "react-icons/lu";
 import {
   allMarkets,
+  breakdown,
   LAB_INTERVALS,
   type LabInterval,
   type LabStrategy,
@@ -27,16 +37,12 @@ import {
   periodRange,
   type RunStats,
   stats,
-  TEMPLATES,
-  type Template,
   VENUE_FEES,
 } from "../../lib/backtestLab";
 import { VENUES } from "../../lib/venues";
-import { defaultConfig } from "./BuilderView";
+import { Rail, useFold } from "./canvas/Fold";
 import {
   day,
-  dayTime,
-  held,
   MarketPicker,
   marketName,
   money,
@@ -47,8 +53,7 @@ import {
   tone,
   useVenueMarkets,
 } from "./parts";
-
-type TradeFilter = "all" | "won" | "lost" | "out";
+import { AnalyticsTab, SummaryBar, TradeLogTab } from "./ResultsTabs";
 
 const DAY = 86_400_000;
 
@@ -227,7 +232,6 @@ export function ResultsView({
   const markets = useVenueMarkets(strategy.venue);
   const name = marketName(markets, strategy.market);
   const [focus, setFocus] = useState<number | undefined>(() => s.best?.n);
-  const [filter, setFilter] = useState<TradeFilter>("all");
   const [view, setView] = useState<{ from: number; to: number }>();
   const [shown_, setShown] = useState<{ from: number; to: number }>();
   const range = periodRange(strategy, ranAt);
@@ -272,32 +276,13 @@ export function ResultsView({
         r: tr.r,
         pnl: tr.pnl,
         stop: tr.initialStop,
+        target: tr.initialTarget,
       })),
     [run],
   );
-  const shown = run.trades.filter((tr) =>
-    filter === "won"
-      ? tr.pnl > 0
-      : filter === "lost"
-        ? tr.pnl <= 0
-        : filter === "out"
-          ? tr.outOfSample
-          : true,
-  );
   const focused = run.trades.find((tr) => tr.n === focus);
-  const ratio = s.maxDrawdown < 0 ? s.buyHoldDrawdown / s.maxDrawdown : 0;
   const holdOut =
     strategy.holdOutDays > 0 && run.holdOutFrom < run.bars.length ? run.holdOutFrom : undefined;
-  // The worst and best any trade saw while open: one scale for every row's bar.
-  const extent = useMemo(() => {
-    let lo = 0;
-    let hi = 0;
-    for (const tr of run.trades) {
-      lo = Math.min(lo, tr.mae, tr.pnl);
-      hi = Math.max(hi, tr.mfe, tr.pnl);
-    }
-    return { lo, hi: hi > lo ? hi : lo + 1 };
-  }, [run]);
   const onScreen = (() => {
     if (!shown_ || bars.length === 0) return undefined;
     const a = bars[Math.max(0, Math.min(bars.length - 1, Math.round(shown_.from)))];
@@ -309,248 +294,229 @@ export function ResultsView({
       ? t("bt.chart.stopAtr", { x: strategy.strategy.stopAtr.toFixed(1) })
       : t("bt.chart.stop");
 
+  const b = useMemo(() => breakdown(run.trades, strategy.capital), [run.trades, strategy.capital]);
+  // Each trade's position tool: its target and stop with their distance, and on the
+  // entry the side, the reward to risk it was planned with, and what it made.
+  const boxText = useCallback((tr: BacktestChartTrade) => {
+    const away = (p: number) => {
+      const d = ((p - tr.entry) / tr.entry) * 100;
+      return `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(2)}%`;
+    };
+    const rr =
+      tr.target !== undefined && tr.stop !== undefined && tr.stop !== tr.entry
+        ? Math.abs(tr.target - tr.entry) / Math.abs(tr.entry - tr.stop)
+        : undefined;
+    return {
+      reward:
+        tr.target === undefined
+          ? undefined
+          : t("bt.res.boxTarget", { price: price(tr.target), pct: away(tr.target) }),
+      risk:
+        tr.stop === undefined
+          ? undefined
+          : t("bt.res.boxStop", { price: price(tr.stop), pct: away(tr.stop) }),
+      entry: [
+        t(tr.side === "long" ? "bt.res.long" : "bt.res.short"),
+        rr === undefined ? undefined : t("bt.res.boxRr", { rr: rr.toFixed(2) }),
+        `${tr.r >= 0 ? "+" : ""}${tr.r.toFixed(2)}R`,
+        money(tr.pnl, true),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  }, []);
+  const [tab, setTab] = useState<ResultTab>("overview");
+  const [railFolded, foldRail] = useFold("resultsSetup");
+  const [sideFolded, foldSide] = useFold("resultsSide");
+
   return (
-    <div className="lab-results">
-      <SetupRail strategy={strategy} base={base} run={run} ranAt={ranAt} actions={actions} />
+    <div
+      className="lab-results"
+      style={{
+        gridTemplateColumns: `${railFolded ? "40px" : "272px"} minmax(0, 1fr) ${sideFolded ? "40px" : "320px"}`,
+      }}
+    >
+      {railFolded ? (
+        <Rail label={t("bt.res.setup")} side="left" onOpen={() => foldRail(false)} />
+      ) : (
+        <SetupRail
+          strategy={strategy}
+          base={base}
+          run={run}
+          ranAt={ranAt}
+          actions={actions}
+          onFold={() => foldRail(true)}
+        />
+      )}
 
       <div className="lab-col lab-main">
-        <section className="lab-panel lab-verdict">
-          <div className="lab-verdict-head">
-            <span className="lab-label">{t("bt.v.afterCosts", { name: strategy.name })}</span>
-            <div className="lab-big">
-              <b className={tone(s.ret)}>{pct(s.ret)}</b>
-              <span>
-                {t("bt.v.holding").toLowerCase()} <span className="lab-num">{pct(s.buyHold)}</span>
-              </span>
-            </div>
-            <p>
-              {s.ret >= s.buyHold
-                ? t("bt.v.ahead", { pts: ((s.ret - s.buyHold) * 100).toFixed(0) })
-                : ratio > 1.5
-                  ? t("bt.v.behindSafer", {
-                      pts: ((s.buyHold - s.ret) * 100).toFixed(0),
-                      x: ratio.toFixed(1),
-                    })
-                  : t("bt.v.behind", { pts: ((s.buyHold - s.ret) * 100).toFixed(0) })}
-            </p>
-            <span className="lab-dim">
-              {day(range.since)} – {day(range.until)} · {t("bt.v.tradesN", { n: s.trades })} ·{" "}
-              {t("bt.v.inMarket", { n: Math.round(s.inMarket * 100) })}
-            </span>
-          </div>
-          <div className="lab-tiles four">
-            <div className="lab-tile">
-              <span>{t("bt.v.net")}</span>
-              <b className={tone(s.net)}>{money(s.net, true)}</b>
-              <small>{t("bt.v.on", { capital: money(strategy.capital) })}</small>
-            </div>
-            <div className="lab-tile">
-              <span>{t("bt.v.maxDd")}</span>
-              <b>{pct(s.maxDrawdown)}</b>
-              <small>{t("bt.v.holdFell", { dd: pct(s.buyHoldDrawdown, 0) })}</small>
-            </div>
-            <div className="lab-tile">
-              <span>{t("bt.v.pf")}</span>
-              <b>{s.profitFactor === undefined ? "–" : s.profitFactor.toFixed(2)}</b>
-              <small>{t("bt.v.pfHint")}</small>
-            </div>
-            <div className="lab-tile">
-              <span>{t("bt.v.winRate")}</span>
-              <b>{Math.round(s.winRate * 100)}%</b>
-              <small>
-                {s.avgWinR > 0
-                  ? t("bt.v.avgWin", { r: `+${s.avgWinR.toFixed(1)}R` })
-                  : t("bt.v.tradesN", { n: s.trades })}
-              </small>
-            </div>
-          </div>
-        </section>
+        <SummaryBar
+          s={s}
+          b={b}
+          capital={strategy.capital}
+          title={`${t("bt.v.afterCosts", { name: strategy.name })} · ${day(range.since)} – ${day(range.until)}`}
+        />
 
-        <section className="lab-panel lab-chart-panel">
-          <div className="lab-ph">
-            <h2 className="lab-chart-name">{name}</h2>
-            <span className="lab-dim">{strategy.interval}</span>
-            <span className="lab-legend">
-              {lines.map((l) => (
-                <span key={l.label} className={`lab-line-key ${l.tone}`}>
-                  <i />
-                  {l.label}
+        <section className={`lab-panel lab-res-panel on-${tab}`}>
+          <div className="lab-res-tabs" role="tablist">
+            {RESULT_TABS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={tab === k}
+                className={tab === k ? "on" : undefined}
+                onClick={() => setTab(k)}
+              >
+                {t(`bt.res.tab.${k}`)}
+                {k === "log" && <span className="lab-count">{run.trades.length}</span>}
+              </button>
+            ))}
+          </div>
+
+          {tab === "overview" && (
+            <>
+              <div className="lab-ph">
+                <h2 className="lab-chart-name">{name}</h2>
+                <span className="lab-dim">{strategy.interval}</span>
+                <span className="lab-legend">
+                  {lines.map((l) => (
+                    <span key={l.label} className={`lab-line-key ${l.tone}`}>
+                      <i />
+                      {l.label}
+                    </span>
+                  ))}
+                  <span className="lab-key box reward">{t("bt.res.keyTarget")}</span>
+                  <span className="lab-key box risk">{t("bt.res.keyStop")}</span>
                 </span>
-              ))}
-              <span className="lab-key buy">▲ {t("bt.chart.entry")}</span>
-              <span className="lab-key exit">▼ {t("bt.chart.exit")}</span>
-            </span>
-            <span className="lab-ph-r">
-              {onScreen && <span className="lab-dim">{onScreen}</span>}
-              <span className="lab-seg lab-trade-nav">
-                <button
-                  type="button"
-                  disabled={!focus || focus <= 1}
-                  onClick={() => setFocus((f) => Math.max(1, (f ?? 2) - 1))}
-                >
-                  ‹ {t("bt.chart.prev")}
-                </button>
-                <button
-                  type="button"
-                  disabled={!run.trades.length || (focus ?? 0) >= run.trades.length}
-                  onClick={() => setFocus((f) => Math.min(run.trades.length, (f ?? 0) + 1))}
-                >
-                  {t("bt.chart.next")} ›
-                </button>
-                <button
-                  type="button"
-                  className={focus === undefined ? "on" : undefined}
-                  onClick={() => setFocus(undefined)}
-                >
-                  {t("bt.chart.all")}
-                </button>
-              </span>
-            </span>
-          </div>
-          <BacktestChart
-            bars={bars}
-            lines={lines}
-            trades={trades}
-            holdOutFrom={holdOut}
-            holdOutLabel={t("bt.chart.heldOutFrom")}
-            focus={focus}
-            focusLabel={
-              focused
-                ? t("bt.chart.focus", { n: focused.n, pnl: money(focused.pnl, true) })
-                : undefined
-            }
-            stopLabel={stopLabel}
-            onPickTrade={setFocus}
-            view={view}
-            onRange={(from, to) => setShown({ from, to })}
-            watermark={name}
-          />
-          <div className="lab-strip">
-            <div className="lab-strip-head">
-              <span className="lab-label">{t("bt.strip.title")}</span>
-              <span className="lab-strip-key run">
-                <i />
-                {t("bt.strip.run")}
-              </span>
-              <span className="lab-strip-key hold">
-                <i />
-                {t("bt.strip.hold")}
-              </span>
-              <span className="lab-strip-key dd">
-                <i />
-                {t("bt.strip.dd")}
-              </span>
-              <span className="lab-dim lab-strip-hint">{t("bt.strip.hint")}</span>
-            </div>
-            <EquityStrip
-              equity={run.equity}
-              buyHold={run.buyHold}
-              holdOutFrom={holdOut}
-              holdOutLabel={
-                holdOut !== undefined
-                  ? t("bt.builder.heldOutDays", { n: strategy.holdOutDays })
-                  : undefined
-              }
-              window={shown_}
-              onWindow={(from, to) => setView({ from, to })}
-              money={(v) => compactMoney(v)}
-              label={t("bt.strip.label")}
-            />
-          </div>
-        </section>
+                <span className="lab-ph-r">
+                  {onScreen && <span className="lab-dim">{onScreen}</span>}
+                  <span className="lab-seg lab-trade-nav">
+                    <button
+                      type="button"
+                      disabled={!focus || focus <= 1}
+                      onClick={() => setFocus((f) => Math.max(1, (f ?? 2) - 1))}
+                    >
+                      ‹ {t("bt.chart.prev")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!run.trades.length || (focus ?? 0) >= run.trades.length}
+                      onClick={() => setFocus((f) => Math.min(run.trades.length, (f ?? 0) + 1))}
+                    >
+                      {t("bt.chart.next")} ›
+                    </button>
+                    <button
+                      type="button"
+                      className={focus === undefined ? "on" : undefined}
+                      onClick={() => setFocus(undefined)}
+                    >
+                      {t("bt.chart.all")}
+                    </button>
+                  </span>
+                </span>
+              </div>
+              <BacktestChart
+                bars={bars}
+                lines={lines}
+                trades={trades}
+                holdOutFrom={holdOut}
+                holdOutLabel={t("bt.chart.heldOutFrom")}
+                focus={focus}
+                focusLabel={
+                  focused
+                    ? t("bt.chart.focus", { n: focused.n, pnl: money(focused.pnl, true) })
+                    : undefined
+                }
+                stopLabel={stopLabel}
+                onPickTrade={setFocus}
+                boxText={boxText}
+                view={view}
+                onRange={(from, to) => setShown({ from, to })}
+                watermark={name}
+              />
+              <div className="lab-strip">
+                <div className="lab-strip-head">
+                  <span className="lab-label">{t("bt.strip.title")}</span>
+                  <span className="lab-strip-key run">
+                    <i />
+                    {t("bt.strip.run")}
+                  </span>
+                  <span className="lab-strip-key hold">
+                    <i />
+                    {t("bt.strip.hold")}
+                  </span>
+                  <span className="lab-strip-key dd">
+                    <i />
+                    {t("bt.strip.dd")}
+                  </span>
+                  <span className="lab-dim lab-strip-hint">{t("bt.strip.hint")}</span>
+                </div>
+                <EquityStrip
+                  equity={run.equity}
+                  buyHold={run.buyHold}
+                  holdOutFrom={holdOut}
+                  holdOutLabel={
+                    holdOut !== undefined
+                      ? t("bt.builder.heldOutDays", { n: strategy.holdOutDays })
+                      : undefined
+                  }
+                  window={shown_}
+                  onWindow={(from, to) => setView({ from, to })}
+                  money={(v) => compactMoney(v)}
+                  label={t("bt.strip.label")}
+                />
+              </div>
+            </>
+          )}
 
-        <section className="lab-panel lab-trades">
-          <div className="lab-ph">
-            <h2>{t("bt.trades.title")}</h2>
-            <span className="lab-dim">{run.trades.length}</span>
-            <span className="lab-seg">
-              {(["all", "won", "lost", "out"] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className={filter === f ? "on" : undefined}
-                  onClick={() => setFilter(f)}
-                >
-                  {t(`bt.trades.${f}`)}
-                </button>
-              ))}
-            </span>
-            <span className="lab-ph-r">
-              <span className="lab-dim">{t("bt.trades.hint")}</span>
+          {tab === "analytics" && <AnalyticsTab trades={run.trades} b={b} s={s} />}
+
+          {tab === "log" && (
+            <TradeLogTab
+              trades={run.trades}
+              b={b}
+              market={name}
+              focus={focus}
+              onPick={(n) => {
+                setFocus(n);
+                setTab("overview");
+              }}
+              onExport={() => exportCsv(`${strategy.name}-${name}`, run.trades)}
+            />
+          )}
+        </section>
+      </div>
+
+      {sideFolded ? (
+        <Rail label={t("bt.res.checks")} side="right" onOpen={() => foldSide(false)} />
+      ) : (
+        <aside className="lab-panel lab-side-card lab-fill">
+          <div className="lab-fill-in">
+            <div className="lab-side-top">
+              <span className="lab-label">{t("bt.res.checks")}</span>
               <button
                 type="button"
-                className="lab-btn small"
-                disabled={run.trades.length === 0}
-                onClick={() => exportCsv(`${strategy.name}-${name}`, run.trades)}
+                className="gx-fold"
+                title={t("bt.g.fold", { panel: t("bt.res.checks") })}
+                aria-label={t("bt.g.fold", { panel: t("bt.res.checks") })}
+                onClick={() => foldSide(true)}
               >
-                {t("bt.trades.export")}
+                <LuPanelRightClose size={15} aria-hidden />
               </button>
-            </span>
+            </div>
+            <Checks s={s} holdOutDays={strategy.holdOutDays} />
+            <MoneyBars s={s} />
+            <Runs actions={actions} current={base.id} />
           </div>
-          <div className="lab-table-wrap">
-            <table className="lab-table">
-              <thead>
-                <tr>
-                  <th className="l">#</th>
-                  <th className="l">{t("bt.trades.side")}</th>
-                  <th>{t("bt.trades.opened")}</th>
-                  <th>{t("bt.trades.held")}</th>
-                  <th>{t("bt.trades.entry")}</th>
-                  <th>{t("bt.trades.exit")}</th>
-                  <th className="l">{t("bt.trades.why")}</th>
-                  <th className="l">{t("bt.trades.range")}</th>
-                  <th>R</th>
-                  <th>{t("bt.trades.pnl")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((tr) => (
-                  <tr
-                    key={tr.n}
-                    className={tr.n === focus ? "sel" : undefined}
-                    onClick={() => setFocus(tr.n)}
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === "Enter" && setFocus(tr.n)}
-                  >
-                    <td className="l lab-dim">{tr.n}</td>
-                    <td className="l">
-                      <span className={tr.side === "long" ? "up" : "dn"}>
-                        {tr.side === "long" ? "▲" : "▼"} {t(`bt.side.${tr.side}`)}
-                      </span>
-                      {tr.outOfSample && (
-                        <span className="lab-pill info">{t("bt.trades.heldOutTag")}</span>
-                      )}
-                    </td>
-                    <td className="lab-mut">{dayTime(tr.openTime)}</td>
-                    <td className="lab-mut">{held(tr.closeTime - tr.openTime)}</td>
-                    <td>{price(tr.entry)}</td>
-                    <td>{price(tr.exit)}</td>
-                    <td className="l lab-mut">{t(`bt.reason.${tr.exitReason}`)}</td>
-                    <td className="l">
-                      <RangeBar trade={tr} lo={extent.lo} hi={extent.hi} />
-                    </td>
-                    <td className={tone(tr.r)}>
-                      {tr.r >= 0 ? "+" : ""}
-                      {tr.r.toFixed(2)}R
-                    </td>
-                    <td className={tone(tr.pnl)}>{money(tr.pnl, true)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {shown.length === 0 && <p className="lab-empty">{t("bt.trades.none")}</p>}
-          </div>
-        </section>
-      </div>
-
-      <div className="lab-col lab-side">
-        <Checks s={s} holdOutDays={strategy.holdOutDays} />
-        <MoneyBars s={s} />
-        <Runs actions={actions} current={base.id} />
-      </div>
+        </aside>
+      )}
     </div>
   );
 }
+
+const RESULT_TABS = ["overview", "analytics", "log"] as const;
+type ResultTab = (typeof RESULT_TABS)[number];
 
 const shortDay = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -565,26 +531,6 @@ function compactMoney(v: number) {
 }
 
 /** A trade's worst and best while open, red below zero and green above, a tick where it closed. */
-function RangeBar({ trade, lo, hi }: { trade: BotTrade; lo: number; hi: number }) {
-  const at = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`;
-  const worst = Math.min(0, trade.mae, trade.pnl);
-  const best = Math.max(0, trade.mfe, trade.pnl);
-  return (
-    <span
-      className="lab-range"
-      title={t("bt.trades.rangeTip", {
-        mae: money(worst, true),
-        mfe: money(best, true),
-        pnl: money(trade.pnl, true),
-      })}
-    >
-      <span className="dn" style={{ left: at(worst), width: `calc(${at(0)} - ${at(worst)})` }} />
-      <span className="up" style={{ left: at(0), width: `calc(${at(best)} - ${at(0)})` }} />
-      <i style={{ left: at(trade.pnl) }} />
-    </span>
-  );
-}
-
 export function Checks({ s, holdOutDays }: { s: RunStats; holdOutDays: number }) {
   const list = checks(s, holdOutDays);
   return (
@@ -693,156 +639,174 @@ export function SetupRail({
   run,
   ranAt,
   actions,
+  onFold,
 }: {
   strategy: LabStrategy;
   base: LabStrategy;
   run: RunResult;
   ranAt: number;
   actions: ResultsActions;
+  /** Minimizes the rail to a strip at the page's edge. */
+  onFold?: () => void;
 }) {
   const markets = useVenueMarkets(strategy.venue);
+  // The strategy in words is long for a graph: folded to its name unless opened.
+  const [said, setSaid] = useState(false);
   const many = allMarkets(base).length;
   const range = periodRange(base, ranAt);
   const days = Math.max(1, Math.round((range.until - range.since) / DAY));
   const fees = VENUE_FEES[strategy.venue];
   const tpl = base.strategy.template;
-  const near = run.bars.at(-1)?.close ?? 100;
   return (
-    <aside className="lab-col lab-rail lab-panel">
-      <div className="lab-rail-sec">
-        <div className="lab-rail-h">
-          <span className="lab-label">{t("bt.rail.market")}</span>
-          <span className="lab-dim">{VENUES[strategy.venue].label}</span>
+    <aside className="lab-rail lab-panel lab-fill">
+      <div className="lab-fill-in">
+        <div className="lab-rail-sec">
+          <div className="lab-rail-h">
+            <span className="lab-label">{t("bt.rail.market")}</span>
+            <span className="lab-dim">{VENUES[strategy.venue].label}</span>
+            {onFold && (
+              <button
+                type="button"
+                className="gx-fold"
+                title={t("bt.g.fold", { panel: t("bt.res.setup") })}
+                aria-label={t("bt.g.fold", { panel: t("bt.res.setup") })}
+                onClick={onFold}
+              >
+                <LuPanelLeftClose size={15} aria-hidden />
+              </button>
+            )}
+          </div>
+          {many > 1 ? (
+            <div className="lab-input lab-rail-market">
+              <TokenIcon market={markets?.find((m) => m.id === strategy.market)} size={22} />
+              <span>
+                <b>{marketName(markets, strategy.market)}</b>
+                <span className="lab-dim">{t("bt.rail.moreMarkets", { n: many - 1 })}</span>
+              </span>
+            </div>
+          ) : (
+            <MarketPicker
+              venue={strategy.venue}
+              value={base.market}
+              list={markets}
+              onChange={(market) => market !== base.market && actions.onEdit({ market })}
+            />
+          )}
+          <span className="lab-dim">
+            {t("bt.rail.candles", {
+              n: run.bars.length.toLocaleString("en-US"),
+              venue: VENUES[strategy.venue].label,
+            })}
+          </span>
+          <Seg<LabInterval>
+            label={t("bt.builder.timeframe")}
+            value={base.interval}
+            onChange={(interval) => interval !== base.interval && actions.onEdit({ interval })}
+            options={LAB_INTERVALS.map((v) => ({ value: v, label: v }))}
+          />
         </div>
-        {many > 1 ? (
-          <div className="lab-input lab-rail-market">
-            <TokenIcon market={markets?.find((m) => m.id === strategy.market)} size={22} />
-            <span>
-              <b>{marketName(markets, strategy.market)}</b>
-              <span className="lab-dim">{t("bt.rail.moreMarkets", { n: many - 1 })}</span>
+
+        <div className="lab-rail-sec">
+          <div className="lab-rail-h">
+            <span className="lab-label">{t("bt.rail.period")}</span>
+            <span className="lab-dim">
+              {day(range.since)} – {day(range.until)}
             </span>
           </div>
-        ) : (
-          <MarketPicker
-            venue={strategy.venue}
-            value={base.market}
-            list={markets}
-            onChange={(market) => market !== base.market && actions.onEdit({ market })}
+          <fieldset className="lab-seg" aria-label={t("bt.rail.period")}>
+            {PERIODS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={base.period === p}
+                className={base.period === p ? "on" : undefined}
+                onClick={() =>
+                  p === "custom"
+                    ? actions.onBuild()
+                    : p !== base.period && actions.onEdit({ period: p })
+                }
+              >
+                {t(`bt.periodShort.${p}`)}
+              </button>
+            ))}
+          </fieldset>
+          <SplitBar
+            days={days}
+            holdOut={base.holdOutDays}
+            onChange={(holdOutDays) =>
+              holdOutDays !== base.holdOutDays && actions.onEdit({ holdOutDays })
+            }
           />
-        )}
-        <span className="lab-dim">
-          {t("bt.rail.candles", {
-            n: run.bars.length.toLocaleString("en-US"),
-            venue: VENUES[strategy.venue].label,
-          })}
-        </span>
-        <Seg<LabInterval>
-          label={t("bt.builder.timeframe")}
-          value={base.interval}
-          onChange={(interval) => interval !== base.interval && actions.onEdit({ interval })}
-          options={LAB_INTERVALS.map((v) => ({ value: v, label: v }))}
-        />
-      </div>
-
-      <div className="lab-rail-sec">
-        <div className="lab-rail-h">
-          <span className="lab-label">{t("bt.rail.period")}</span>
-          <span className="lab-dim">
-            {day(range.since)} – {day(range.until)}
-          </span>
         </div>
-        <fieldset className="lab-seg" aria-label={t("bt.rail.period")}>
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={base.period === p}
-              className={base.period === p ? "on" : undefined}
-              onClick={() =>
-                p === "custom"
-                  ? actions.onBuild()
-                  : p !== base.period && actions.onEdit({ period: p })
-              }
-            >
-              {t(`bt.periodShort.${p}`)}
-            </button>
-          ))}
-        </fieldset>
-        <SplitBar
-          days={days}
-          holdOut={base.holdOutDays}
-          onChange={(holdOutDays) =>
-            holdOutDays !== base.holdOutDays && actions.onEdit({ holdOutDays })
-          }
-        />
-      </div>
 
-      <div className="lab-rail-sec">
-        <div className="lab-rail-h">
-          <span className="lab-label">{t("bt.rail.strategy")}</span>
-          <button type="button" className="lab-link" onClick={actions.onLibrary}>
-            {t("bt.rail.library")} <LuChevronDown size={11} aria-hidden />
+        <div className="lab-rail-sec">
+          <div className="lab-rail-h">
+            <span className="lab-label">{t("bt.rail.strategy")}</span>
+            <button type="button" className="lab-link" onClick={actions.onLibrary}>
+              {t("bt.rail.library")} <LuChevronDown size={11} aria-hidden />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="lab-rail-strat"
+            aria-expanded={said}
+            onClick={() => setSaid((x) => !x)}
+          >
+            <b>{base.name}</b>
+            <span className="lab-dim">
+              {tpl === "graph"
+                ? t("bt.g.brief", { n: base.strategy.nodes.length, w: base.strategy.edges.length })
+                : t("bt.res.oldBuilder")}
+            </span>
+            <LuChevronDown size={13} className={said ? "open" : undefined} aria-hidden />
+          </button>
+          {said && (
+            <div className="lab-rail-sentence lab-sentence">
+              <Sentence config={base.strategy} />
+            </div>
+          )}
+          <button
+            type="button"
+            className="lab-link lab-rail-edit"
+            onClick={() => actions.onBuild()}
+          >
+            {t("bt.res.editStrategy")}
           </button>
         </div>
-        <fieldset className="lab-seg" aria-label={t("bt.rail.strategy")}>
-          {TEMPLATES.map((x: Template) => (
-            <button
-              key={x}
-              type="button"
-              aria-pressed={tpl === x}
-              className={tpl === x ? "on" : undefined}
-              onClick={() =>
-                x === tpl
-                  ? actions.onBuild()
-                  : actions.onBuild({ strategy: defaultConfig(x, near) })
-              }
-            >
-              {t(`bt.tplShort.${x}`)}
-            </button>
-          ))}
-        </fieldset>
-        <button
-          type="button"
-          className="lab-rail-sentence lab-sentence"
-          title={t("bt.rail.edit")}
-          onClick={() => actions.onBuild()}
-        >
-          <Sentence config={base.strategy} />
-        </button>
-      </div>
 
-      <div className="lab-rail-sec">
-        <span className="lab-label">{t("bt.builder.costs")}</span>
-        <div className="lab-kv lab-rail-kv">
-          <span>{t("bt.builder.capital")}</span>
-          <b>{money(base.capital)}</b>
-          <span>{t("bt.builder.fees", { venue: VENUES[strategy.venue].label })}</span>
-          <b>
-            {(fees[0] * 100).toFixed(3).replace(/0$/, "")}% /{" "}
-            {(fees[1] * 100).toFixed(3).replace(/0$/, "")}%
-          </b>
-          <span>{t("bt.builder.slippage")}</span>
-          <b>{base.slippageBps} bps</b>
-          <span>{t("bt.rail.funding")}</span>
-          <b className="lab-rail-on" title={t("bt.rail.fundingOn")}>
-            <i aria-hidden />
-            <span className="sr-only">{t("bt.rail.fundingOn")}</span>
-          </b>
+        <div className="lab-rail-sec">
+          <span className="lab-label">{t("bt.builder.costs")}</span>
+          <div className="lab-kv lab-rail-kv">
+            <span>{t("bt.builder.capital")}</span>
+            <b>{money(base.capital)}</b>
+            <span>{t("bt.builder.fees", { venue: VENUES[strategy.venue].label })}</span>
+            <b>
+              {(fees[0] * 100).toFixed(3).replace(/0$/, "")}% /{" "}
+              {(fees[1] * 100).toFixed(3).replace(/0$/, "")}%
+            </b>
+            <span>{t("bt.builder.slippage")}</span>
+            <b>{base.slippageBps} bps</b>
+            <span>{t("bt.rail.funding")}</span>
+            <b className="lab-rail-on" title={t("bt.rail.fundingOn")}>
+              <i aria-hidden />
+              <span className="sr-only">{t("bt.rail.fundingOn")}</span>
+            </b>
+          </div>
         </div>
-      </div>
 
-      <div className="lab-rail-foot">
-        <button
-          type="button"
-          className="lab-btn primary lab-rail-run"
-          disabled={!actions.canRun || actions.running}
-          onClick={actions.onRun}
-        >
-          <LuPlay size={12} aria-hidden />
-          {actions.running ? t("bt.running") : t("bt.runBacktest")}
-          <kbd>⌘↵</kbd>
-        </button>
-        <span className="lab-dim">{t("bt.rail.note", { name: base.name, v: base.version })}</span>
+        <div className="lab-rail-foot">
+          <button
+            type="button"
+            className="lab-btn primary lab-rail-run"
+            disabled={!actions.canRun || actions.running}
+            onClick={actions.onRun}
+          >
+            <LuPlay size={12} aria-hidden />
+            {actions.running ? t("bt.running") : t("bt.runBacktest")}
+            <kbd>⌘↵</kbd>
+          </button>
+          <span className="lab-dim">{t("bt.rail.note", { name: base.name, v: base.version })}</span>
+        </div>
       </div>
     </aside>
   );

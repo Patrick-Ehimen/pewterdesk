@@ -10,6 +10,7 @@ import type {
 } from "@pewterdesk/core";
 import { invoke } from "@tauri-apps/api/core";
 import { asVenueError, describeVenueError } from "../api/venueClient";
+import { getGraphParam, graphParams, setGraphParam } from "./strategyGraph";
 
 /**
  * The Backtest page: strategies kept on this machine (the library), each
@@ -296,6 +297,8 @@ export interface ParamSpec {
   kind: "count" | "num" | "pct";
   /** A sensible range to start from, around `value`. */
   range: (value: number) => [number, number, number];
+  /** Its name, where it has no `bt.p.*` of its own (a graph node's setting). */
+  label?: string;
 }
 
 const around = (v: number, lo: number, hi: number, step: number): [number, number, number] => [
@@ -334,16 +337,32 @@ export function paramSpecs(c: StrategyConfig): ParamSpec[] {
         { name: "takeProfit", kind: "pct", range: (v) => around(v, 0, 1, 0.02) },
         { name: "size", kind: "pct", range: (v) => around(v, 0.1, 5, 0.25) },
       ];
+    case "graph":
+      // Every number setting of its nodes, by `node.setting`.
+      return graphParams(c).map((p) => ({
+        name: p.name,
+        label: p.label,
+        kind: p.whole ? "count" : "num",
+        range: (v) =>
+          around(
+            v,
+            p.min ?? Number.NEGATIVE_INFINITY,
+            p.max ?? Number.POSITIVE_INFINITY,
+            p.whole ? Math.max(1, p.step) : p.step,
+          ),
+      }));
   }
 }
 
 export function getParam(c: StrategyConfig, name: string): number {
+  if (c.template === "graph") return getGraphParam(c, name);
   const v = (c as unknown as Record<string, unknown>)[name];
   return typeof v === "number" ? v : 0;
 }
 
 /** `c` with one setting changed, as the engine's `set_param` does it. */
 export function setParam(c: StrategyConfig, name: string, v: number): StrategyConfig {
+  if (c.template === "graph") return { ...setGraphParam(c, name, v), template: "graph" };
   const spec = paramSpecs(c).find((p) => p.name === name);
   const value = spec?.kind === "count" ? Math.max(0, Math.round(v)) : v;
   return { ...c, [name]: value } as StrategyConfig;
@@ -619,3 +638,105 @@ export function lastRun(run: RunResult, now = Date.now()): LastRun {
     times: thin(run.bars.map((b) => b.time)),
   };
 }
+
+// --- A run's trades, broken down (the results' header, Analytics and Trade log) ---
+
+/** One side's trades, or all of them. */
+export interface SideStats {
+  n: number;
+  wins: number;
+  /** 0 to 1; 0 with no trades. */
+  winRate: number;
+  net: number;
+  avgR: number;
+}
+
+export interface Breakdown {
+  all: SideStats;
+  long: SideStats;
+  short: SideStats;
+  /** Average winning and losing trade, in the quote asset (losses below zero). */
+  avgWin: number;
+  avgLoss: number;
+  best?: BotTrade;
+  worst?: BotTrade;
+  winStreak: number;
+  lossStreak: number;
+  /** Average time a trade was open, ms. */
+  avgHeld: number;
+  /** How the trades ended, most first. */
+  byReason: { reason: BotTrade["exitReason"]; n: number; net: number }[];
+  /** Each trade's balance once it closed, by trade number: the capital plus every trade closed by then. */
+  balance: Map<number, number>;
+}
+
+function sideStats(trades: readonly BotTrade[]): SideStats {
+  const n = trades.length;
+  const wins = trades.filter((t) => t.pnl > 0).length;
+  return {
+    n,
+    wins,
+    winRate: n ? wins / n : 0,
+    net: trades.reduce((a, t) => a + t.pnl, 0),
+    avgR: n ? trades.reduce((a, t) => a + t.r, 0) / n : 0,
+  };
+}
+
+/** The trades of a run, by side and by how they ended, with their streaks and running balance. */
+export function breakdown(trades: readonly BotTrade[], capital: number): Breakdown {
+  const won = trades.filter((t) => t.pnl > 0);
+  const lost = trades.filter((t) => t.pnl <= 0);
+  const avg = (list: readonly BotTrade[]) =>
+    list.length ? list.reduce((a, t) => a + t.pnl, 0) / list.length : 0;
+  const byClose = [...trades].sort((a, b) => a.closeTime - b.closeTime || a.n - b.n);
+  let winStreak = 0;
+  let lossStreak = 0;
+  let w = 0;
+  let l = 0;
+  let running = capital;
+  const balance = new Map<number, number>();
+  for (const t of byClose) {
+    running += t.pnl;
+    balance.set(t.n, running);
+    if (t.pnl > 0) {
+      w += 1;
+      l = 0;
+    } else {
+      l += 1;
+      w = 0;
+    }
+    winStreak = Math.max(winStreak, w);
+    lossStreak = Math.max(lossStreak, l);
+  }
+  const reasons = new Map<BotTrade["exitReason"], { n: number; net: number }>();
+  for (const t of trades) {
+    const r = reasons.get(t.exitReason) ?? { n: 0, net: 0 };
+    reasons.set(t.exitReason, { n: r.n + 1, net: r.net + t.pnl });
+  }
+  const pick = (better: (a: BotTrade, b: BotTrade) => boolean) =>
+    trades.reduce<BotTrade | undefined>(
+      (x, t) => (x === undefined || better(t, x) ? t : x),
+      undefined,
+    );
+  return {
+    all: sideStats(trades),
+    long: sideStats(trades.filter((t) => t.side === "long")),
+    short: sideStats(trades.filter((t) => t.side === "short")),
+    avgWin: avg(won),
+    avgLoss: avg(lost),
+    best: pick((a, b) => a.pnl > b.pnl),
+    worst: pick((a, b) => a.pnl < b.pnl),
+    winStreak,
+    lossStreak,
+    avgHeld: trades.length
+      ? trades.reduce((a, t) => a + (t.closeTime - t.openTime), 0) / trades.length
+      : 0,
+    byReason: [...reasons.entries()]
+      .map(([reason, v]) => ({ reason, ...v }))
+      .sort((a, b) => b.n - a.n),
+    balance,
+  };
+}
+
+/** A trade's P&L before fees and funding (its `pnl` is after them). */
+export const grossOf = (t: BotTrade) => t.pnl - t.fees - t.funding;

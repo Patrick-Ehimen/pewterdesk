@@ -174,7 +174,7 @@ function AccountView({
           actions={actions}
         />
       )}
-      <div className="lab-col lab-main">
+      <div className="lab-col lab-main lab-scroll">
         <section className="lab-panel lab-verdict">
           <div className="lab-verdict-head">
             <span className="lab-label">
@@ -397,7 +397,7 @@ function AccountView({
           </div>
         </section>
       </div>
-      <div className="lab-col lab-side">
+      <div className="lab-col lab-side lab-scroll">
         <Checks s={s} holdOutDays={strategy.holdOutDays} />
         <MoneyBars s={s} />
         <Runs actions={actions} current={strategy.id} />

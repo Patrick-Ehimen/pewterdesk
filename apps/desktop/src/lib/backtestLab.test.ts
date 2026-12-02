@@ -2,8 +2,10 @@ import type { BotTrade, RunResult } from "@pewterdesk/core";
 import { describe, expect, it, vi } from "vitest";
 import {
   allMarkets,
+  breakdown,
   combine,
   drawdowns,
+  grossOf,
   type LabStrategy,
   loadStrategies,
   maxDrawdown,
@@ -219,5 +221,63 @@ describe("the backtest lab", () => {
     expect(c.trades.map((t) => t.n)).toEqual([1, 2, 3, 4, 5]);
     expect(c.tradeMarkets).toEqual(["A", "B", "A", "A", "A"]);
     expect(c.holdOutFrom).toBe(7);
+  });
+});
+
+describe("breakdown", () => {
+  const trade = (n: number, side: "long" | "short", pnl: number, close: number): BotTrade =>
+    ({
+      n,
+      side,
+      openTime: close - 3_600_000,
+      closeTime: close,
+      entry: 100,
+      exit: 101,
+      size: 1,
+      pnl,
+      r: pnl / 10,
+      risk: 10,
+      fees: -1,
+      funding: -0.5,
+      slippage: 0,
+      exitReason: pnl > 0 ? "target" : "stop",
+      outOfSample: false,
+      mfe: 0,
+      mae: 0,
+    }) as BotTrade;
+  const list = [
+    trade(1, "long", 20, 1_000_000),
+    trade(2, "long", -10, 2_000_000),
+    trade(3, "short", -10, 3_000_000),
+    trade(4, "short", 30, 5_000_000),
+    // Opened after 4, closed before it: the balance follows the close.
+    trade(5, "long", 5, 4_000_000),
+  ];
+  const b = breakdown(list, 1000);
+
+  it("splits long and short", () => {
+    expect(b.long).toMatchObject({ n: 3, wins: 2, net: 15 });
+    expect(b.short).toMatchObject({ n: 2, wins: 1, net: 20 });
+    expect(b.all.winRate).toBeCloseTo(3 / 5);
+  });
+
+  it("counts streaks and how trades ended", () => {
+    expect(b.lossStreak).toBe(2);
+    expect(b.winStreak).toBe(2);
+    expect(b.byReason).toEqual([
+      { reason: "target", n: 3, net: 55 },
+      { reason: "stop", n: 2, net: -20 },
+    ]);
+    expect(b.best?.n).toBe(4);
+    expect(b.worst?.pnl).toBe(-10);
+  });
+
+  it("keeps a running balance in the order trades closed", () => {
+    expect(b.balance.get(5)).toBe(1005);
+    expect(b.balance.get(4)).toBe(1035);
+  });
+
+  it("adds fees and funding back for the gross", () => {
+    expect(grossOf(list[0] as BotTrade)).toBe(21.5);
   });
 });
