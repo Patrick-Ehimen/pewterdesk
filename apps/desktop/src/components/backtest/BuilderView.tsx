@@ -1,10 +1,9 @@
 import { venueLogos } from "@pewterdesk/assets";
-import type { StrategyConfig, VenueId } from "@pewterdesk/core";
+import type { RunResult, StrategyConfig, VenueId } from "@pewterdesk/core";
 import { PeriodChart, type PeriodSeries, Select, TokenIcon, t } from "@pewterdesk/ui";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { LuCheck, LuPlay, LuWandSparkles, LuX } from "react-icons/lu";
+import { LuCheck, LuPanelLeftClose, LuPlay, LuX } from "react-icons/lu";
 import { venueClient } from "../../api/venueClient";
-import { useBacktestPreview } from "../../hooks/useBacktestPreview";
 import {
   ACCOUNTS,
   type Account,
@@ -16,27 +15,28 @@ import {
   MAX_MARKETS,
   maxDrawdown,
   PERIODS,
-  type PeriodKind,
   periodRange,
-  TEMPLATES,
   type Template,
   VENUE_FEES,
 } from "../../lib/backtestLab";
+import { limitsOf, readRisk, riskAtStop, sizePreview } from "../../lib/graphRisk";
 import {
   defaultRules,
-  emaAsRules,
   type FullRules,
   fullRules,
   isGroup,
   isRules,
   lastAtr,
-  riskShare,
-  sizePreview,
 } from "../../lib/rules";
+import { errorsOf, optionName } from "../../lib/strategyGraph";
 import type { RulesView } from "../../lib/tradingRules";
 import { VENUE_IDS, VENUES } from "../../lib/venues";
-import { RiskSide, RulesSide } from "./BuilderSide";
+import { CanvasPicker } from "./canvas/CanvasPicker";
+import { Rail, useFold } from "./canvas/Fold";
+import { GraphBuilder } from "./canvas/GraphBuilder";
 import { DatePicker } from "./DatePicker";
+import { GraphRiskEditor } from "./GraphRiskEditor";
+import { GraphRiskSide } from "./GraphRiskSide";
 import {
   day,
   MarketPicker,
@@ -48,8 +48,6 @@ import {
   Sentence,
   useVenueMarkets,
 } from "./parts";
-import { RiskEditor } from "./RiskEditor";
-import { RulesEditor } from "./RulesEditor";
 import { condBrief } from "./ruleText";
 
 const DAY = 86_400_000;
@@ -109,6 +107,7 @@ export function problems(s: LabStrategy): string[] {
   if (c.template === "dca" && !(c.every >= 1 && c.amount > 0 && c.takeProfit > 0 && c.maxBuys >= 1))
     out.push(t("bt.problem.dca"));
   if (isRules(c)) out.push(...rulesProblems(fullRules(c)));
+  if (c.template === "graph") out.push(...errorsOf(c).map((p) => p.text));
   return out;
 }
 
@@ -164,6 +163,37 @@ const STRESS = [
   { key: "etf24", from: Date.UTC(2024, 0, 1), to: Date.UTC(2024, 2, 31) },
 ] as const;
 
+/** A canvas strategy's risk in a few words: size, stop, how it's taken off. */
+function graphRiskBrief(r: ReturnType<typeof readRisk>): string {
+  const parts: string[] = [];
+  const s = r.sizing;
+  if (s)
+    parts.push(
+      s.type === "balancePct"
+        ? t("bt.brief.risk", { pct: s.value })
+        : s.type === "kelly"
+          ? t("bt.g.riskKelly", { pct: s.value })
+          : s.type === "equityPct"
+            ? t("bt.g.riskShare", { pct: s.value })
+            : s.type === "fixedUsd"
+              ? t("bt.g.riskUsd", { usd: money(s.value) })
+              : s.type === "volTarget"
+                ? t("bt.g.riskVol", { pct: s.value })
+                : t("bt.g.riskSize", { size: s.value }),
+    );
+  if (r.stop)
+    parts.push(
+      r.stop.type === "atr"
+        ? `${r.stop.value}× ATR`
+        : r.stop.type === "pctOfPrice"
+          ? `${r.stop.value}%`
+          : optionName(r.stop.type).toLowerCase(),
+    );
+  if (r.takes.length > 0)
+    parts.push(t("bt.brief.scale", { at: r.takes.map((x) => `${x.atR}R`).join(", ") }));
+  return parts.join(" · ") || t("bt.brief.byTemplate");
+}
+
 /** A strategy in a few words, for its step. */
 function strategyBrief(c: StrategyConfig): string {
   switch (c.template) {
@@ -175,6 +205,10 @@ function strategyBrief(c: StrategyConfig): string {
       return `${t("bt.tpl.dca")} · ${money(c.amount)} / ${c.every}`;
     case "custom":
       return `${t(`bt.side.${c.side}`)}: ${briefList(c.entry)}`;
+    case "graph":
+      return c.nodes.length === 1
+        ? t("bt.g.briefOne", { w: c.edges.length })
+        : t("bt.g.brief", { n: c.nodes.length, w: c.edges.length });
   }
 }
 
@@ -363,67 +397,47 @@ export function BuilderView({
   lastPrice,
   ruleSets = [],
   accountName = (v) => v.name || v.account.id,
+  lastRun,
 }: {
+  /** The market's price now, for the Risk step's sizes until its candles load. */
+  lastPrice?: number;
+  /** The accounts' trading rules, for the guard rails. */
+  ruleSets?: readonly RulesView[];
+  accountName?: (v: RulesView) => string;
+  /** The strategy's last run, for its longest losing streak. */
+  lastRun?: RunResult;
   draft: LabStrategy;
   onChange: (s: LabStrategy) => void;
   onRun: () => void;
   running: boolean;
   dirty: boolean;
-  /** The market's price, for a grid's first range. */
-  lastPrice?: number;
-  /** The accounts' trading rules, to take the guard rails from. */
-  ruleSets?: readonly RulesView[];
-  accountName?: (v: RulesView) => string;
 }) {
   const set = (patch: Partial<LabStrategy>) => onChange({ ...draft, ...patch });
-  const setCfg = (patch: Record<string, unknown>) =>
-    set({ strategy: { ...draft.strategy, ...patch } as StrategyConfig });
   const c = draft.strategy;
   const range = periodRange(draft);
   const issues = problems(draft);
   const fees = VENUE_FEES[draft.venue];
   const rules = isRules(c) ? fullRules(c) : undefined;
-  const setRules = (patch: Partial<FullRules>) =>
-    rules && set({ strategy: { ...rules, ...patch } as StrategyConfig });
-
-  const pickTemplate = (tpl: Template) => {
-    if (tpl === c.template) return;
-    set({ strategy: defaultConfig(tpl, lastPrice) });
-  };
 
   const [step, setStep] = useState(0);
-  const [view, setView] = useState<"blocks" | "text">("blocks");
-  // Entry and exit share a page; the Exit step brings the exit into view.
-  const exitRef = useRef<HTMLDivElement>(null);
+  // A strategy drawn as nodes: its canvas stands for the entry, exit and risk steps.
+  const graph = c.template === "graph" ? c : undefined;
+  // The strategy itself is drawn on the canvas; a canvas strategy's risk has
+  // a step of its own after it, the rest of the risk being on the canvas.
+  const visible = graph ? [0, 1, 3, 4, 5] : [0, 1, 4, 5];
+  const onCanvas = graph ? step === 1 || step === 2 : step >= 1 && step <= 3;
+  const onRisk = graph !== undefined && step === 3;
+  // On the canvas the steps can minimize to a rail, for more room to draw.
+  const [stepsFolded, foldSteps] = useFold("steps");
+  const stepsAway = onCanvas && stepsFolded;
+  const at = Math.max(
+    0,
+    visible.findIndex((i) => i >= step),
+  );
   const formRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (step === 2) exitRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-    else formRef.current?.scrollTo({ top: 0 });
+    if (step >= 0) formRef.current?.scrollTo({ top: 0 });
   }, [step]);
-  // The draft run on its first market as it changes, for the counts and charts.
-  const showsPreview = rules !== undefined && step >= 1 && step <= 3 && issues.length === 0;
-  const {
-    preview,
-    current,
-    running: previewing,
-    error: previewError,
-  } = useBacktestPreview(draft, showsPreview);
-  const previewRun = preview?.run;
-  const atr = useMemo(() => (previewRun ? lastAtr(previewRun.bars) : undefined), [previewRun]);
-  const nowPrice = previewRun?.bars.at(-1)?.close ?? lastPrice;
-  const sized = rules && nowPrice ? sizePreview(rules, draft.capital, nowPrice, atr) : undefined;
-  // The counts beside each condition, while the preview is the draft's.
-  const funnel = current ? previewRun?.funnel : undefined;
-  const entryCounts = rules?.entry.map((_, i) => {
-    const n = funnel?.entry[i];
-    if (n === undefined) return undefined;
-    if (rules.entryMatch === "any" || i === 0) return t("bt.count.times", { n });
-    return n === funnel?.entry[i - 1] ? t("bt.count.noChange") : t("bt.count.left", { n });
-  });
-  const exitCounts = rules?.exit.map((_, i) => {
-    const n = funnel?.exits[i];
-    return n === undefined ? undefined : t("bt.count.exits", { n });
-  });
   const markets = useVenueMarkets(draft.venue);
   const marketInfo = markets?.find((m) => m.id === draft.market);
   const marketLabel = marketInfo?.symbol ?? (draft.market || "–");
@@ -445,669 +459,526 @@ export function BuilderView({
     [pickedKey, markets],
   );
   const marketsSay = picked.length > 1 ? `${marketLabel} +${picked.length - 1}` : marketLabel;
+  // The market's last candles on the Risk step, for its ATR and price.
+  const [recent, setRecent] = useState<{ key: string; atr?: number; price?: number }>();
+  const recentKey = `${draft.venue}:${draft.market}:${draft.interval}`;
+  useEffect(() => {
+    if (!onRisk || !draft.market) return;
+    let live = true;
+    venueClient.candles(draft.venue, draft.market, draft.interval, Date.now(), 60).then(
+      (cs) => {
+        const bars = cs.map((c) => ({
+          high: Number(c.high),
+          low: Number(c.low),
+          close: Number(c.close),
+        }));
+        if (live) setRecent({ key: recentKey, atr: lastAtr(bars), price: bars.at(-1)?.close });
+      },
+      () => live && setRecent({ key: recentKey }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [onRisk, draft.venue, draft.market, draft.interval, recentKey]);
+  const risk = useMemo(() => (graph ? readRisk(graph) : undefined), [graph]);
+  const limits = useMemo(() => (graph ? limitsOf(graph) : undefined), [graph]);
+  const here = recent?.key === recentKey ? recent : undefined;
+  const nowPrice = here?.price ?? lastPrice;
+  const sized =
+    risk && limits && nowPrice
+      ? sizePreview(risk, limits, draft.capital, nowPrice, here?.atr)
+      : undefined;
   const stepSays = [
     `${marketsSay} · ${draft.interval} · ${day(range.since)} – ${day(range.until)}`,
     strategyBrief(c),
     rules ? exitBrief(rules) : t("bt.brief.byTemplate"),
-    rules ? riskBrief(rules) : t("bt.brief.byTemplate"),
+    rules ? riskBrief(rules) : risk ? graphRiskBrief(risk) : t("bt.brief.byTemplate"),
     `${money(draft.capital)} · ${(fees[0] * 100).toFixed(3)}% · ${draft.slippageBps} bps`,
     issues.length > 0 ? t("bt.builder.toFix", { n: issues.length }) : t("bt.builder.ready"),
   ];
   const custom = (from: number, to: number) => set({ period: "custom", from, to });
 
   return (
-    <div className="lab-builder">
-      <aside className="lab-panel lab-stepper">
-        <div className="lab-stepper-head">
-          <span className="lab-label">{t("bt.builder.strategyLabel")}</span>
-          <input
-            className="lab-title-input"
-            value={draft.name}
-            aria-label={t("bt.builder.name")}
-            onChange={(e) => set({ name: e.target.value })}
-          />
-          <span className="lab-dim">
-            v{draft.version} · {t("bt.builder.editedAgo", { ago: ago(draft.updatedAt) })} ·{" "}
-            {(dirty ? t("bt.builder.unsaved") : t("bt.builder.saved")).toLowerCase()}
-          </span>
-        </div>
-        <ol className="lab-steps">
-          {STEPS.map((k, i) => (
-            <li key={k}>
+    <div className={`lab-builder${onCanvas ? " canvas" : ""}${stepsAway ? " folded" : ""}`}>
+      {stepsAway ? (
+        <Rail
+          label={draft.name || t("bt.builder.strategyLabel")}
+          side="left"
+          onOpen={() => foldSteps(false)}
+        />
+      ) : (
+        <aside className="lab-panel lab-stepper">
+          <div className="lab-stepper-head">
+            <span className="lab-label lab-stepper-top">
+              {t("bt.builder.strategyLabel")}
+              {onCanvas && (
+                <button
+                  type="button"
+                  className="gx-fold"
+                  title={t("bt.g.fold", { panel: t("bt.builder.strategyLabel") })}
+                  aria-label={t("bt.g.fold", { panel: t("bt.builder.strategyLabel") })}
+                  onClick={() => foldSteps(true)}
+                >
+                  <LuPanelLeftClose size={15} aria-hidden />
+                </button>
+              )}
+            </span>
+            <input
+              className="lab-title-input"
+              value={draft.name}
+              aria-label={t("bt.builder.name")}
+              onChange={(e) => set({ name: e.target.value })}
+            />
+            <span className="lab-dim">
+              v{draft.version} · {t("bt.builder.editedAgo", { ago: ago(draft.updatedAt) })} ·{" "}
+              {(dirty ? t("bt.builder.unsaved") : t("bt.builder.saved")).toLowerCase()}
+            </span>
+          </div>
+          <ol className="lab-steps">
+            {visible.map((i, n) => {
+              const k = STEPS[i] ?? "market";
+              const here = i === step || (i === 1 && onCanvas);
+              const name =
+                i === 1
+                  ? t("bt.g.step")
+                  : i === 3 && graph
+                    ? t("bt.g.riskStep")
+                    : t(`bt.builder.step.${k}`);
+              return (
+                <li key={k}>
+                  <button
+                    type="button"
+                    className={here ? "on" : i < step ? "done" : undefined}
+                    aria-current={here ? "step" : undefined}
+                    onClick={() => setStep(i)}
+                  >
+                    <span className="lab-step-n">
+                      {i < step && !here ? <LuCheck size={12} aria-hidden /> : n + 1}
+                    </span>
+                    <span>
+                      <b>{name}</b>
+                      <small>{stepSays[i]}</small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="lab-stepper-foot">
+            <button
+              type="button"
+              className="lab-btn primary big"
+              disabled={issues.length > 0 || running}
+              onClick={onRun}
+            >
+              <LuPlay size={13} aria-hidden />
+              {running ? t("bt.running") : t("bt.runBacktest")}
+              <kbd>⌘↵</kbd>
+            </button>
+            <div className="lab-stepper-row">
               <button
                 type="button"
-                className={i === step ? "on" : i < step ? "done" : undefined}
-                aria-current={i === step ? "step" : undefined}
-                onClick={() => setStep(i)}
+                className="lab-btn"
+                disabled={at === 0}
+                onClick={() => setStep(visible[at - 1] ?? 0)}
               >
-                <span className="lab-step-n">
-                  {i < step ? <LuCheck size={12} aria-hidden /> : i + 1}
-                </span>
-                <span>
-                  <b>{t(`bt.builder.step.${k}`)}</b>
-                  <small>{stepSays[i]}</small>
-                </span>
+                {t("bt.builder.back")}
               </button>
-            </li>
-          ))}
-        </ol>
-        <div className="lab-stepper-foot">
-          <button
-            type="button"
-            className="lab-btn primary big"
-            disabled={issues.length > 0 || running}
-            onClick={onRun}
-          >
-            <LuPlay size={13} aria-hidden />
-            {running ? t("bt.running") : t("bt.runBacktest")}
-            <kbd>⌘↵</kbd>
-          </button>
-          <div className="lab-stepper-row">
-            <button
-              type="button"
-              className="lab-btn"
-              disabled={step === 0}
-              onClick={() => setStep(step - 1)}
-            >
-              {t("bt.builder.back")}
-            </button>
-            <button
-              type="button"
-              className="lab-btn"
-              disabled={step === STEPS.length - 1}
-              onClick={() => setStep(step + 1)}
-            >
-              {t("bt.builder.next")}
-            </button>
+              <button
+                type="button"
+                className="lab-btn"
+                disabled={at === visible.length - 1}
+                onClick={() => setStep(visible[at + 1] ?? step)}
+              >
+                {t("bt.builder.next")}
+              </button>
+            </div>
           </div>
-        </div>
-      </aside>
-
-      <section className="lab-panel lab-form" ref={formRef}>
-        {step === 0 && (
-          <>
-            <div className="lab-sec">
-              <div className="lab-sh">
-                <h3>{t("bt.builder.market")}</h3>
-                <p>{t("bt.builder.marketHint")}</p>
-              </div>
-              <div className="lab-market-row">
-                <Select<VenueId>
-                  className="lab-venue"
-                  label={t("bt.builder.venue")}
-                  value={draft.venue}
-                  onChange={(venue) => set({ venue, market: "", extra: [] })}
-                  options={VENUE_IDS.map((v) => ({
-                    value: v,
-                    label: VENUES[v].label,
-                    icon: venueLogos[v],
-                  }))}
-                />
-                <span className="lab-dim lab-market-count">
-                  {t("bt.builder.marketsN", { n: picked.length, max: MAX_MARKETS })}
-                </span>
-              </div>
-              <div className="lab-mchips">
-                {picked.map((id) => (
-                  <span key={id} className="lab-mchip">
-                    <TokenIcon market={markets?.find((m) => m.id === id)} size={20} />
-                    <b>{markets?.find((m) => m.id === id)?.symbol ?? id}</b>
-                    <small>{VENUES[draft.venue].label}</small>
-                    <button
-                      type="button"
-                      aria-label={t("bt.builder.removeMarket", { market: id })}
-                      onClick={() => setMarkets(picked.filter((x) => x !== id))}
-                    >
-                      <LuX size={12} aria-hidden />
-                    </button>
-                  </span>
-                ))}
-                {picked.length < MAX_MARKETS && (
-                  <span className="lab-madd">
-                    <MarketPicker
-                      venue={draft.venue}
-                      value=""
-                      list={markets}
-                      compact
-                      placeholder={
-                        picked.length ? t("bt.builder.addMarket") : t("bt.builder.pickMarket")
-                      }
-                      onChange={(id) => !picked.includes(id) && setMarkets([...picked, id])}
-                    />
-                  </span>
-                )}
-              </div>
-              {picked.length > 1 && (
-                <div className="lab-account-pick">
-                  <Seg<Account>
-                    label={t("bt.builder.accountLabel")}
-                    value={draft.account ?? "each"}
-                    onChange={(account) => set({ account })}
-                    options={ACCOUNTS.map((a) => ({
-                      value: a,
-                      label: t(`bt.builder.account.${a}`),
-                    }))}
-                  />
-                  <p className="lab-dim">
-                    {draft.account === "shared"
-                      ? t("bt.builder.account.sharedHint", {
-                          share: money(draft.capital / picked.length),
-                        })
-                      : t("bt.builder.account.eachHint", { capital: money(draft.capital) })}
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="lab-sec">
-              <div className="lab-sh">
-                <h3>{t("bt.builder.candles")}</h3>
-                <p>{t("bt.builder.candlesHint")}</p>
-              </div>
-              <div className="lab-field">
-                <span>{t("bt.builder.timeframe")}</span>
-                <Seg<LabInterval>
-                  label={t("bt.builder.timeframe")}
-                  value={draft.interval}
-                  onChange={(interval) => set({ interval })}
-                  options={LAB_INTERVALS.map((v) => ({ value: v, label: v }))}
-                />
-              </div>
-            </div>
-            <div className="lab-sec">
-              <div className="lab-sh">
-                <h3>{t("bt.builder.keepBack")}</h3>
-                <p>{t("bt.builder.keepBackHint")}</p>
-                <span className="lab-sh-r">
-                  <Seg<"none" | "end">
-                    label={t("bt.builder.keepBack")}
-                    value={draft.holdOutDays > 0 ? "end" : "none"}
-                    onChange={(v) =>
-                      set({
-                        holdOutDays:
-                          v === "none" ? 0 : Math.max(1, Math.min(60, Math.round(days / 5))),
-                      })
-                    }
-                    options={[
-                      { value: "none", label: t("bt.builder.keepNone") },
-                      { value: "end", label: t("bt.builder.keepEnd") },
-                    ]}
-                  />
-                </span>
-              </div>
-              <div className="lab-split">
-                <div style={{ flex: Math.max(1, days - draft.holdOutDays) }}>
-                  {t("bt.builder.tuneOn", {
-                    from: day(range.since),
-                    n: Math.max(0, days - draft.holdOutDays),
-                  })}
-                </div>
-                {draft.holdOutDays > 0 && (
-                  <div className="out" style={{ flex: draft.holdOutDays }}>
-                    {t("bt.builder.heldOutDays", { n: draft.holdOutDays })}
+        </aside>
+      )}
+      {onCanvas && !graph ? (
+        <section className="lab-panel gx-redraw">
+          <h2>{t("bt.g.redraw")}</h2>
+          <p className="lab-dim">{t("bt.g.redrawLead")}</p>
+          <CanvasPicker onPick={(_, g) => set({ strategy: { ...g, template: "graph" } })} />
+        </section>
+      ) : onCanvas && graph ? (
+        <GraphBuilder
+          stepsFolded={stepsFolded}
+          onFoldSteps={foldSteps}
+          graph={graph}
+          name={draft.name}
+          onChange={(g) => set({ strategy: { ...g, template: "graph" } })}
+        />
+      ) : (
+        <>
+          <section className="lab-panel lab-form" ref={formRef}>
+            {step === 0 && (
+              <>
+                <div className="lab-sec">
+                  <div className="lab-sh">
+                    <h3>{t("bt.builder.market")}</h3>
+                    <p>{t("bt.builder.marketHint")}</p>
                   </div>
-                )}
-              </div>
-              {draft.holdOutDays > 0 && (
-                <div className="lab-holdout">
-                  <NumField
-                    label={t("bt.builder.holdOut")}
-                    value={draft.holdOutDays}
-                    unit={t("bt.unit.days")}
-                    min={0}
-                    onChange={(holdOutDays) =>
-                      set({ holdOutDays: Math.max(0, Math.round(holdOutDays)) })
-                    }
-                  />
-                  <p className="lab-dim">{t("bt.builder.holdOutWhy")}</p>
-                </div>
-              )}
-            </div>
-            <div className="lab-sec">
-              <div className="lab-sh">
-                <h3>{t("bt.builder.period")}</h3>
-                <p>{t("bt.builder.periodHint")}</p>
-              </div>
-              <div className="lab-chips">
-                {PERIODS.filter((p) => p !== "custom").map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`lab-chip${draft.period === p ? " on" : ""}`}
-                    onClick={() => set({ period: p })}
-                  >
-                    {t(`bt.period.${p}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="lab-chips">
-                <span className="lab-dim">{t("bt.builder.stressOn")}</span>
-                {STRESS.map((x) => (
-                  <button
-                    key={x.key}
-                    type="button"
-                    className={`lab-chip stress${draft.period === "custom" && draft.from === x.from && draft.to === x.to ? " on" : ""}`}
-                    title={`${day(x.from)} – ${day(x.to)}`}
-                    onClick={() => custom(x.from, x.to)}
-                  >
-                    {t(`bt.stress.${x.key}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="lab-dates">
-                <DatePicker
-                  label={t("bt.builder.start")}
-                  value={range.since - (range.since % DAY)}
-                  max={range.until}
-                  rangeFrom={range.since}
-                  rangeTo={range.until}
-                  onChange={(from) => custom(from, draft.to ?? range.until - (range.until % DAY))}
-                />
-                <span className="lab-dates-to">→</span>
-                <DatePicker
-                  label={t("bt.builder.end")}
-                  value={range.until - (range.until % DAY)}
-                  min={range.since}
-                  max={Date.now()}
-                  rangeFrom={range.since}
-                  rangeTo={range.until}
-                  onChange={(to) => custom(draft.from ?? range.since - (range.since % DAY), to)}
-                />
-              </div>
-            </div>
-          </>
-        )}
-
-        {(step === 1 || step === 2) && (
-          <>
-            <div className="lab-sec">
-              <div className="lab-sh">
-                <h3>{t("bt.builder.entry")}</h3>
-                <p>{t("bt.builder.entryHint", { interval: draft.interval })}</p>
-                <span className="lab-sh-r">
-                  {rules && (
-                    <>
-                      <Seg<"long" | "short">
-                        label={t("bt.p.direction")}
-                        value={rules.side}
-                        onChange={(side) => setRules({ side })}
-                        options={(["long", "short"] as const).map((d) => ({
-                          value: d,
-                          label: t(`bt.side.${d}`),
+                  <div className="lab-market-row">
+                    <Select<VenueId>
+                      className="lab-venue"
+                      label={t("bt.builder.venue")}
+                      value={draft.venue}
+                      onChange={(venue) => set({ venue, market: "", extra: [] })}
+                      options={VENUE_IDS.map((v) => ({
+                        value: v,
+                        label: VENUES[v].label,
+                        icon: venueLogos[v],
+                      }))}
+                    />
+                    <span className="lab-dim lab-market-count">
+                      {t("bt.builder.marketsN", { n: picked.length, max: MAX_MARKETS })}
+                    </span>
+                  </div>
+                  <div className="lab-mchips">
+                    {picked.map((id) => (
+                      <span key={id} className="lab-mchip">
+                        <TokenIcon market={markets?.find((m) => m.id === id)} size={20} />
+                        <b>{markets?.find((m) => m.id === id)?.symbol ?? id}</b>
+                        <small>{VENUES[draft.venue].label}</small>
+                        <button
+                          type="button"
+                          aria-label={t("bt.builder.removeMarket", { market: id })}
+                          onClick={() => setMarkets(picked.filter((x) => x !== id))}
+                        >
+                          <LuX size={12} aria-hidden />
+                        </button>
+                      </span>
+                    ))}
+                    {picked.length < MAX_MARKETS && (
+                      <span className="lab-madd">
+                        <MarketPicker
+                          venue={draft.venue}
+                          value=""
+                          list={markets}
+                          compact
+                          placeholder={
+                            picked.length ? t("bt.builder.addMarket") : t("bt.builder.pickMarket")
+                          }
+                          onChange={(id) => !picked.includes(id) && setMarkets([...picked, id])}
+                        />
+                      </span>
+                    )}
+                  </div>
+                  {picked.length > 1 && (
+                    <div className="lab-account-pick">
+                      <Seg<Account>
+                        label={t("bt.builder.accountLabel")}
+                        value={draft.account ?? "each"}
+                        onChange={(account) => set({ account })}
+                        options={ACCOUNTS.map((a) => ({
+                          value: a,
+                          label: t(`bt.builder.account.${a}`),
                         }))}
                       />
-                      <Seg<"blocks" | "text">
-                        label={t("bt.builder.view")}
-                        value={view}
-                        onChange={setView}
+                      <p className="lab-dim">
+                        {draft.account === "shared"
+                          ? t("bt.builder.account.sharedHint", {
+                              share: money(draft.capital / picked.length),
+                            })
+                          : t("bt.builder.account.eachHint", { capital: money(draft.capital) })}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <div className="lab-sec">
+                  <div className="lab-sh">
+                    <h3>{t("bt.builder.candles")}</h3>
+                    <p>{t("bt.builder.candlesHint")}</p>
+                  </div>
+                  <div className="lab-field">
+                    <span>{t("bt.builder.timeframe")}</span>
+                    <Seg<LabInterval>
+                      label={t("bt.builder.timeframe")}
+                      value={draft.interval}
+                      onChange={(interval) => set({ interval })}
+                      options={LAB_INTERVALS.map((v) => ({ value: v, label: v }))}
+                    />
+                  </div>
+                </div>
+                <div className="lab-sec">
+                  <div className="lab-sh">
+                    <h3>{t("bt.builder.keepBack")}</h3>
+                    <p>{t("bt.builder.keepBackHint")}</p>
+                    <span className="lab-sh-r">
+                      <Seg<"none" | "end">
+                        label={t("bt.builder.keepBack")}
+                        value={draft.holdOutDays > 0 ? "end" : "none"}
+                        onChange={(v) =>
+                          set({
+                            holdOutDays:
+                              v === "none" ? 0 : Math.max(1, Math.min(60, Math.round(days / 5))),
+                          })
+                        }
                         options={[
-                          { value: "blocks", label: t("bt.builder.blocks") },
-                          { value: "text", label: t("bt.builder.text") },
+                          { value: "none", label: t("bt.builder.keepNone") },
+                          { value: "end", label: t("bt.builder.keepEnd") },
                         ]}
                       />
-                    </>
-                  )}
-                </span>
-              </div>
-              {!rules && (
-                <div className="lab-kind-row">
-                  <span className="lab-dim">{t("bt.builder.strategyKind")}</span>
-                  <Seg<Template>
-                    label={t("bt.builder.strategy")}
-                    value={c.template}
-                    onChange={pickTemplate}
-                    options={TEMPLATES.map((tpl) => ({
-                      value: tpl,
-                      label: t(`bt.tplShort.${tpl}`),
-                    }))}
-                  />
-                </div>
-              )}
-              {rules ? (
-                <RulesEditor
-                  kind="entry"
-                  conds={rules.entry}
-                  match={rules.entryMatch}
-                  side={rules.side}
-                  view={view}
-                  counts={entryCounts}
-                  onChange={(entry, entryMatch) => setRules({ entry, entryMatch })}
-                />
-              ) : (
-                <>
-                  {c.template === "ema" && (
-                    <div className="lab-grid3">
-                      <NumField
-                        label={t("bt.p.fast")}
-                        value={c.fast}
-                        onChange={(fast) => setCfg({ fast: Math.round(fast) })}
-                      />
-                      <NumField
-                        label={t("bt.p.slow")}
-                        value={c.slow}
-                        onChange={(slow) => setCfg({ slow: Math.round(slow) })}
-                      />
-                      <div className="lab-field">
-                        <span>{t("bt.p.direction")}</span>
-                        <Seg
-                          label={t("bt.p.direction")}
-                          value={c.direction}
-                          onChange={(direction) => setCfg({ direction })}
-                          options={(["long", "short", "both"] as const).map((d) => ({
-                            value: d,
-                            label: t(`bt.dir.${d}`),
-                          }))}
-                        />
-                      </div>
-                      <NumField
-                        label={t("bt.p.stopAtr")}
-                        value={c.stopAtr}
-                        step={0.25}
-                        unit="× ATR"
-                        onChange={(stopAtr) => setCfg({ stopAtr })}
-                      />
-                      <NumField
-                        label={t("bt.p.risk")}
-                        value={Number((c.risk * 100).toFixed(3))}
-                        step={0.25}
-                        unit={t("bt.unit.ofEquity")}
-                        onChange={(v) => setCfg({ risk: v / 100 })}
-                      />
-                      <NumField
-                        label={t("bt.p.maxLeverage")}
-                        value={c.maxLeverage}
-                        unit="×"
-                        onChange={(maxLeverage) => setCfg({ maxLeverage })}
-                      />
-                    </div>
-                  )}
-                  {c.template === "grid" && (
-                    <div className="lab-grid3">
-                      <NumField
-                        label={t("bt.p.lower")}
-                        value={c.lower}
-                        onChange={(lower) => setCfg({ lower })}
-                      />
-                      <NumField
-                        label={t("bt.p.upper")}
-                        value={c.upper}
-                        onChange={(upper) => setCfg({ upper })}
-                      />
-                      <NumField
-                        label={t("bt.p.levels")}
-                        value={c.levels}
-                        onChange={(levels) => setCfg({ levels: Math.round(levels) })}
-                      />
-                      <NumField
-                        label={t("bt.p.sizePerLevel")}
-                        value={c.sizePerLevel}
-                        onChange={(sizePerLevel) => setCfg({ sizePerLevel })}
-                      />
-                      <NumField
-                        label={t("bt.p.stopBelow")}
-                        value={c.stopBelow}
-                        onChange={(stopBelow) => setCfg({ stopBelow })}
-                      />
-                      <NumField
-                        label={t("bt.p.stopAbove")}
-                        value={c.stopAbove}
-                        onChange={(stopAbove) => setCfg({ stopAbove })}
-                      />
-                    </div>
-                  )}
-                  {c.template === "dca" && (
-                    <div className="lab-grid3">
-                      <NumField
-                        label={t("bt.p.every")}
-                        value={c.every}
-                        unit={t("bt.unit.candles")}
-                        onChange={(every) => setCfg({ every: Math.round(every) })}
-                      />
-                      <NumField
-                        label={t("bt.p.amount")}
-                        value={c.amount}
-                        unit="$"
-                        onChange={(amount) => setCfg({ amount })}
-                      />
-                      <NumField
-                        label={t("bt.p.takeProfit")}
-                        value={Number((c.takeProfit * 100).toFixed(3))}
-                        unit="%"
-                        onChange={(v) => setCfg({ takeProfit: v / 100 })}
-                      />
-                      <NumField
-                        label={t("bt.p.maxBuys")}
-                        value={c.maxBuys}
-                        onChange={(maxBuys) => setCfg({ maxBuys: Math.round(maxBuys) })}
-                      />
-                    </div>
-                  )}
-                  <div className="lab-note-box">
-                    <p>{t("bt.builder.templateNote")}</p>
-                    <button
-                      type="button"
-                      className="lab-btn"
-                      onClick={() =>
-                        set({ strategy: c.template === "ema" ? emaAsRules(c) : defaultRules() })
-                      }
-                    >
-                      <LuWandSparkles size={12} aria-hidden />
-                      {c.template === "ema" ? t("bt.builder.asRules") : t("bt.builder.startRules")}
-                    </button>
+                    </span>
                   </div>
-                </>
-              )}
-            </div>
-          </>
-        )}
-
-        {(step === 1 || step === 2) && (
-          <div className="lab-sec" ref={exitRef}>
-            <div className="lab-sh">
-              <h3>{t("bt.builder.exit")}</h3>
-              <p>{t("bt.builder.exitHint")}</p>
-            </div>
-            {rules ? (
-              <RulesEditor
-                kind="exit"
-                conds={rules.exit}
-                match={rules.exitMatch}
-                side={rules.side}
-                view={view}
-                counts={exitCounts}
-                onChange={(exit, exitMatch) => setRules({ exit, exitMatch })}
-              />
-            ) : (
-              <p className="lab-dim">{t("bt.builder.byTemplate")}</p>
-            )}
-          </div>
-        )}
-
-        {step === 3 &&
-          (rules ? (
-            <RiskEditor
-              rules={rules}
-              onChange={setRules}
-              capital={draft.capital}
-              base={marketInfo?.base ?? marketLabel}
-              lastPrice={nowPrice}
-              preview={sized}
-              ruleSets={ruleSets}
-              accountName={accountName}
-            />
-          ) : (
-            <div className="lab-sec">
-              <div className="lab-sh">
-                <h3>{t("bt.builder.step.risk")}</h3>
-              </div>
-              <p className="lab-dim">{t("bt.builder.byTemplate")}</p>
-            </div>
-          ))}
-
-        {step === 4 && (
-          <div className="lab-sec">
-            <div className="lab-sh">
-              <h3>{t("bt.builder.costs")}</h3>
-              <p>{t("bt.builder.costsHint")}</p>
-            </div>
-            <div className="lab-grid3">
-              <NumField
-                label={t("bt.builder.capital")}
-                value={draft.capital}
-                unit="$"
-                onChange={(capital) => set({ capital })}
-              />
-              <NumField
-                label={t("bt.builder.slippage")}
-                value={draft.slippageBps}
-                unit="bps"
-                min={0}
-                onChange={(slippageBps) => set({ slippageBps: Math.max(0, slippageBps) })}
-              />
-              <div className="lab-field">
-                <span>{t("bt.builder.fees", { venue: VENUES[draft.venue].label })}</span>
-                <span className="lab-input lab-readonly">
-                  {(fees[0] * 100).toFixed(3)}% / {(fees[1] * 100).toFixed(3)}%
-                  <em>{t("bt.builder.takerMaker")}</em>
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {step === 5 && (
-          <div className="lab-sec">
-            <div className="lab-sh">
-              <h3>{t("bt.builder.review")}</h3>
-              <p>{t("bt.builder.reviewHint")}</p>
-            </div>
-            <p className="lab-sentence lab-review">
-              <Sentence config={c} />
-            </p>
-            <div className="lab-review-kv">
-              <span>{t("bt.builder.marketLabel")}</span>
-              <b>
-                {picked.map((id) => markets?.find((m) => m.id === id)?.symbol ?? id).join(", ")} ·{" "}
-                {VENUES[draft.venue].label} · {draft.interval}
-                {picked.length > 1
-                  ? ` · ${t(`bt.builder.account.${draft.account ?? "each"}`)}`
-                  : ""}
-              </b>
-              <span>{t("bt.builder.period")}</span>
-              <b>
-                {day(range.since)} – {day(range.until)} · {t("bt.builder.days", { n: days })}
-              </b>
-              <span>{t("bt.builder.keepBack")}</span>
-              <b>
-                {draft.holdOutDays > 0
-                  ? t("bt.builder.heldOutDays", { n: draft.holdOutDays })
-                  : t("bt.builder.keepNone")}
-              </b>
-              <span>{t("bt.builder.costs")}</span>
-              <b>{stepSays[4]}</b>
-            </div>
-            {issues.length > 0 ? (
-              <ul className="lab-issues">
-                {issues.map((i) => (
-                  <li key={i}>{i}</li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        )}
-      </section>
-
-      <aside className="lab-builder-side">
-        {step === 0 ? (
-          <>
-            <section className="lab-panel">
-              <div className="lab-ph">
-                <h2>{t("bt.builder.thePeriod")}</h2>
-                <span className="lab-ph-r lab-dim">{marketsSay}</span>
-              </div>
-              <PeriodPanel
-                venue={draft.venue}
-                markets={periodMarkets}
-                since={range.since}
-                until={range.until}
-                holdOutDays={draft.holdOutDays}
-              />
-            </section>
-            <section className="lab-panel">
-              <div className="lab-ph">
-                <h2>{t("bt.builder.data")}</h2>
-                <span className="lab-ph-r lab-dim">
-                  {t("bt.builder.candlesN", { n: candles.toLocaleString("en-US") })}
-                </span>
-              </div>
-              <div className="lab-notes">
-                <div className="lab-note-row">
-                  <span className="lab-info">i</span>
-                  <span>
-                    {t("bt.builder.dataFrom", {
-                      venue: VENUES[draft.venue].label,
-                      interval: draft.interval,
-                    })}
-                  </span>
+                  <div className="lab-split">
+                    <div style={{ flex: Math.max(1, days - draft.holdOutDays) }}>
+                      {t("bt.builder.tuneOn", {
+                        from: day(range.since),
+                        n: Math.max(0, days - draft.holdOutDays),
+                      })}
+                    </div>
+                    {draft.holdOutDays > 0 && (
+                      <div className="out" style={{ flex: draft.holdOutDays }}>
+                        {t("bt.builder.heldOutDays", { n: draft.holdOutDays })}
+                      </div>
+                    )}
+                  </div>
+                  {draft.holdOutDays > 0 && (
+                    <div className="lab-holdout">
+                      <NumField
+                        label={t("bt.builder.holdOut")}
+                        value={draft.holdOutDays}
+                        unit={t("bt.unit.days")}
+                        min={0}
+                        onChange={(holdOutDays) =>
+                          set({ holdOutDays: Math.max(0, Math.round(holdOutDays)) })
+                        }
+                      />
+                      <p className="lab-dim">{t("bt.builder.holdOutWhy")}</p>
+                    </div>
+                  )}
                 </div>
-                {candles > 20_000 && (
-                  <div className="lab-note-row">
-                    <span className="lab-warn">!</span>
-                    <span>{t("bt.builder.dataLong")}</span>
+                <div className="lab-sec">
+                  <div className="lab-sh">
+                    <h3>{t("bt.builder.period")}</h3>
+                    <p>{t("bt.builder.periodHint")}</p>
+                  </div>
+                  <div className="lab-chips">
+                    {PERIODS.filter((p) => p !== "custom").map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        className={`lab-chip${draft.period === p ? " on" : ""}`}
+                        onClick={() => set({ period: p })}
+                      >
+                        {t(`bt.period.${p}`)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="lab-chips">
+                    <span className="lab-dim">{t("bt.builder.stressOn")}</span>
+                    {STRESS.map((x) => (
+                      <button
+                        key={x.key}
+                        type="button"
+                        className={`lab-chip stress${draft.period === "custom" && draft.from === x.from && draft.to === x.to ? " on" : ""}`}
+                        title={`${day(x.from)} – ${day(x.to)}`}
+                        onClick={() => custom(x.from, x.to)}
+                      >
+                        {t(`bt.stress.${x.key}`)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="lab-dates">
+                    <DatePicker
+                      label={t("bt.builder.start")}
+                      value={range.since - (range.since % DAY)}
+                      max={range.until}
+                      rangeFrom={range.since}
+                      rangeTo={range.until}
+                      onChange={(from) =>
+                        custom(from, draft.to ?? range.until - (range.until % DAY))
+                      }
+                    />
+                    <span className="lab-dates-to">→</span>
+                    <DatePicker
+                      label={t("bt.builder.end")}
+                      value={range.until - (range.until % DAY)}
+                      min={range.since}
+                      max={Date.now()}
+                      rangeFrom={range.since}
+                      rangeTo={range.until}
+                      onChange={(to) => custom(draft.from ?? range.since - (range.since % DAY), to)}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {onRisk && graph && (
+              <GraphRiskEditor
+                graph={graph}
+                onChange={(g) => set({ strategy: { ...g, template: "graph" } })}
+                capital={draft.capital}
+                base={marketInfo?.base ?? marketLabel}
+                lastPrice={nowPrice}
+                preview={sized}
+                ruleSets={ruleSets}
+                accountName={accountName}
+                onCanvas={() => setStep(1)}
+              />
+            )}
+
+            {step === 4 && (
+              <div className="lab-sec">
+                <div className="lab-sh">
+                  <h3>{t("bt.builder.costs")}</h3>
+                  <p>{t("bt.builder.costsHint")}</p>
+                </div>
+                <div className="lab-grid3">
+                  <NumField
+                    label={t("bt.builder.capital")}
+                    value={draft.capital}
+                    unit="$"
+                    onChange={(capital) => set({ capital })}
+                  />
+                  <NumField
+                    label={t("bt.builder.slippage")}
+                    value={draft.slippageBps}
+                    unit="bps"
+                    min={0}
+                    onChange={(slippageBps) => set({ slippageBps: Math.max(0, slippageBps) })}
+                  />
+                  <div className="lab-field">
+                    <span>{t("bt.builder.fees", { venue: VENUES[draft.venue].label })}</span>
+                    <span className="lab-input lab-readonly">
+                      {(fees[0] * 100).toFixed(3)}% / {(fees[1] * 100).toFixed(3)}%
+                      <em>{t("bt.builder.takerMaker")}</em>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {step === 5 && (
+              <div className="lab-sec">
+                <div className="lab-sh">
+                  <h3>{t("bt.builder.review")}</h3>
+                  <p>{t("bt.builder.reviewHint")}</p>
+                </div>
+                <p className="lab-sentence lab-review">
+                  <Sentence config={c} />
+                </p>
+                <div className="lab-review-kv">
+                  <span>{t("bt.builder.marketLabel")}</span>
+                  <b>
+                    {picked.map((id) => markets?.find((m) => m.id === id)?.symbol ?? id).join(", ")}{" "}
+                    · {VENUES[draft.venue].label} · {draft.interval}
+                    {picked.length > 1
+                      ? ` · ${t(`bt.builder.account.${draft.account ?? "each"}`)}`
+                      : ""}
+                  </b>
+                  <span>{t("bt.builder.period")}</span>
+                  <b>
+                    {day(range.since)} – {day(range.until)} · {t("bt.builder.days", { n: days })}
+                  </b>
+                  <span>{t("bt.builder.keepBack")}</span>
+                  <b>
+                    {draft.holdOutDays > 0
+                      ? t("bt.builder.heldOutDays", { n: draft.holdOutDays })
+                      : t("bt.builder.keepNone")}
+                  </b>
+                  <span>{t("bt.builder.costs")}</span>
+                  <b>{stepSays[4]}</b>
+                </div>
+                {issues.length > 0 ? (
+                  <ul className="lab-issues">
+                    {issues.map((i) => (
+                      <li key={i}>{i}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            )}
+          </section>
+
+          <aside className="lab-builder-side">
+            {onRisk && risk && limits ? (
+              <GraphRiskSide
+                risk={risk}
+                capital={draft.capital}
+                share={riskAtStop(risk, draft.capital) ?? sized?.risk ?? 0}
+                notional={sized?.notional}
+                fee={fees[0]}
+                maxDrawdown={limits.guards.maxDrawdown}
+                run={lastRun}
+                where={marketLabel}
+              />
+            ) : step === 0 ? (
+              <>
+                <section className="lab-panel">
+                  <div className="lab-ph">
+                    <h2>{t("bt.builder.thePeriod")}</h2>
+                    <span className="lab-ph-r lab-dim">{marketsSay}</span>
+                  </div>
+                  <PeriodPanel
+                    venue={draft.venue}
+                    markets={periodMarkets}
+                    since={range.since}
+                    until={range.until}
+                    holdOutDays={draft.holdOutDays}
+                  />
+                </section>
+                <section className="lab-panel">
+                  <div className="lab-ph">
+                    <h2>{t("bt.builder.data")}</h2>
+                    <span className="lab-ph-r lab-dim">
+                      {t("bt.builder.candlesN", { n: candles.toLocaleString("en-US") })}
+                    </span>
+                  </div>
+                  <div className="lab-notes">
+                    <div className="lab-note-row">
+                      <span className="lab-info">i</span>
+                      <span>
+                        {t("bt.builder.dataFrom", {
+                          venue: VENUES[draft.venue].label,
+                          interval: draft.interval,
+                        })}
+                      </span>
+                    </div>
+                    {candles > 20_000 && (
+                      <div className="lab-note-row">
+                        <span className="lab-warn">!</span>
+                        <span>{t("bt.builder.dataLong")}</span>
+                      </div>
+                    )}
+                    <div className="lab-note-row">
+                      <span className="lab-info">i</span>
+                      <span>{t("bt.builder.dataFunding")}</span>
+                    </div>
+                  </div>
+                </section>
+              </>
+            ) : (
+              <section className="lab-panel">
+                <div className="lab-sec">
+                  <span className="lab-label">{t("bt.builder.reads")}</span>
+                  <p className="lab-sentence">
+                    <Sentence config={c} />
+                  </p>
+                  <span className="lab-dim">{stepSays[0]}</span>
+                </div>
+                {issues.length > 0 && (
+                  <div className="lab-sec">
+                    <span className="lab-label">{t("bt.builder.fix")}</span>
+                    <ul className="lab-issues">
+                      {issues.map((i) => (
+                        <li key={i}>{i}</li>
+                      ))}
+                    </ul>
                   </div>
                 )}
-                <div className="lab-note-row">
-                  <span className="lab-info">i</span>
-                  <span>{t("bt.builder.dataFunding")}</span>
+                <div className="lab-sec">
+                  <p className="lab-dim">{t("bt.builder.engineNote")}</p>
                 </div>
-              </div>
-            </section>
-          </>
-        ) : rules && (step === 1 || step === 2) ? (
-          <RulesSide
-            rules={rules}
-            onChange={setRules}
-            run={previewRun}
-            stale={!current}
-            running={previewing}
-            error={issues.length > 0 ? issues[0] : previewError}
-            where={`${marketLabel} · ${draft.interval}`}
-            period={`${day(range.since)} – ${day(range.until)}`}
-          />
-        ) : rules && step === 3 ? (
-          <RiskSide
-            rules={rules}
-            capital={draft.capital}
-            risk={nowPrice ? riskShare(rules, nowPrice, atr) : 0}
-            notional={sized?.notional}
-            fee={fees[0]}
-            run={current ? previewRun : undefined}
-            where={marketLabel}
-          />
-        ) : (
-          <section className="lab-panel">
-            <div className="lab-sec">
-              <span className="lab-label">{t("bt.builder.reads")}</span>
-              <p className="lab-sentence">
-                <Sentence config={c} />
-              </p>
-              <span className="lab-dim">{stepSays[0]}</span>
-            </div>
-            {issues.length > 0 && (
-              <div className="lab-sec">
-                <span className="lab-label">{t("bt.builder.fix")}</span>
-                <ul className="lab-issues">
-                  {issues.map((i) => (
-                    <li key={i}>{i}</li>
-                  ))}
-                </ul>
-              </div>
+              </section>
             )}
-            <div className="lab-sec">
-              <p className="lab-dim">{t("bt.builder.engineNote")}</p>
-            </div>
-          </section>
-        )}
-      </aside>
+          </aside>
+        </>
+      )}
     </div>
   );
 }

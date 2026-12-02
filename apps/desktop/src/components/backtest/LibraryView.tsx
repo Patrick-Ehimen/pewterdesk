@@ -10,6 +10,7 @@ import {
   LuPlus,
   LuTrash2,
   LuTrendingUp,
+  LuWorkflow,
 } from "react-icons/lu";
 import { allMarkets, type LabStrategy, periodRange, type Template } from "../../lib/backtestLab";
 import { VENUES } from "../../lib/venues";
@@ -17,11 +18,12 @@ import { day, marketName, money, pct, Seg, Sentence, tone, useVenueMarkets } fro
 
 type Filter = "all" | "active" | "drafts";
 
-const TEMPLATE_ICON: Record<Template, ReactNode> = {
+const TEMPLATE_ICON: Record<Template | "graph", ReactNode> = {
   ema: <LuTrendingUp size={15} aria-hidden />,
   grid: <LuLayers size={15} aria-hidden />,
   dca: <LuChartNoAxesCombined size={15} aria-hidden />,
   custom: <LuListChecks size={15} aria-hidden />,
+  graph: <LuWorkflow size={15} aria-hidden />,
 };
 
 /** The markets a strategy is tested on, by the names the venue lists. */
