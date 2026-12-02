@@ -19,6 +19,7 @@ import {
 } from "lightweight-charts";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { chartOptions, tokens, withAlpha } from "../trading/chartTheme";
+import { type BoxColors, TradeBoxes } from "./tradeBoxes";
 
 // The Backtest page's charts: TradingView's Lightweight Charts, coloured
 // from the theme's tokens like the app's other charts. They only draw.
@@ -52,6 +53,26 @@ export interface BacktestChartTrade {
   r: number;
   pnl: number;
   stop?: number;
+  /** The take-profit it was given, for its reward box. */
+  target?: number;
+}
+
+/** Trade boxes in the theme's market colours: green to the target, red to the stop. */
+function boxColors(t: ReturnType<typeof tokens>, host: HTMLElement): BoxColors {
+  return {
+    long: t.buy,
+    short: t.sell,
+    onLabel: t.bg,
+    tag: withAlpha(t.bg, 0.92),
+    text: t.line,
+    font: getComputedStyle(host).fontFamily || "sans-serif",
+    // TradingView's position tool: solid tints, full-colour edges.
+    reward: withAlpha(t.buy, 0.3),
+    risk: withAlpha(t.sell, 0.3),
+    rewardEdge: t.buy,
+    riskEdge: t.sell,
+    path: withAlpha(t.line, 0.55),
+  };
 }
 
 /** The bar a time falls in: the last that opened at or before it. */
@@ -89,6 +110,8 @@ export function BacktestChart({
   view,
   onRange,
   watermark,
+  boxes = true,
+  boxText,
   className,
 }: {
   bars: readonly BacktestBar[];
@@ -109,9 +132,14 @@ export function BacktestChart({
   /** The candles on screen, by index, as the chart moves. */
   onRange?: (from: number, to: number) => void;
   watermark?: string;
+  /** Each trade as a box: reward to its target, risk to its stop (TradingView's position look). */
+  boxes?: boolean;
+  /** What each trade's box says: by its target, by its stop, and on its entry (side and reward to risk). */
+  boxText?: (trade: BacktestChartTrade) => { reward?: string; risk?: string; entry: string };
   className?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const boxesRef = useRef<TradeBoxes>(null);
   const chartRef = useRef<IChartApi>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick">>(null);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time>>(null);
@@ -132,7 +160,11 @@ export function BacktestChart({
     const host = hostRef.current;
     if (!host) return;
     const t = tokens(host);
-    const chart = createChart(host, { ...chartOptions(t), autoSize: true });
+    const chart = createChart(host, {
+      ...chartOptions(t),
+      autoSize: true,
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+    });
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: t.up,
       downColor: t.down,
@@ -143,6 +175,9 @@ export function BacktestChart({
     });
     chartRef.current = chart;
     candleRef.current = candles;
+    const drawn = new TradeBoxes(boxColors(t, host));
+    candles.attachPrimitive(drawn);
+    boxesRef.current = drawn;
     markersRef.current = createSeriesMarkers(candles, []);
     const pane = chart.panes()[0];
     if (pane) {
@@ -169,6 +204,7 @@ export function BacktestChart({
     return () => {
       chart.remove();
       chartRef.current = null;
+      boxesRef.current = null;
       candleRef.current = null;
       markersRef.current = null;
       lineRefs.current = [];
@@ -257,7 +293,8 @@ export function BacktestChart({
     const t = tokens(host);
     const times = bars.map((b) => b.time);
     const out: SeriesMarker<Time>[] = [];
-    for (const tr of trades) {
+    // With boxes, the position tool shows each trade: no arrows over it.
+    for (const tr of boxes ? [] : trades) {
       const open = snap(times, tr.openTime);
       const close = snap(times, tr.closeTime);
       const long = tr.side === "long";
@@ -293,7 +330,41 @@ export function BacktestChart({
     }
     out.sort((a, b) => (a.time as number) - (b.time as number));
     markers.setMarkers(out);
-  }, [bars, trades, holdOutFrom, holdOutLabel, focus]);
+  }, [bars, trades, holdOutFrom, holdOutLabel, focus, boxes]);
+
+  // Each trade's box, from its entry candle to its exit candle.
+  useEffect(() => {
+    const host = hostRef.current;
+    const drawn = boxesRef.current;
+    if (!host || !drawn) return;
+    const times = bars.map((b) => b.time);
+    drawn.set(
+      boxes
+        ? trades.flatMap((tr) => {
+            const from = snap(times, tr.openTime);
+            const to = snap(times, tr.closeTime);
+            return from === undefined || to === undefined
+              ? []
+              : [
+                  {
+                    n: tr.n,
+                    side: tr.side,
+                    from,
+                    to,
+                    entry: tr.entry,
+                    exit: tr.exit,
+                    stop: tr.stop,
+                    target: tr.target,
+                    won: tr.pnl > 0,
+                    text: boxText?.(tr),
+                  },
+                ];
+          })
+        : [],
+      focus,
+      boxColors(tokens(host), host),
+    );
+  }, [bars, trades, focus, boxes, boxText]);
 
   // The focused trade: scrolled to, its entry and stop drawn.
   useEffect(() => {
@@ -427,7 +498,7 @@ export function EquityChart({
     const chart = createChart(host, {
       ...chartOptions(t),
       autoSize: true,
-      grid: { vertLines: { visible: false }, horzLines: { color: t.grid } },
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
     });
     const paint = (c: string) => (c in t ? t[c as keyof typeof t] : c);
     for (const l of lines) {
@@ -500,7 +571,7 @@ export function MonthlyChart({
     const chart = createChart(host, {
       ...chartOptions(t),
       autoSize: true,
-      grid: { vertLines: { visible: false }, horzLines: { color: t.grid } },
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       timeScale: { borderColor: t.border, timeVisible: false },
     });
     const pctFmt = {
