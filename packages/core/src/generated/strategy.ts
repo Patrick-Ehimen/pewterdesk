@@ -141,6 +141,10 @@ r: number,
  */
 risk: number, initialStop?: number, 
 /**
+ * The first take-profit the position was given, if it had one.
+ */
+initialTarget?: number, 
+/**
  * Paid, so at or below zero.
  */
 fees: number, funding: number, slippage: number, exitReason: Reason, 
@@ -331,6 +335,66 @@ filtered: Array<number>,
 blocked: number, };
 
 /**
+ * A wire from `from`'s output `out` to `to`'s input `input`. The flow's
+ * ports are `in` (into a node) and `next`, `true`, `false` (out of one).
+ */
+export type GraphEdge = { from: string, out: string, to: string, input: string, };
+
+/**
+ * An input: a wire in (`ty`), a setting (`param`), or a setting a wire
+ * can take the place of (both).
+ */
+export type GraphInputSpec = { id: string, ty: GraphPortType, 
+/**
+ * A wire it can do without.
+ */
+optional: boolean, param?: GraphParamSpec, };
+
+/**
+ * One node: a kind from the catalogue, its settings, and where it sits on
+ * the canvas (which the strategy doesn't read).
+ */
+export type GraphNode = { id: string, kind: string, 
+/**
+ * Settings by id; one left out takes the catalogue's default.
+ */
+params: { [key in string]: ParamValue }, x: number, y: number, };
+
+/**
+ * A kind of node.
+ */
+export type GraphNodeSpec = { kind: string, category: string, 
+/**
+ * Whether the flow comes in.
+ */
+execIn: boolean, 
+/**
+ * The flow's ways out (`next`, or `true` and `false`).
+ */
+execOut: Array<string>, inputs: Array<GraphInputSpec>, outputs: Array<GraphPortSpec>, 
+/**
+ * It reads something history doesn't have: in a backtest it gives a
+ * fixed answer (the page says which).
+ */
+liveOnly: boolean, };
+
+/**
+ * A setting: what it takes, and its default.
+ */
+export type GraphParamSpec = { "kind": "num", default: number, min?: number, max?: number, step: number, 
+/**
+ * A count: rounded to a whole number.
+ */
+whole: boolean, } | { "kind": "choice", options: Array<string>, default: string, } | { "kind": "time", default: string, } | { "kind": "days", options: Array<string>, default: Array<string>, } | { "kind": "text", default: string, };
+
+export type GraphPortSpec = { id: string, ty: GraphPortType, };
+
+/**
+ * What a wire carries.
+ */
+export type GraphPortType = "exec" | "num" | "bool" | "zone" | "side" | "profile" | "order" | "any" | "setting";
+
+/**
  * Buys at each level of a range and sells each one level up.
  */
 export type GridParams = { lower: number, upper: number, levels: number, 
@@ -396,6 +460,12 @@ slippageBps?: number, strategy: StrategyConfig, };
  * Whether every condition must hold, or any one.
  */
 export type Match = "all" | "any";
+
+/**
+ * A setting's value: a number, a choice or a time ("07:00"), or a list of
+ * choices (weekdays).
+ */
+export type ParamValue = number | string | Array<string>;
 
 /**
  * Why a position was opened or closed, as the trade list says it.
@@ -472,7 +542,32 @@ export type StoppedOut = { index: number, price: number, };
 /**
  * A bot's strategy: a template and its settings.
  */
-export type StrategyConfig = { "template": "ema" } & EmaParams | { "template": "grid" } & GridParams | { "template": "dca" } & DcaParams | { "template": "custom" } & CustomParams;
+export type StrategyConfig = { "template": "ema" } & EmaParams | { "template": "grid" } & GridParams | { "template": "dca" } & DcaParams | { "template": "custom" } & CustomParams | { "template": "graph" } & StrategyGraph;
+
+/**
+ * A strategy as a graph.
+ */
+export type StrategyGraph = { nodes: Array<GraphNode>, edges: Array<GraphEdge>, 
+/**
+ * Notional at most this many times equity (10 if unset).
+ */
+maxLeverage?: number, 
+/**
+ * How the liquidation price is worked out: isolated on the trade's
+ * own margin (notional ÷ max leverage), cross on the whole account.
+ * Unset: cross, as a graph always was.
+ */
+margin?: MarginMode, 
+/**
+ * One trade's margin (notional ÷ max leverage) at most this share of
+ * equity (0.25 = 25%).
+ */
+maxShare?: number, 
+/**
+ * The account's limits: each keeps a trade from opening, but the
+ * drawdown, which ends the test.
+ */
+guards?: Guards, };
 
 /**
  * An indicator a strategy reads, one value per candle.
