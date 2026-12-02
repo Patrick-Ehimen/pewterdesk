@@ -88,6 +88,10 @@ pub struct Trade {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub initial_stop: Option<f64>,
+    /// The first take-profit the position was given, if it had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub initial_target: Option<f64>,
     /// Paid, so at or below zero.
     pub fees: f64,
     pub funding: f64,
@@ -181,6 +185,8 @@ struct Lot {
     slip_per_unit: f64,
     funding: f64,
     stop: Option<f64>,
+    /// The first target set while it was open (`Intent::Exits`).
+    target: Option<f64>,
     mfe: f64,
     mae: f64,
 }
@@ -398,6 +404,7 @@ impl Session {
             slip_per_unit: slip,
             funding: 0.0,
             stop,
+            target: None,
             mfe: 0.0,
             mae: 0.0,
         });
@@ -458,6 +465,7 @@ impl Session {
                 r: pnl / risk,
                 risk,
                 initial_stop: lot.stop,
+                initial_target: lot.target,
                 fees: -(entry_fee + exit_fee),
                 funding,
                 slippage: (lot.slip_per_unit + slip) * take,
@@ -748,6 +756,12 @@ impl Session {
             } => {
                 self.stop = stop;
                 self.target = target;
+                // What each open lot first aimed for, for its trade's record.
+                for lot in &mut self.lots {
+                    if lot.target.is_none() {
+                        lot.target = target;
+                    }
+                }
                 self.stop_reason = stop_reason;
             }
             Intent::Close { reason } => {
