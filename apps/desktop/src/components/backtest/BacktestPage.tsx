@@ -1,7 +1,7 @@
 import type { Market, VenueId } from "@pewterdesk/core";
 import { t } from "@pewterdesk/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LuFlaskConical, LuPlay } from "react-icons/lu";
+import { LuBot, LuFlaskConical, LuPlay } from "react-icons/lu";
 import { venueClient } from "../../api/venueClient";
 import {
   type LabStrategy,
@@ -12,17 +12,19 @@ import {
   runBacktest,
   saveStrategies,
   setParam,
-  type Template,
 } from "../../lib/backtestLab";
+import { botEngine, engineHere } from "../../lib/botEngine";
+import { graphTemplate } from "../../lib/strategyGraph";
 import type { RulesView } from "../../lib/tradingRules";
 import { VENUES } from "../../lib/venues";
-import { BuilderView, defaultConfig, problems } from "./BuilderView";
+import { BotsView } from "./BotsView";
+import { BuilderView, problems } from "./BuilderView";
 import { LibraryView } from "./LibraryView";
 import { OptimizeView } from "./OptimizeView";
 import { PartsView } from "./PartsView";
 import { StartView } from "./StartView";
 
-const TABS = ["library", "builder", "results", "report", "optimize"] as const;
+const TABS = ["library", "builder", "results", "report", "optimize", "bots"] as const;
 type Tab = (typeof TABS)[number];
 
 const PLACE_KEY = "pd.backtest.place";
@@ -41,6 +43,24 @@ function loadPlace(): { tab?: string; selectedId?: string } {
   }
   return {};
 }
+/** Which strategy each bot was made from, by the engine's bot id: kept on this machine. */
+const BOT_LINKS_KEY = "pd.backtest.botLinks";
+function loadBotLinks(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOT_LINKS_KEY) ?? "{}") as unknown;
+    return typeof raw === "object" && raw !== null ? (raw as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+function saveBotLinks(links: Record<string, string>) {
+  try {
+    localStorage.setItem(BOT_LINKS_KEY, JSON.stringify(links));
+  } catch {
+    // Full or off: the link back to its strategy lasts this session.
+  }
+}
+
 function savePlace(place: { tab: string; selectedId?: string }) {
   try {
     localStorage.setItem(PLACE_KEY, JSON.stringify(place));
@@ -63,13 +83,48 @@ export function BacktestPage({
   venue,
   markets,
   priceOf,
+  account,
 }: {
   /** The venue on screen: new strategies start on it. */
   venue: VenueId;
   /** Its markets, for a new strategy's first market. */
   markets: readonly Market[];
   priceOf: (venue: VenueId, market: string) => number | undefined;
+  /** The connected account on the venue on screen: the one a bot made here goes live on. */
+  account?: string;
 }) {
+  // Bots are made from a backtested strategy, and remember which.
+  const [botLinks, setBotLinks] = useState(loadBotLinks);
+  const [botError, setBotError] = useState<string>();
+  const [makingBot, setMakingBot] = useState(false);
+  const createBot = async (s: LabStrategy) => {
+    setBotError(undefined);
+    setMakingBot(true);
+    try {
+      const bot = await botEngine.create({
+        name: s.name,
+        venue: s.venue,
+        // The account it would go live on: the one connected on its venue, if that's on screen.
+        account: s.venue === venue ? (account ?? "") : "",
+        market: s.market,
+        interval: s.interval,
+        strategy: s.strategy,
+        limits: { ordersPerMinute: 20, flattenOnStop: true },
+        paperCapital: s.capital,
+        maxSlippageBps: Math.round(VENUES[s.venue].maxSlippage * 10_000),
+      });
+      const next = { ...botLinks, [bot.id]: s.id };
+      setBotLinks(next);
+      saveBotLinks(next);
+      // A new bot paper trades first; going live is its card's, through the trading gate.
+      await botEngine.start(bot.id);
+      setTab("bots");
+    } catch (e) {
+      setBotError(e instanceof Error ? e.message : t("error.failed"));
+    } finally {
+      setMakingBot(false);
+    }
+  };
   const [strategies, setStrategies] = useState<LabStrategy[]>(loadStrategies);
   useEffect(() => saveStrategies(strategies), [strategies]);
   // Where the trader was: the tab and the strategy, kept between sessions too.
@@ -85,7 +140,8 @@ export function BacktestPage({
   });
   useEffect(() => savePlace({ tab, selectedId }), [tab, selectedId]);
   const [draft, setDraft] = useState<LabStrategy>();
-  // The accounts' trading rules, for the builder's guard rails; none if they can't be read.
+  const [runs, setRuns] = useState<Record<string, RunState>>({});
+  // The accounts' trading rules, for the Risk step's guard rails; none if they can't be read.
   const [ruleSets, setRuleSets] = useState<RulesView[]>([]);
   useEffect(() => {
     if (tab !== "builder") return;
@@ -98,7 +154,6 @@ export function BacktestPage({
       live = false;
     };
   }, [tab]);
-  const [runs, setRuns] = useState<Record<string, RunState>>({});
 
   const selected = strategies.find((s) => s.id === selectedId);
   const running = useMemo(
@@ -184,7 +239,7 @@ export function BacktestPage({
       holdOutDays: 60,
       capital: 10_000,
       slippageBps: 5,
-      strategy: defaultConfig("ema"),
+      strategy: { ...graphTemplate("blank"), template: "graph" },
       version: 1,
       updatedAt: Date.now(),
     }),
@@ -244,12 +299,24 @@ export function BacktestPage({
               {dirty ? t("bt.builder.save") : t("bt.builder.saved")}
             </button>
           </>
-        ) : (
+        ) : tab === "bots" ? null : (
           selected && (
             <>
               <span className="lab-dim">
                 {selected.name} · v{selected.version}
               </span>
+              {engineHere() && result && (
+                <button
+                  type="button"
+                  className="lab-btn"
+                  title={t("bt.bots.createTip")}
+                  disabled={makingBot || Boolean(stale)}
+                  onClick={() => void createBot(selected)}
+                >
+                  <LuBot size={13} aria-hidden />
+                  {makingBot ? t("bt.bots.creating") : t("bt.bots.create")}
+                </button>
+              )}
               <button
                 type="button"
                 className="lab-btn primary"
@@ -264,7 +331,27 @@ export function BacktestPage({
         )}
       </div>
 
+      {botError && (
+        <p className="settings-error" role="alert">
+          {botError}
+        </p>
+      )}
       <div className="lab-body">
+        {tab === "bots" && (
+          <BotsView
+            markets={markets}
+            account={account}
+            strategyOf={(id) => {
+              const sid = botLinks[id];
+              return sid && strategies.some((s) => s.id === sid) ? sid : undefined;
+            }}
+            onOpenStrategy={(id) => {
+              setSelectedId(id);
+              setTab(runs[id]?.status === "done" ? "results" : "library");
+            }}
+            onLibrary={() => setTab("library")}
+          />
+        )}
         {tab === "library" && (strategies.length === 0 || starting) && (
           <StartView
             venue={venue}
@@ -329,6 +416,10 @@ export function BacktestPage({
               v.name ||
               `${VENUES[v.account.venue].label} · ${v.account.id.length > 12 ? `${v.account.id.slice(0, 6)}…${v.account.id.slice(-4)}` : v.account.id}`
             }
+            lastRun={(() => {
+              const r = runs[builderDraft.id];
+              return r?.status === "done" ? r.parts[0]?.run : undefined;
+            })()}
             onRun={() => run(commit(builderDraft))}
           />
         )}

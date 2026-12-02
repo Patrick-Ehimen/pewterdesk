@@ -178,6 +178,7 @@ export const botsEn = {
   "bots.help.outOfSample":
     "The return on the held-out last days, which the settings never saw. The fairest guess at how it does next.",
   "bots.kind.custom": "Custom",
+  "bots.kind.graph": "Canvas strategy",
   "bots.name": "Name",
   "bots.template.customDesc":
     "Build your own: entry and exit rules from price, moving averages and RSI, with a stop-loss and take-profit.",
