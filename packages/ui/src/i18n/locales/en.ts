@@ -3,6 +3,7 @@
 
 import { alertsEn } from "./alerts/en";
 import { backtestEn } from "./backtest/en";
+import { backtestGraphEn } from "./backtest/graph";
 import { botsEn } from "./bots/en";
 import { chartToolsEn } from "./chartTools/en";
 import { dictationEn } from "./dictation/en";
@@ -36,6 +37,8 @@ export const en = {
   ...botsEn,
   // The Backtest page (`backtest/en.ts`).
   ...backtestEn,
+  // The Backtest page's canvas (`backtest/graph.ts`), English until translated.
+  ...backtestGraphEn,
   // Column headers
   "col.price": "Price",
   "col.size": "Size",

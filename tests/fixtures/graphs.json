@@ -1,0 +1,1476 @@
+{
+  "version": 1,
+  "graphs": {
+    "bosFvg": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "hours",
+          "kind": "timeFilter",
+          "params": {
+            "start": "07:00",
+            "end": "20:00"
+          },
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "flat",
+          "kind": "noPosition",
+          "params": {},
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 1540,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {
+            "type": "limit"
+          },
+          "x": 1840,
+          "y": 40
+        },
+        {
+          "id": "swings",
+          "kind": "swings",
+          "params": {
+            "tf": "1h"
+          },
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "bos",
+          "kind": "bos",
+          "params": {
+            "tf": "1h"
+          },
+          "x": 340,
+          "y": 266
+        },
+        {
+          "id": "fvg",
+          "kind": "fairValueGap",
+          "params": {
+            "minSize": 0.3
+          },
+          "x": 640,
+          "y": 100
+        },
+        {
+          "id": "either",
+          "kind": "or",
+          "params": {},
+          "x": 640,
+          "y": 365
+        },
+        {
+          "id": "inZone",
+          "kind": "inZone",
+          "params": {},
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "retest",
+          "kind": "sequence",
+          "params": {
+            "within": 20
+          },
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {
+            "value": 1
+          },
+          "x": 40,
+          "y": 405
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "beyondZone",
+            "buffer": 0.1
+          },
+          "x": 940,
+          "y": 279
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "type": "rMultiple",
+            "value": 3
+          },
+          "x": 40,
+          "y": 566
+        },
+        {
+          "id": "be",
+          "kind": "breakeven",
+          "params": {
+            "at": 1,
+            "lock": 0.1
+          },
+          "x": 40,
+          "y": 779
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "expiry": 12
+          },
+          "x": 1240,
+          "y": 227
+        },
+        {
+          "id": "note",
+          "kind": "note",
+          "params": {
+            "text": "After a break of structure, enter on the first retest of the fair value gap it left; the stop beyond the gap, 3R, break-even at 1R."
+          },
+          "x": 40,
+          "y": 972
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "hours",
+          "input": "in"
+        },
+        {
+          "from": "hours",
+          "out": "true",
+          "to": "flat",
+          "input": "in"
+        },
+        {
+          "from": "flat",
+          "out": "next",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "swings",
+          "out": "high",
+          "to": "bos",
+          "input": "high"
+        },
+        {
+          "from": "swings",
+          "out": "low",
+          "to": "bos",
+          "input": "low"
+        },
+        {
+          "from": "bos",
+          "out": "side",
+          "to": "fvg",
+          "input": "side"
+        },
+        {
+          "from": "fvg",
+          "out": "zone",
+          "to": "inZone",
+          "input": "zone"
+        },
+        {
+          "from": "bos",
+          "out": "bull",
+          "to": "either",
+          "input": "a"
+        },
+        {
+          "from": "bos",
+          "out": "bear",
+          "to": "either",
+          "input": "b"
+        },
+        {
+          "from": "either",
+          "out": "result",
+          "to": "retest",
+          "input": "first"
+        },
+        {
+          "from": "inZone",
+          "out": "inside",
+          "to": "retest",
+          "input": "then"
+        },
+        {
+          "from": "retest",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "fvg",
+          "out": "zone",
+          "to": "stop",
+          "input": "zone"
+        },
+        {
+          "from": "bos",
+          "out": "side",
+          "to": "entry",
+          "input": "side"
+        },
+        {
+          "from": "inZone",
+          "out": "mid",
+          "to": "entry",
+          "input": "price"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "be",
+          "out": "profile",
+          "to": "entry",
+          "input": "manage"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    },
+    "demand": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "flat",
+          "kind": "noPosition",
+          "params": {},
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {},
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "zones",
+          "kind": "supplyDemand",
+          "params": {
+            "tf": "4h",
+            "keep": "fresh"
+          },
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "inZone",
+          "kind": "inZone",
+          "params": {},
+          "x": 340,
+          "y": 100
+        },
+        {
+          "id": "trend",
+          "kind": "trend",
+          "params": {
+            "tf": "4h",
+            "method": "emaSlope"
+          },
+          "x": 40,
+          "y": 431
+        },
+        {
+          "id": "rsi",
+          "kind": "rsi",
+          "params": {},
+          "x": 40,
+          "y": 644
+        },
+        {
+          "id": "cooled",
+          "kind": "compare",
+          "params": {
+            "op": "lt",
+            "b": 45
+          },
+          "x": 340,
+          "y": 791
+        },
+        {
+          "id": "all",
+          "kind": "and",
+          "params": {},
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {},
+          "x": 40,
+          "y": 831
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "beyondZone"
+          },
+          "x": 340,
+          "y": 339
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "type": "zone"
+          },
+          "x": 340,
+          "y": 578
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "side": "buy"
+          },
+          "x": 640,
+          "y": 227
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "flat",
+          "input": "in"
+        },
+        {
+          "from": "flat",
+          "out": "next",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "zones",
+          "out": "demand",
+          "to": "inZone",
+          "input": "zone"
+        },
+        {
+          "from": "rsi",
+          "out": "value",
+          "to": "cooled",
+          "input": "a"
+        },
+        {
+          "from": "inZone",
+          "out": "inside",
+          "to": "all",
+          "input": "a"
+        },
+        {
+          "from": "trend",
+          "out": "up",
+          "to": "all",
+          "input": "b"
+        },
+        {
+          "from": "cooled",
+          "out": "result",
+          "to": "all",
+          "input": "c"
+        },
+        {
+          "from": "all",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "zones",
+          "out": "demand",
+          "to": "stop",
+          "input": "zone"
+        },
+        {
+          "from": "zones",
+          "out": "supply",
+          "to": "target",
+          "input": "zone"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    },
+    "asia": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "hours",
+          "kind": "timeFilter",
+          "params": {
+            "start": "02:00",
+            "end": "23:00"
+          },
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "flat",
+          "kind": "noPosition",
+          "params": {},
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {},
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "session",
+          "kind": "session",
+          "params": {
+            "session": "asia"
+          },
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "quote",
+          "kind": "quote",
+          "params": {},
+          "x": 40,
+          "y": 405
+        },
+        {
+          "id": "cross",
+          "kind": "crosses",
+          "params": {
+            "dir": "above"
+          },
+          "x": 340,
+          "y": 266
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {},
+          "x": 40,
+          "y": 557
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "pctOfPrice",
+            "value": 0.6
+          },
+          "x": 40,
+          "y": 718
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "type": "pctOfStop",
+            "value": 500
+          },
+          "x": 40,
+          "y": 957
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "side": "buy"
+          },
+          "x": 340,
+          "y": 453
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "hours",
+          "input": "in"
+        },
+        {
+          "from": "hours",
+          "out": "true",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "flat",
+          "input": "in"
+        },
+        {
+          "from": "flat",
+          "out": "next",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "quote",
+          "out": "ask",
+          "to": "cross",
+          "input": "a"
+        },
+        {
+          "from": "session",
+          "out": "high",
+          "to": "cross",
+          "input": "b"
+        },
+        {
+          "from": "cross",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    },
+    "turtle": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "flat",
+          "kind": "noPosition",
+          "params": {},
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {},
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "equal",
+          "kind": "equalHighsLows",
+          "params": {},
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "sweep",
+          "kind": "liquiditySweep",
+          "params": {
+            "pool": "sellSide",
+            "reclaim": 3
+          },
+          "x": 340,
+          "y": 100
+        },
+        {
+          "id": "spike",
+          "kind": "volumeSpike",
+          "params": {},
+          "x": 40,
+          "y": 353
+        },
+        {
+          "id": "all",
+          "kind": "and",
+          "params": {},
+          "x": 640,
+          "y": 279
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {},
+          "x": 40,
+          "y": 540
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "beyondSwing"
+          },
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "type": "level"
+          },
+          "x": 340,
+          "y": 313
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "side": "buy"
+          },
+          "x": 940,
+          "y": 188
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "flat",
+          "input": "in"
+        },
+        {
+          "from": "flat",
+          "out": "next",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "equal",
+          "out": "lows",
+          "to": "sweep",
+          "input": "level"
+        },
+        {
+          "from": "sweep",
+          "out": "swept",
+          "to": "all",
+          "input": "a"
+        },
+        {
+          "from": "spike",
+          "out": "spike",
+          "to": "all",
+          "input": "b"
+        },
+        {
+          "from": "all",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "sweep",
+          "out": "extreme",
+          "to": "stop",
+          "input": "level"
+        },
+        {
+          "from": "equal",
+          "out": "highs",
+          "to": "target",
+          "input": "level"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    },
+    "valueArea": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "once",
+          "kind": "oncePer",
+          "params": {
+            "per": "day"
+          },
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {},
+          "x": 1540,
+          "y": 40
+        },
+        {
+          "id": "profile",
+          "kind": "volumeProfile",
+          "params": {
+            "range": "prevDay"
+          },
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "inZone",
+          "kind": "inZone",
+          "params": {
+            "touch": "close"
+          },
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "delta",
+          "kind": "delta",
+          "params": {},
+          "x": 40,
+          "y": 405
+        },
+        {
+          "id": "buying",
+          "kind": "compare",
+          "params": {
+            "op": "gt",
+            "b": 0
+          },
+          "x": 340,
+          "y": 492
+        },
+        {
+          "id": "all",
+          "kind": "and",
+          "params": {},
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {},
+          "x": 40,
+          "y": 566
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "atr",
+            "value": 1.2
+          },
+          "x": 40,
+          "y": 727
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "type": "level"
+          },
+          "x": 340,
+          "y": 279
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "side": "buy"
+          },
+          "x": 640,
+          "y": 227
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "once",
+          "input": "in"
+        },
+        {
+          "from": "once",
+          "out": "next",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "profile",
+          "out": "area",
+          "to": "inZone",
+          "input": "zone"
+        },
+        {
+          "from": "delta",
+          "out": "delta",
+          "to": "buying",
+          "input": "a"
+        },
+        {
+          "from": "inZone",
+          "out": "inside",
+          "to": "all",
+          "input": "a"
+        },
+        {
+          "from": "buying",
+          "out": "result",
+          "to": "all",
+          "input": "b"
+        },
+        {
+          "from": "all",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "profile",
+          "out": "poc",
+          "to": "target",
+          "input": "level"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    },
+    "chochOb": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "flat",
+          "kind": "noPosition",
+          "params": {},
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {
+            "type": "limit"
+          },
+          "x": 1540,
+          "y": 40
+        },
+        {
+          "id": "swings",
+          "kind": "swings",
+          "params": {},
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "choch",
+          "kind": "choch",
+          "params": {},
+          "x": 340,
+          "y": 100
+        },
+        {
+          "id": "block",
+          "kind": "orderBlock",
+          "params": {},
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "swings4h",
+          "kind": "swings",
+          "params": {
+            "tf": "4h"
+          },
+          "x": 40,
+          "y": 405
+        },
+        {
+          "id": "pd",
+          "kind": "premiumDiscount",
+          "params": {},
+          "x": 340,
+          "y": 417
+        },
+        {
+          "id": "inDiscount",
+          "kind": "inZone",
+          "params": {},
+          "x": 640,
+          "y": 253
+        },
+        {
+          "id": "all",
+          "kind": "and",
+          "params": {},
+          "x": 940,
+          "y": 518
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {},
+          "x": 40,
+          "y": 670
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "beyondZone"
+          },
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "value": 2.5
+          },
+          "x": 40,
+          "y": 831
+        },
+        {
+          "id": "blockTop",
+          "kind": "inZone",
+          "params": {},
+          "x": 940,
+          "y": 279
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "side": "buy",
+            "expiry": 24
+          },
+          "x": 1240,
+          "y": 188
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "flat",
+          "input": "in"
+        },
+        {
+          "from": "flat",
+          "out": "next",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "swings",
+          "out": "high",
+          "to": "choch",
+          "input": "high"
+        },
+        {
+          "from": "swings",
+          "out": "low",
+          "to": "choch",
+          "input": "low"
+        },
+        {
+          "from": "choch",
+          "out": "side",
+          "to": "block",
+          "input": "side"
+        },
+        {
+          "from": "swings4h",
+          "out": "high",
+          "to": "pd",
+          "input": "high"
+        },
+        {
+          "from": "swings4h",
+          "out": "low",
+          "to": "pd",
+          "input": "low"
+        },
+        {
+          "from": "pd",
+          "out": "discount",
+          "to": "inDiscount",
+          "input": "zone"
+        },
+        {
+          "from": "choch",
+          "out": "bull",
+          "to": "all",
+          "input": "a"
+        },
+        {
+          "from": "inDiscount",
+          "out": "inside",
+          "to": "all",
+          "input": "b"
+        },
+        {
+          "from": "block",
+          "out": "valid",
+          "to": "all",
+          "input": "c"
+        },
+        {
+          "from": "all",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "block",
+          "out": "zone",
+          "to": "stop",
+          "input": "zone"
+        },
+        {
+          "from": "block",
+          "out": "zone",
+          "to": "blockTop",
+          "input": "zone"
+        },
+        {
+          "from": "blockTop",
+          "out": "top",
+          "to": "entry",
+          "input": "price"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    },
+    "donchian": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "flat",
+          "kind": "noPosition",
+          "params": {},
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {},
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "channel",
+          "kind": "donchian",
+          "params": {},
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "price",
+          "kind": "price",
+          "params": {},
+          "x": 40,
+          "y": 353
+        },
+        {
+          "id": "breakout",
+          "kind": "crosses",
+          "params": {
+            "dir": "above"
+          },
+          "x": 340,
+          "y": 100
+        },
+        {
+          "id": "adx",
+          "kind": "adx",
+          "params": {},
+          "x": 40,
+          "y": 540
+        },
+        {
+          "id": "trending",
+          "kind": "compare",
+          "params": {
+            "op": "gt",
+            "b": 20
+          },
+          "x": 340,
+          "y": 287
+        },
+        {
+          "id": "all",
+          "kind": "and",
+          "params": {},
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {},
+          "x": 40,
+          "y": 727
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "atr",
+            "value": 2
+          },
+          "x": 40,
+          "y": 888
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "type": "trailAtr",
+            "value": 3
+          },
+          "x": 40,
+          "y": 1127
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "side": "buy"
+          },
+          "x": 340,
+          "y": 474
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "flat",
+          "input": "in"
+        },
+        {
+          "from": "flat",
+          "out": "next",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "price",
+          "out": "value",
+          "to": "breakout",
+          "input": "a"
+        },
+        {
+          "from": "channel",
+          "out": "upper",
+          "to": "breakout",
+          "input": "b"
+        },
+        {
+          "from": "adx",
+          "out": "adx",
+          "to": "trending",
+          "input": "a"
+        },
+        {
+          "from": "breakout",
+          "out": "result",
+          "to": "all",
+          "input": "a"
+        },
+        {
+          "from": "trending",
+          "out": "result",
+          "to": "all",
+          "input": "b"
+        },
+        {
+          "from": "all",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    }
+  }
+}
