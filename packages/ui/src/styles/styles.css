@@ -9856,6 +9856,10 @@ button.pd-drawer-exit:hover {
   color: var(--oac-tx);
   font-size: 13px;
 }
+/* The search box draws the focus; its field doesn't (tests/focusRing.test.ts). */
+.pd-oachart-chart .oac-widget .pd-fly .pd-fly__find > input:focus-visible {
+  box-shadow: none;
+}
 .pd-oachart-chart .oac-widget .pd-fly .pd-fly__find > input::placeholder {
   color: var(--oac-faint);
 }
