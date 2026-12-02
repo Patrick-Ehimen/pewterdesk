@@ -175,6 +175,8 @@ pub fn params(config: &StrategyConfig) -> &'static [&'static str] {
         StrategyConfig::Grid(_) => &["lower", "upper", "levels", "sizePerLevel"],
         StrategyConfig::Dca(_) => &["every", "amount", "takeProfit", "maxBuys"],
         StrategyConfig::Custom(_) => &["stopLoss", "takeProfit", "size"],
+        // A graph's are its own nodes' (`Graph::params`).
+        StrategyConfig::Graph(_) => &[],
     }
 }
 
@@ -183,6 +185,9 @@ pub fn params(config: &StrategyConfig) -> &'static [&'static str] {
 pub fn set_param(config: &StrategyConfig, param: &str, v: f64) -> Result<StrategyConfig, String> {
     if !v.is_finite() {
         return Err("not a number".into());
+    }
+    if let StrategyConfig::Graph(g) = config {
+        return g.with_param(param, v).map(StrategyConfig::Graph);
     }
     let whole = |v: f64| v.round().max(0.0) as u32;
     let mut c = config.clone();
@@ -216,6 +221,7 @@ pub fn set_param(config: &StrategyConfig, param: &str, v: f64) -> Result<Strateg
             "size" => (Some(&mut p.size), None),
             _ => (None, None),
         },
+        StrategyConfig::Graph(_) => (None, None),
     };
     match (num, count) {
         (Some(field), _) => *field = v,

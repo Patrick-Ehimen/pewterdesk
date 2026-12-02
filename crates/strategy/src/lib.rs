@@ -12,6 +12,7 @@
 //! Security-relevant (docs/bots/safety.md, rule 8): no I/O in this crate.
 
 pub mod bot;
+pub mod graph;
 pub mod indicators;
 pub mod lab;
 pub mod sim;
@@ -23,7 +24,7 @@ use ts_rs::TS;
 
 /// Where ts-rs writes these types (`make rust-bindings`): exported one by
 /// one in `tests/bindings.rs`, never with their dependencies.
-const TS_FILE: &str = "strategy.ts";
+pub(crate) const TS_FILE: &str = "strategy.ts";
 
 /// One closed candle, in plain numbers. `time` is when it opened, in ms.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -549,6 +550,34 @@ pub struct Guards {
     pub cool_off: Option<CoolOff>,
 }
 
+impl Guards {
+    /// None of them set.
+    pub fn is_off(&self) -> bool {
+        self == &Guards::default()
+    }
+
+    /// Each set one within reason: shares above 0 and below 1, counts above 0.
+    pub fn check(&self) -> Result<(), String> {
+        let share = |v: Option<f64>, what: &str| match v {
+            Some(v) if !(v.is_finite() && v > 0.0 && v < 1.0) => {
+                Err(format!("the {what} must be above 0% and below 100%"))
+            }
+            _ => Ok(()),
+        };
+        share(self.daily_loss, "daily loss")?;
+        share(self.max_drawdown, "drawdown")?;
+        if self.trades_per_day == Some(0) {
+            return Err("trades a day must be at least 1".into());
+        }
+        if let Some(c) = &self.cool_off {
+            if c.losses == 0 || !(c.hours.is_finite() && c.hours > 0.0) {
+                return Err("a cool-off needs at least 1 loss and some hours".into());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// When a trade may open: between two times of the UTC day (minutes from
 /// midnight; `from` after `to` wraps past midnight), weekdays only if set.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -674,6 +703,8 @@ pub enum StrategyConfig {
     Grid(GridParams),
     Dca(DcaParams),
     Custom(CustomParams),
+    /// Drawn on the Backtest page's canvas.
+    Graph(graph::Graph),
 }
 
 impl StrategyConfig {
@@ -685,6 +716,7 @@ impl StrategyConfig {
             StrategyConfig::Grid(p) => Box::new(templates::Grid::new(p.clone())),
             StrategyConfig::Dca(p) => Box::new(templates::Dca::new(p.clone())),
             StrategyConfig::Custom(p) => Box::new(templates::Custom::new(p.clone())),
+            StrategyConfig::Graph(g) => Box::new(graph::GraphStrategy::new(g)?),
         })
     }
 
@@ -692,6 +724,7 @@ impl StrategyConfig {
     pub fn check(&self) -> Result<(), String> {
         let positive = |v: f64| v.is_finite() && v > 0.0;
         match self {
+            StrategyConfig::Graph(g) => g.check()?,
             StrategyConfig::Ema(p) => {
                 if p.fast == 0 || p.slow <= p.fast {
                     return Err("the slow average must be longer than the fast".into());
