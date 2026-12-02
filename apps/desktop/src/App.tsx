@@ -104,7 +104,6 @@ import { NotesPanel } from "./components/notes/NotesPanel";
 import { Onboarding } from "./components/onboarding/Onboarding";
 import { PageLauncher } from "./components/PageLauncher";
 import { AiPage } from "./components/pages/AiPage";
-import { BotsPage } from "./components/pages/BotsPage";
 import { MapsPage } from "./components/pages/MapsPage";
 import { MultiChartPage } from "./components/pages/MultiChartPage";
 import { NewsPage } from "./components/pages/NewsPage";
@@ -2226,24 +2225,6 @@ export function App() {
                 : undefined
             }
           />
-        ) : page === "bots" ? (
-          <BotsPage
-            venue={venue}
-            account={address}
-            venueLabel={(v) => VENUES[v].label}
-            markets={marketList}
-            priceOf={(m) => {
-              const summaries =
-                barSummaries.status === "live" || barSummaries.status === "closed"
-                  ? barSummaries.data
-                  : [];
-              const mark = Number(summaries.find((s) => s.market === m)?.markPrice);
-              return mark > 0 ? mark : undefined;
-            }}
-            marketLabel={(v, m) =>
-              (v === venue ? marketList.find((x) => x.id === m)?.symbol : undefined) ?? m
-            }
-          />
         ) : page === "ideas" ? (
           // Coins being watched, with a thesis and levels: kept in the cloud, places nothing.
           <IdeasPage
@@ -2554,6 +2535,7 @@ export function App() {
           <KeepAlive shown={page === "backtest"}>
             <BacktestPage
               venue={venue}
+              account={address}
               markets={marketList}
               priceOf={(v, m) => {
                 if (v !== venue) return undefined;

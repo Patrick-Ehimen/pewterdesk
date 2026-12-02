@@ -8,6 +8,7 @@ const KIND: Record<Bot["kind"], MessageKey> = {
   dca: "bots.kind.dca",
   trend: "bots.kind.trend",
   custom: "bots.kind.custom",
+  graph: "bots.kind.graph",
 };
 
 const EVENT: Record<BotEvent["kind"], MessageKey> = {

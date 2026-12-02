@@ -19,7 +19,7 @@ import { PageIcon, pageLabel } from "./preferences";
 const GROUPS = [
   { key: "trade", pages: ["trade", "charts", "screener", "maps", "venues"] },
   { key: "research", pages: ["news", "ai", "traders", "ideas"] },
-  { key: "prepare", pages: ["plan", "rules", "backtest", "bots"] },
+  { key: "prepare", pages: ["plan", "rules", "backtest"] },
 ] as const satisfies readonly { key: string; pages: readonly Page[] }[];
 
 const GAP = 6;

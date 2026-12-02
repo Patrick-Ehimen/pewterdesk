@@ -12,8 +12,8 @@ export const PAGES = [
   "plan",
   "traders",
   "ideas",
+  // Backtest & Bots: bots are made from a backtest, so they live on its page.
   "backtest",
-  "bots",
   "settings",
 ] as const;
 export type Page = (typeof PAGES)[number];

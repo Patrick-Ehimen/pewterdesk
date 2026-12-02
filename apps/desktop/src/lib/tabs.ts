@@ -88,7 +88,9 @@ export function restoreTabs(saved: unknown, fallback: Page = "trade"): TabsState
     .flatMap((tab: unknown, i): Tab[] => {
       const t = (typeof tab === "object" && tab !== null ? tab : {}) as Record<string, unknown>;
       // Numbered again in order, so ids stay one of a kind.
-      return isPage(t.page) ? [{ id: i + 1, page: t.page }] : [];
+      // Bots joined Backtest's page: a tab left on Bots opens there.
+      const page = t.page === "bots" ? "backtest" : t.page;
+      return isPage(page) ? [{ id: i + 1, page }] : [];
     })
     .slice(0, MAX_TABS);
   if (tabs.length === 0) return initialTabs(fallback);
@@ -102,7 +104,7 @@ export function loadTabs(): TabsState {
     const old = localStorage.getItem(OLD_PAGE_KEY);
     return restoreTabs(
       JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"),
-      isPage(old) ? old : "trade",
+      old === "bots" ? "backtest" : isPage(old) ? old : "trade",
     );
   } catch {
     return initialTabs();
