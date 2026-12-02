@@ -1,5 +1,6 @@
 import { alertsEn } from "./alerts/en";
 import { backtestEn } from "./backtest/en";
+import { backtestGraphEn } from "./backtest/graph";
 import { botsEn } from "./bots/en";
 import { chartToolsEn } from "./chartTools/en";
 import { dictationEn } from "./dictation/en";
@@ -35,6 +36,8 @@ export const messages: Messages = {
   ...botsEn,
   // The Backtest page (`backtest/en.ts`).
   ...backtestEn,
+  // The Backtest page's canvas (`backtest/graph.ts`), English until translated.
+  ...backtestGraphEn,
   "col.price": "価格",
   "col.size": "数量",
   "col.total": "累計",
