@@ -180,6 +180,7 @@ impl Bots {
         // interest only for a strategy that reads it.
         let open_interest = match &run.strategy {
             pewterdesk_strategy::StrategyConfig::Custom(p) => p.reads().1,
+            pewterdesk_strategy::StrategyConfig::Graph(g) => g.reads_open_interest(),
             _ => false,
         };
         history::context(&host, run.venue, &run.market, &mut bars, open_interest).await;

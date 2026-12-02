@@ -117,6 +117,7 @@ fn describe(v: &BotView) -> String {
         StrategyConfig::Grid(_) => "grid",
         StrategyConfig::Dca(_) => "dca",
         StrategyConfig::Custom(_) => "custom",
+        StrategyConfig::Graph(_) => "graph",
     };
     let side = if v.position > 0.0 {
         format!(" {} {}", show::side_word(PositionSide::Long), v.position)
