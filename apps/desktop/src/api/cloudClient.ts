@@ -3,7 +3,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 
 /**
  * PewterDesk Cloud (`src-tauri/src/cloud.rs`): the hosted store for the plan,
- * playbooks, journal and trade notes, and PewterDesk AI's chats. Every request is built and sent by
+ * playbooks, journal and trade notes, PewterDesk AI's chats and the Backtest
+ * page's last runs. Every request is built and sent by
  * Rust; the page names a collection and hands over a record's data. The
  * session's tokens never reach the page.
  */
@@ -109,6 +110,12 @@ export const cloudClient = {
   /** Writes a chat: `meta` always, the messages and transcript only when given. */
   putAiChat: (key: string, parts: AiChatParts) => call<void>("cloud_put_ai_chat", { key, parts }),
   removeAiChat: (key: string) => call<void>("cloud_delete_ai_chat", { key }),
+  /** A strategy's last backtest; null if none is kept. */
+  backtestRun: (key: string) => call<BacktestRunRecord | null>("cloud_backtest_run", { key }),
+  /** Keeps a strategy's run, replacing the one before. */
+  putBacktestRun: (key: string, run: BacktestRunRecord) =>
+    call<void>("cloud_put_backtest_run", { key, run }),
+  removeBacktestRun: (key: string) => call<void>("cloud_delete_backtest_run", { key }),
   /** The notification centre's notifications, newest first. */
   notifications: () => call<NoteRecord[]>("cloud_notifications"),
   /** Writes notifications, new or changed (read), as one batch. */
@@ -143,4 +150,12 @@ export interface AiChatParts {
   meta: Record<string, unknown>;
   messages?: unknown[];
   transcript?: unknown;
+}
+
+/** A strategy's last backtest as the cloud keeps it. */
+export interface BacktestRunRecord {
+  /** When it ran, ms. */
+  at: number;
+  version: number;
+  parts: unknown[];
 }

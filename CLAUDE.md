@@ -607,7 +607,11 @@ discover it on their own. The reasoning behind the rules is in
   venue, market, time and whether it's read - orders, fills, position changes,
   fired alerts; `cloud_notifications` and the rest, keys and sizes checked,
   batches capped; synced by `lib/notesCloud.ts`, which deletes only on the
-  centre's Clear) and the figures of trades the venue already
+  centre's Clear), the Backtest page's last run of each strategy
+  (`backtest_runs`: one row per strategy key, its candles, equity and
+  trades - market data and the engine's arithmetic, no account; capped at
+  8 MB, read one strategy at a time; `cloud_backtest_run` and the rest)
+  and the figures of trades the venue already
   reported (prices, sizes, P&L, fees, funding, times) - never key material,
   a signature, a signed payload or a keychain reference. Sign-in is a code
   sent by email (`cloud_send_code`, `cloud_verify`); the session's refresh

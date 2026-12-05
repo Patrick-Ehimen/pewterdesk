@@ -69,6 +69,8 @@ export interface LabStrategy {
   updatedAt: number;
   /** The last run's figures, for the library. */
   last?: LastRun;
+  /** The trader's own notes on it (the Report tab): not part of the strategy, so no new version. */
+  notes?: string;
 }
 
 export const ACCOUNTS = ["each", "shared"] as const;

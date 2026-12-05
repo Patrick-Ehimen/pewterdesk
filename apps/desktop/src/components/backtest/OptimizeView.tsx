@@ -1,8 +1,9 @@
 import type { Cell } from "@pewterdesk/core";
 import { t } from "@pewterdesk/ui";
 import { useMemo, useState } from "react";
-import { LuCheck, LuSlidersHorizontal } from "react-icons/lu";
+import { LuLightbulb, LuLock, LuPlay, LuSlidersHorizontal } from "react-icons/lu";
 import {
+  allMarkets,
   getParam,
   type LabStrategy,
   type ParamSpec,
@@ -12,6 +13,15 @@ import {
   score,
   steps,
 } from "../../lib/backtestLab";
+import {
+  cellValue,
+  type Grid,
+  grid,
+  histogram,
+  type Lens,
+  neighbours,
+  placeOf,
+} from "../../lib/backtestReport";
 import { pct, Seg, Sentence, tone } from "./parts";
 
 interface AxisDraft {
@@ -38,7 +48,15 @@ function axisFor(spec: ParamSpec, current: number): AxisDraft {
   };
 }
 
-function AxisForm({
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+
+/** Market colours for a return, stronger as it nears `max`. */
+const heat = (v: number, max: number) => {
+  const k = max > 0 ? Math.min(1, Math.abs(v) / max) : 0;
+  return `color-mix(in srgb, var(${v >= 0 ? "--pd-buy" : "--pd-sell"}) ${Math.round(12 + k * 58)}%, var(--pd-surface))`;
+};
+
+function AxisCard({
   label,
   specs,
   axis,
@@ -57,10 +75,10 @@ function AxisForm({
   return (
     <div className="lab-axis">
       <div className="lab-axis-head">
-        <b>{label}</b>
         <select
-          className="lab-input"
+          className="lab-axis-pick"
           value={axis.param}
+          aria-label={label}
           onChange={(e) => {
             const next = specs.find((s) => s.name === e.target.value);
             if (next) onChange(axisFor(next, current(next.name)));
@@ -72,10 +90,11 @@ function AxisForm({
             </option>
           ))}
         </select>
+        <span className="lab-dim">{label}</span>
       </div>
       <div className="lab-grid3 tight">
         {(["from", "to", "by"] as const).map((f) => (
-          <label key={f} className="lab-field">
+          <label key={f} className="lab-field lab-boxed">
             <span>{t(`bt.opt.${f}`)}</span>
             <span className="lab-input">
               <input
@@ -93,7 +112,7 @@ function AxisForm({
       </div>
       <div className="lab-vals">
         {values.map((v) => (
-          <i key={v} className={Math.abs(v - current(axis.param)) < 1e-9 ? "on" : undefined}>
+          <i key={v} className={near(v, current(axis.param)) ? "on" : undefined}>
             {shown(spec, v)}
           </i>
         ))}
@@ -103,6 +122,18 @@ function AxisForm({
   );
 }
 
+type SweepState =
+  | { status: "idle" }
+  | { status: "running"; at: number }
+  | { status: "done"; cells: Cell[]; x: AxisDraft; y?: AxisDraft; took: number }
+  | { status: "error"; error: string };
+
+/**
+ * The optimizer: one or two of a strategy's settings varied over a grid, each
+ * cell a whole backtest on the same candles. Cells are scored on the tuned-on
+ * days; the held-out days are shown beside them. Picking a cell reads it; only
+ * "Use" changes the strategy (a new version, run at once).
+ */
 export function OptimizeView({
   strategy,
   onApply,
@@ -123,33 +154,48 @@ export function OptimizeView({
     return axisFor(second, getParam(strategy.strategy, second.name));
   });
   const [rank, setRank] = useState<Rank>("ret");
-  const [state, setState] = useState<
-    | { status: "idle" }
-    | { status: "running" }
-    | { status: "done"; cells: Cell[]; x: AxisDraft; y?: AxisDraft }
-    | { status: "error"; error: string }
-  >({ status: "idle" });
+  const hasOut = strategy.holdOutDays > 0;
+  const [lens, setLens] = useState<Lens>(hasOut ? "out" : "in");
+  const [state, setState] = useState<SweepState>({ status: "idle" });
+  const [pick, setPick] = useState<Cell>();
 
   const xs = steps(x.from, x.to, x.by);
   const ys = useY ? steps(y.from, y.to, y.by) : [];
   const count = xs.length * (useY ? ys.length : 1);
   const tooMany = count > 400;
   const sameParam = useY && x.param === y.param;
+  const canGo = count > 0 && !tooMany && !sameParam && (!useY || ys.length > 0);
 
   const go = () => {
-    if (!xs.length || (useY && !ys.length) || tooMany || sameParam) return;
-    setState({ status: "running" });
+    if (!canGo) return;
+    const at = Date.now();
+    setState({ status: "running", at });
+    setPick(undefined);
     runOptimize(strategy, {
       x: { param: x.param, values: xs },
       y: useY ? { param: y.param, values: ys } : undefined,
     }).then(
-      (cells) => setState({ status: "done", cells, x, y: useY ? y : undefined }),
+      (cells) =>
+        setState({ status: "done", cells, x, y: useY ? y : undefined, took: Date.now() - at }),
       (e: unknown) =>
         setState({ status: "error", error: e instanceof Error ? e.message : String(e) }),
     );
   };
 
   const done = state.status === "done" ? state : undefined;
+  const g = useMemo(() => (done ? grid(done.cells) : undefined), [done]);
+  const xSpec = specs.find((s) => s.name === done?.x.param);
+  const ySpec = specs.find((s) => s.name === done?.y?.param);
+  const isYours = (c: Cell) =>
+    Boolean(
+      done &&
+        near(c.x, current(done.x.param)) &&
+        (!done.y || (c.y != null && near(c.y, current(done.y.param)))),
+    );
+  const yours = done?.cells.find(isYours);
+  const picked = pick ?? yours;
+  const label = (c: Cell) => `${shown(xSpec, c.x)}${c.y != null ? ` / ${shown(ySpec, c.y)}` : ""}`;
+
   const ranked = useMemo(
     () =>
       done
@@ -159,249 +205,579 @@ export function OptimizeView({
         : [],
     [done, rank],
   );
-  const best = ranked[0];
-  const colored = (c: Cell) => {
-    const v = strategy.holdOutDays > 0 ? c.summary?.retOut : c.summary?.ret;
-    if (v === undefined) return undefined;
-    const k = Math.min(1, Math.abs(v) / 0.1);
-    return `color-mix(in srgb, var(${v >= 0 ? "--pd-buy" : "--pd-sell"}) ${Math.round(12 + k * 55)}%, transparent)`;
-  };
-  const xSpec = specs.find((s) => s.name === done?.x.param);
-  const ySpec = specs.find((s) => s.name === done?.y?.param);
-  const isCurrent = (c: Cell) =>
-    done &&
-    Math.abs(c.x - current(done.x.param)) < 1e-9 &&
-    (!done.y || Math.abs((c.y ?? 0) - current(done.y.param)) < 1e-9);
-  const profitable = done ? done.cells.filter((c) => (c.summary?.retOut ?? -1) > 0).length : 0;
-  const neighbours = useMemo(() => {
-    if (!done || !best) return undefined;
-    const xi = done.cells.map((c) => c.x);
-    const xv = [...new Set(xi)].sort((a, b) => a - b);
-    const yv = [...new Set(done.cells.map((c) => c.y ?? 0))].sort((a, b) => a - b);
-    const bx = xv.indexOf(best.x);
-    const by = yv.indexOf(best.y ?? 0);
-    const near = done.cells.filter((c) => {
-      const cx = xv.indexOf(c.x);
-      const cy = yv.indexOf(c.y ?? 0);
-      return c !== best && Math.abs(cx - bx) <= 1 && Math.abs(cy - by) <= 1 && c.summary;
-    });
-    const vals = near.map((c) => c.summary?.retIn ?? 0);
-    return vals.length
-      ? { min: Math.min(...vals), max: Math.max(...vals), n: vals.length }
-      : undefined;
-  }, [done, best]);
-
-  const apply = (c: Cell) => {
-    if (!done) return;
-    const patch: Record<string, number> = { [done.x.param]: c.x };
-    if (done.y && c.y !== undefined) patch[done.y.param] = c.y;
-    onApply(patch);
-  };
+  const top = ranked[0];
 
   return (
     <div className="lab-opt">
-      <section className="lab-panel lab-opt-setup">
-        <div className="lab-sec">
-          <span className="lab-label">{t("bt.opt.optimizing")}</span>
-          <b>{strategy.name}</b>
-          <p className="lab-sentence small">
-            <Sentence config={strategy.strategy} />
-          </p>
-        </div>
-        <div className="lab-sec">
-          <AxisForm
-            label={t("bt.opt.across")}
-            specs={specs}
-            axis={x}
-            onChange={setX}
-            current={current}
-          />
-          {specs.length > 1 && (
-            <label className="lab-switch">
-              <input type="checkbox" checked={useY} onChange={(e) => setUseY(e.target.checked)} />
-              <span>{t("bt.opt.second")}</span>
-            </label>
-          )}
-          {useY && (
-            <AxisForm
-              label={t("bt.opt.down")}
-              specs={specs}
-              axis={y}
-              onChange={setY}
-              current={current}
-            />
-          )}
-        </div>
-        <div className="lab-sec">
-          <span className="lab-label">{t("bt.opt.rankBy")}</span>
-          <Seg<Rank>
-            label={t("bt.opt.rankBy")}
-            value={rank}
-            onChange={setRank}
-            options={[
-              { value: "ret", label: t("bt.opt.rank.ret") },
-              { value: "calmar", label: t("bt.opt.rank.calmar") },
-              { value: "pf", label: t("bt.opt.rank.pf") },
-              { value: "retOut", label: t("bt.opt.rank.retOut") },
-            ]}
-          />
-          <p className="lab-note">
-            {rank === "retOut"
-              ? t("bt.opt.peekWarn")
-              : t("bt.opt.honest", { n: strategy.holdOutDays })}
-          </p>
-        </div>
-        <div className="lab-sec lab-side-actions">
-          {sameParam && <p className="lab-warn">{t("bt.opt.same")}</p>}
-          {tooMany && <p className="lab-warn">{t("bt.opt.tooMany", { n: count })}</p>}
-          <button
-            type="button"
-            className="lab-btn primary"
-            disabled={state.status === "running" || !count || tooMany || sameParam}
-            onClick={go}
-          >
-            <LuSlidersHorizontal size={13} aria-hidden />
-            {state.status === "running"
-              ? t("bt.opt.running", { n: count })
-              : t("bt.opt.run", { n: count })}
-          </button>
-          <p className="lab-dim">{t("bt.opt.note")}</p>
-        </div>
-      </section>
+      <Setup
+        strategy={strategy}
+        specs={specs}
+        x={x}
+        setX={setX}
+        y={y}
+        setY={setY}
+        useY={useY}
+        setUseY={setUseY}
+        rank={rank}
+        setRank={setRank}
+        current={current}
+        count={count}
+        tooMany={tooMany}
+        sameParam={sameParam}
+        canGo={canGo}
+        state={state}
+        onGo={go}
+      />
 
       <section className="lab-panel lab-opt-grid">
         <div className="lab-ph">
-          <h2>{t("bt.opt.results")}</h2>
-          {done && (
-            <span className="lab-dim">
-              {strategy.holdOutDays > 0 ? t("bt.opt.colourOut") : t("bt.opt.colourAll")}
+          <h2>
+            {done
+              ? done.y
+                ? `${nameOf(xSpec, done.x.param)} × ${nameOf(ySpec, done.y.param)}`
+                : nameOf(xSpec, done.x.param)
+              : t("bt.opt.vary")}
+          </h2>
+          {done && hasOut && (
+            <span className="lab-ph-r">
+              <span className="lab-dim">{t("bt.opt.colourBy")}</span>
+              <Seg<Lens>
+                label={t("bt.opt.colourBy")}
+                value={lens}
+                onChange={setLens}
+                options={[
+                  { value: "in", label: t("bt.opt.tunedOn") },
+                  { value: "out", label: t("bt.opt.heldOut") },
+                ]}
+              />
             </span>
           )}
         </div>
-        {state.status === "idle" && <div className="lab-empty">{t("bt.opt.idle")}</div>}
+        {state.status === "idle" && (
+          <div className="lab-empty">
+            <LuSlidersHorizontal size={22} aria-hidden />
+            <p>{t("bt.opt.idle")}</p>
+          </div>
+        )}
         {state.status === "running" && (
-          <div className="lab-empty">{t("bt.opt.runningBody", { n: count })}</div>
+          <div className="lab-empty lab-wait">
+            <LuSlidersHorizontal size={22} aria-hidden />
+            <p>{t("bt.opt.runningBody", { n: count })}</p>
+          </div>
         )}
         {state.status === "error" && <div className="lab-empty lab-warn">{state.error}</div>}
-        {done && (
-          <div className="lab-heat-wrap">
-            <table className="lab-heat">
-              <thead>
-                <tr>
-                  <th>
-                    {done.y
-                      ? `${nameOf(ySpec, done.y.param)} ↓ / ${nameOf(xSpec, done.x.param)} →`
-                      : ""}
-                  </th>
-                  {[...new Set(done.cells.map((c) => c.x))].map((v) => (
-                    <th key={v}>{shown(xSpec, v)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {[...new Set(done.cells.map((c) => c.y))].map((yv) => (
-                  <tr key={String(yv)}>
-                    <th>{yv === undefined ? nameOf(xSpec, done.x.param) : shown(ySpec, yv)}</th>
-                    {done.cells
-                      .filter((c) => c.y === yv)
-                      .map((c) => (
-                        <td key={`${c.x}:${String(c.y)}`}>
-                          <button
-                            type="button"
-                            className={`lab-cell${isCurrent(c) ? " current" : ""}${c === best ? " best" : ""}`}
-                            style={{ background: colored(c) }}
-                            title={c.error ?? undefined}
-                            disabled={!c.summary}
-                            onClick={() => apply(c)}
-                          >
-                            {c.summary ? (
-                              <>
-                                <b>
-                                  {pct(strategy.holdOutDays > 0 ? c.summary.retOut : c.summary.ret)}
-                                </b>
-                                <small>
-                                  {pct(c.summary.retIn, 0)} · {c.summary.trades}t
-                                </small>
-                              </>
-                            ) : (
-                              <small>–</small>
-                            )}
-                          </button>
-                        </td>
-                      ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="lab-dim lab-pad">{t("bt.opt.cellHint")}</p>
-          </div>
+        {done && g && (
+          <Heatmap
+            g={g}
+            lens={lens}
+            hasOut={hasOut}
+            xSpec={xSpec}
+            ySpec={ySpec}
+            yLabel={done.y ? nameOf(ySpec, done.y.param) : undefined}
+            isYours={isYours}
+            top={top}
+            picked={picked}
+            onPick={setPick}
+            cells={done.cells}
+          />
         )}
       </section>
 
-      <section className="lab-panel lab-opt-top">
-        <div className="lab-ph">
-          <h2>{t("bt.opt.best")}</h2>
-          <span className="lab-dim">{t(`bt.opt.rank.${rank}`)}</span>
-        </div>
-        {done ? (
+      <section className="lab-opt-side">
+        {done && g ? (
           <>
-            <div className="lab-table-wrap">
-              <table className="lab-table">
-                <thead>
-                  <tr>
-                    <th className="l">{t("bt.opt.settings")}</th>
-                    <th>{t("bt.opt.tunedOn")}</th>
-                    <th>{t("bt.opt.heldOut")}</th>
-                    <th>{t("bt.v.maxDd")}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {ranked.slice(0, 10).map((c) => (
-                    <tr key={`${c.x}:${String(c.y)}`} className={isCurrent(c) ? "sel" : undefined}>
-                      <td className="l">
-                        {shown(xSpec, c.x)}
-                        {c.y !== undefined ? ` / ${shown(ySpec, c.y)}` : ""}
-                      </td>
-                      <td className={tone(c.summary?.retIn ?? 0)}>{pct(c.summary?.retIn ?? 0)}</td>
-                      <td className={tone(c.summary?.retOut ?? 0)}>
-                        {strategy.holdOutDays > 0 ? pct(c.summary?.retOut ?? 0) : "–"}
-                      </td>
-                      <td>{pct(c.summary?.maxDrawdown ?? 0)}</td>
-                      <td>
-                        {isCurrent(c) ? (
-                          <span className="lab-dim">
-                            <LuCheck size={12} aria-hidden /> {t("bt.opt.yours")}
-                          </span>
-                        ) : (
-                          <button type="button" className="lab-btn small" onClick={() => apply(c)}>
-                            {t("bt.opt.apply")}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="lab-pad lab-opt-read">
-              <p>{t("bt.opt.heldUpCount", { n: profitable, total: done.cells.length })}</p>
-              {best && neighbours && (
-                <p>
-                  {neighbours.min > 0
-                    ? t("bt.opt.plateau", { min: pct(neighbours.min), max: pct(neighbours.max) })
-                    : t("bt.opt.spike", { min: pct(neighbours.min), max: pct(neighbours.max) })}
-                </p>
-              )}
-              {best?.summary && strategy.holdOutDays > 0 && best.summary.retOut < 0 && (
-                <p className="lab-warn">{t("bt.opt.bestFailed")}</p>
-              )}
-            </div>
+            <PickPanel
+              cells={done.cells}
+              g={g}
+              cell={picked}
+              isYours={picked ? isYours(picked) : false}
+              hasOut={hasOut}
+              label={picked ? label(picked) : ""}
+            />
+            <BestPanel
+              ranked={ranked}
+              hasOut={hasOut}
+              picked={picked}
+              yours={yours}
+              label={label}
+              onPick={setPick}
+              onUse={(c) => {
+                const patch: Record<string, number> = { [done.x.param]: c.x };
+                if (done.y && c.y != null) patch[done.y.param] = c.y;
+                onApply(patch);
+              }}
+              isYours={isYours}
+            />
           </>
         ) : (
-          <div className="lab-empty">{t("bt.opt.topIdle")}</div>
+          <div className="lab-panel lab-empty">{t("bt.opt.idle")}</div>
         )}
       </section>
+    </div>
+  );
+}
+
+function Setup({
+  strategy,
+  specs,
+  x,
+  setX,
+  y,
+  setY,
+  useY,
+  setUseY,
+  rank,
+  setRank,
+  current,
+  count,
+  tooMany,
+  sameParam,
+  canGo,
+  state,
+  onGo,
+}: {
+  strategy: LabStrategy;
+  specs: ParamSpec[];
+  x: AxisDraft;
+  setX: (a: AxisDraft) => void;
+  y: AxisDraft;
+  setY: (a: AxisDraft) => void;
+  useY: boolean;
+  setUseY: (v: boolean) => void;
+  rank: Rank;
+  setRank: (r: Rank) => void;
+  current: (name: string) => number;
+  count: number;
+  tooMany: boolean;
+  sameParam: boolean;
+  canGo: boolean;
+  state: SweepState;
+  onGo: () => void;
+}) {
+  const running = state.status === "running";
+  const markets = allMarkets(strategy).join(", ");
+  return (
+    <section className="lab-panel lab-opt-setup">
+      <div className="lab-sec">
+        <span className="lab-label">{useY ? t("bt.opt.vary") : t("bt.opt.varyOne")}</span>
+        <AxisCard
+          label={t("bt.opt.across")}
+          specs={specs}
+          axis={x}
+          onChange={setX}
+          current={current}
+        />
+        {useY && (
+          <AxisCard
+            label={t("bt.opt.down")}
+            specs={specs}
+            axis={y}
+            onChange={setY}
+            current={current}
+          />
+        )}
+        {specs.length > 1 && (
+          <label className="lab-switch">
+            <input type="checkbox" checked={useY} onChange={(e) => setUseY(e.target.checked)} />
+            <span>{t("bt.opt.second")}</span>
+          </label>
+        )}
+      </div>
+      <div className="lab-sec">
+        <span className="lab-label">{t("bt.opt.kept", { name: strategy.name })}</span>
+        <p className="lab-sentence small">
+          <Sentence config={strategy.strategy} />
+        </p>
+        <span className="lab-dim">
+          {markets} · {strategy.interval} · {t(`bt.period.${strategy.period}`)}
+        </span>
+      </div>
+      <div className="lab-sec">
+        <span className="lab-label">{t("bt.opt.rankBy")}</span>
+        <Seg<Rank>
+          label={t("bt.opt.rankBy")}
+          value={rank}
+          onChange={setRank}
+          options={[
+            { value: "ret", label: t("bt.opt.rank.ret") },
+            { value: "calmar", label: t("bt.opt.rank.calmar") },
+            { value: "pf", label: t("bt.opt.rank.pf") },
+            ...(strategy.holdOutDays > 0
+              ? [{ value: "retOut" as const, label: t("bt.opt.rank.retOut") }]
+              : []),
+          ]}
+        />
+        <div className={`lab-lock${rank === "retOut" ? " warn" : ""}`}>
+          <LuLock size={13} aria-hidden />
+          <p>
+            {rank === "retOut"
+              ? t("bt.opt.peekWarn")
+              : strategy.holdOutDays > 0
+                ? t("bt.opt.honest", { n: strategy.holdOutDays })
+                : t("bt.opt.noHoldOut")}
+          </p>
+        </div>
+      </div>
+      <div className="lab-opt-go">
+        {sameParam && <p className="lab-warn">{t("bt.opt.same")}</p>}
+        {tooMany && <p className="lab-warn">{t("bt.opt.tooMany", { n: count })}</p>}
+        <div className="lab-progress">
+          <span className="lab-meter">
+            <i
+              className={running ? "busy" : undefined}
+              style={{ width: state.status === "done" ? "100%" : running ? "100%" : "0%" }}
+            />
+          </span>
+          <span className="lab-dim">
+            {state.status === "done"
+              ? `${t("bt.opt.runs", { n: state.cells.length })} · ${(state.took / 1000).toFixed(1)}s`
+              : t("bt.opt.runs", { n: count })}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="lab-btn primary big"
+          disabled={running || !canGo}
+          onClick={onGo}
+        >
+          <LuPlay size={12} aria-hidden />
+          {running ? t("bt.opt.running", { n: count }) : t("bt.opt.run", { n: count })}
+        </button>
+        <p className="lab-dim">{t("bt.opt.note")}</p>
+      </div>
+    </section>
+  );
+}
+
+function Heatmap({
+  g,
+  cells,
+  lens,
+  hasOut,
+  xSpec,
+  ySpec,
+  yLabel,
+  isYours,
+  top,
+  picked,
+  onPick,
+}: {
+  g: Grid;
+  cells: readonly Cell[];
+  lens: Lens;
+  hasOut: boolean;
+  xSpec?: ParamSpec;
+  ySpec?: ParamSpec;
+  yLabel?: string;
+  isYours: (c: Cell) => boolean;
+  top?: Cell;
+  picked?: Cell;
+  onPick: (c: Cell) => void;
+}) {
+  const value = (c: Cell) => cellValue(c, lens, hasOut);
+  const small = (c: Cell) =>
+    hasOut ? cellValue(c, lens === "out" ? "in" : "out", true) : undefined;
+  const vals = cells.map(value).filter((v): v is number => v !== undefined);
+  const max = Math.max(0.0001, ...vals.map(Math.abs));
+  const ins = cells
+    .map((c) => cellValue(c, "in", hasOut))
+    .filter((v): v is number => v !== undefined);
+  const insUp = ins.filter((v) => v > 0).length;
+  const heldUp = cells.filter(
+    (c) => (cellValue(c, "in", true) ?? 0) > 0 && (c.summary?.retOut ?? 0) > 0,
+  ).length;
+  const ran = cells.filter((c) => c.summary).length;
+
+  return (
+    <>
+      <div className="lab-heat-wrap">
+        <table className="lab-heat">
+          <thead>
+            <tr>
+              <th>{yLabel ? `${yLabel} ↓` : ""}</th>
+              {g.xs.map((v) => (
+                <th key={v}>{shown(xSpec, v)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {g.ys.map((yv) => (
+              <tr key={String(yv)}>
+                <th>{yv === undefined ? "" : shown(ySpec, yv)}</th>
+                {g.xs.map((xv) => {
+                  const c = g.at(xv, yv);
+                  if (!c) return <td key={xv} />;
+                  const v = value(c);
+                  const yours = isYours(c);
+                  const tag = yours
+                    ? t("bt.opt.yours")
+                    : c === top
+                      ? t("bt.opt.topTuned")
+                      : c === picked
+                        ? t("bt.opt.picked")
+                        : undefined;
+                  const sm = small(c);
+                  return (
+                    <td key={xv}>
+                      <button
+                        type="button"
+                        className={`lab-cell${yours ? " current" : ""}${c === picked && !yours ? " picked" : ""}`}
+                        style={v === undefined ? undefined : { background: heat(v, max) }}
+                        title={c.error ?? undefined}
+                        disabled={!c.summary}
+                        aria-pressed={c === picked}
+                        onClick={() => onPick(c)}
+                      >
+                        {tag && <em className="lab-cell-tag">{tag}</em>}
+                        {c.summary && v !== undefined ? (
+                          <>
+                            <b>{pct(v)}</b>
+                            <small>
+                              {sm !== undefined ? `${pct(sm, 0)} · ` : ""}
+                              {c.summary.trades}t
+                            </small>
+                          </>
+                        ) : (
+                          <small>–</small>
+                        )}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="lab-heat-legend">
+        <span className="lab-dim">
+          {hasOut ? t(lens === "out" ? "bt.opt.heldOut" : "bt.opt.tunedOn") : t("bt.opt.return")}
+        </span>
+        <span className="lab-dim">{pct(-max, 0)}</span>
+        <i className="lab-ramp" />
+        <span className="lab-dim">{pct(max, 0)}</span>
+        <span className="lab-grow" />
+        <span className="lab-dim">
+          {hasOut
+            ? t("bt.opt.legend", {
+                big: t(lens === "out" ? "bt.opt.heldOut" : "bt.opt.tunedOn").toLowerCase(),
+                small: t(lens === "out" ? "bt.opt.tunedOn" : "bt.opt.heldOut").toLowerCase(),
+              })
+            : t("bt.opt.legendAll")}
+        </span>
+      </div>
+      <div className="lab-insight">
+        <LuLightbulb size={14} aria-hidden />
+        <p>
+          {!hasOut
+            ? t("bt.opt.allWhole", { n: insUp, total: ran })
+            : insUp === ran && ran > 0
+              ? t("bt.opt.allIn", {
+                  min: pct(Math.min(...ins)),
+                  max: pct(Math.max(...ins)),
+                })
+              : t("bt.opt.someIn", { n: insUp, total: ran })}{" "}
+          {hasOut && <b>{t("bt.opt.heldSplit", { n: heldUp })}</b>}
+        </p>
+      </div>
+    </>
+  );
+}
+
+function PickPanel({
+  cells,
+  g,
+  cell,
+  isYours,
+  hasOut,
+  label,
+}: {
+  cells: readonly Cell[];
+  g: Grid;
+  cell?: Cell;
+  isYours: boolean;
+  hasOut: boolean;
+  label: string;
+}) {
+  const ran = cells.filter((c) => c.summary);
+  const lens: Lens = hasOut ? "out" : "in";
+  const main = (c: Cell) => cellValue(c, lens, hasOut);
+  const values = ran.map(main).filter((v): v is number => v !== undefined);
+  const bins = useMemo(() => histogram(values, 16), [values]);
+  const peak = Math.max(1, ...bins.map((b) => b.n));
+  const up = values.filter((v) => v > 0).length;
+  if (!cell) return null;
+  const mine = main(cell);
+  const around = neighbours(g, cell)
+    .map(main)
+    .filter((v): v is number => v !== undefined);
+  const lo = Math.min(...around);
+  const hi = Math.max(...around);
+  const tile = (title: string, l: Lens, out: boolean) => {
+    const v = cellValue(cell, l, hasOut);
+    const place = placeOf(cells, cell, (c) => cellValue(c, l, hasOut));
+    return (
+      <div className="lab-tile">
+        <span>{title}</span>
+        <b className={out ? "lab-info" : undefined}>
+          {place ? t("bt.opt.place", { n: place }) : "–"}
+        </b>
+        <small>{v !== undefined ? t("bt.opt.placeOf", { n: ran.length, ret: pct(v) }) : ""}</small>
+      </div>
+    );
+  };
+  return (
+    <div className="lab-panel">
+      <div className="lab-ph">
+        <h2>
+          {isYours ? t("bt.opt.yourPick", { s: label }) : t("bt.opt.pickedHead", { s: label })}
+        </h2>
+        <span className="lab-ph-r lab-dim">{t("bt.opt.against", { n: ran.length - 1 })}</span>
+      </div>
+      {!cell.summary ? (
+        <p className="lab-read-line lab-warn">{t("bt.opt.noRun", { error: cell.error ?? "–" })}</p>
+      ) : (
+        <>
+          <div className={`lab-tiles ${hasOut ? "two" : ""} lab-pad`}>
+            {tile(hasOut ? t("bt.opt.tunedOn") : t("bt.opt.return"), "in", false)}
+            {hasOut && tile(t("bt.opt.heldOut"), "out", true)}
+          </div>
+          {around.length > 0 && (
+            <p className="lab-read-line">
+              {lo > 0
+                ? t("bt.opt.plateau", { n: around.length, min: pct(lo), max: pct(hi) })
+                : t("bt.opt.spike", { n: around.length, min: pct(lo), max: pct(hi) })}
+            </p>
+          )}
+          <div className="lab-pad">
+            <span className="lab-dim">
+              {hasOut
+                ? t("bt.opt.histHeld", { n: up, total: values.length })
+                : t("bt.opt.histAll", { n: up, total: values.length })}
+            </span>
+            <div className="lab-vhist">
+              {bins.map((b) => (
+                <i
+                  key={b.from}
+                  className={b.to <= 0 ? "dn" : b.from >= 0 ? "up" : "mid"}
+                  style={{ height: `${(b.n / peak) * 100}%` }}
+                  title={`${pct(b.from)} – ${pct(b.to)}: ${b.n}`}
+                />
+              ))}
+              {mine !== undefined && bins.length > 0 && (
+                <span
+                  className="lab-vhist-mark"
+                  style={{
+                    left: `${(((mine - (bins[0]?.from ?? 0)) / Math.max(1e-9, (bins.at(-1)?.to ?? 1) - (bins[0]?.from ?? 0))) * 100).toFixed(1)}%`,
+                  }}
+                >
+                  <em>{isYours ? t("bt.opt.yours") : t("bt.opt.picked")}</em>
+                </span>
+              )}
+            </div>
+            <div className="lab-vhist-axis lab-dim">
+              <span>{pct(bins[0]?.from ?? 0, 0)}</span>
+              <span>{pct(bins.at(-1)?.to ?? 0, 0)}</span>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function BestPanel({
+  ranked,
+  hasOut,
+  picked,
+  yours,
+  label,
+  onPick,
+  onUse,
+  isYours,
+}: {
+  ranked: Cell[];
+  hasOut: boolean;
+  picked?: Cell;
+  yours?: Cell;
+  label: (c: Cell) => string;
+  onPick: (c: Cell) => void;
+  onUse: (c: Cell) => void;
+  isYours: (c: Cell) => boolean;
+}) {
+  const top = ranked[0];
+  const chased =
+    hasOut &&
+    top?.summary &&
+    yours?.summary &&
+    top !== yours &&
+    top.summary.retOut < yours.summary.retOut;
+  return (
+    <div className="lab-panel lab-best">
+      <div className="lab-ph">
+        <h2>{hasOut ? t("bt.opt.best") : t("bt.opt.bestAll")}</h2>
+        {hasOut && <span className="lab-ph-r lab-dim">{t("bt.opt.bestHint")}</span>}
+      </div>
+      <div className="lab-table-wrap">
+        <table className="lab-table">
+          <thead>
+            <tr>
+              <th className="l">{t("bt.opt.settings")}</th>
+              <th>{hasOut ? t("bt.opt.tunedOn") : t("bt.opt.return")}</th>
+              {hasOut && <th>{t("bt.opt.heldOut")}</th>}
+              <th>{t("bt.v.trades")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ranked.slice(0, 8).map((c) => (
+              <tr
+                key={`${c.x}:${String(c.y)}`}
+                tabIndex={0}
+                className={c === picked ? "sel" : undefined}
+                onClick={() => onPick(c)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onPick(c);
+                  }
+                }}
+              >
+                <td className="l">
+                  {label(c)}
+                  {isYours(c) && <span className="lab-dim"> · {t("bt.opt.yours")}</span>}
+                </td>
+                <td className={tone(cellValue(c, "in", hasOut) ?? 0)}>
+                  {pct(cellValue(c, "in", hasOut) ?? 0)}
+                </td>
+                {hasOut && (
+                  <td className={tone(c.summary?.retOut ?? 0)}>{pct(c.summary?.retOut ?? 0)}</td>
+                )}
+                <td>{c.summary?.trades ?? "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {chased && top?.summary && (
+        <p className="lab-read-line">
+          {t("bt.opt.chased", { s: label(top), ret: pct(top.summary.retOut) })}
+        </p>
+      )}
+      {hasOut && top?.summary && top.summary.retOut < 0 && (
+        <p className="lab-read-line lab-warn">{t("bt.opt.bestFailed")}</p>
+      )}
+      <div className="lab-best-foot">
+        {picked && (
+          <button
+            type="button"
+            className="lab-btn"
+            disabled={!picked.summary || isYours(picked)}
+            onClick={() => onUse(picked)}
+          >
+            {isYours(picked) ? t("bt.opt.inUse") : t("bt.opt.use", { s: label(picked) })}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

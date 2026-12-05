@@ -153,6 +153,10 @@ export interface ResultsActions {
   /** The builder, on the strategy with a change if given (not saved yet). */
   onBuild: (patch?: Partial<LabStrategy>) => void;
   onRun: () => void;
+  /** The strategy with a change, saved as a new version and run at once. */
+  onRerun: (patch: Partial<LabStrategy>) => void;
+  /** The trader's notes on the strategy; no new version. */
+  onNotes: (notes: string) => void;
   canRun: boolean;
   running: boolean;
   /** Every strategy in the library, for the runs list. */

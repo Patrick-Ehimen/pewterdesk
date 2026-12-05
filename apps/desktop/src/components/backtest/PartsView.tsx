@@ -81,7 +81,7 @@ export function PartsView({
       <>
         {tabs}
         {tab === "report" ? (
-          <ReportView strategy={strategy} run={combined} />
+          <ReportView strategy={strategy} run={combined} actions={actions} />
         ) : (
           <AccountView
             strategy={strategy}
@@ -110,7 +110,7 @@ export function PartsView({
           actions={actions}
         />
       ) : (
-        <ReportView key={part.market} strategy={asRun(part)} run={part.run} />
+        <ReportView key={part.market} strategy={asRun(part)} run={part.run} actions={actions} />
       )}
     </>
   );

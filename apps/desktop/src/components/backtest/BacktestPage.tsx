@@ -2,6 +2,7 @@ import type { Market, VenueId } from "@pewterdesk/core";
 import { t } from "@pewterdesk/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LuBot, LuFlaskConical, LuPlay } from "react-icons/lu";
+import { CloudError } from "../../api/cloudClient";
 import { venueClient } from "../../api/venueClient";
 import {
   type LabStrategy,
@@ -13,6 +14,7 @@ import {
   saveStrategies,
   setParam,
 } from "../../lib/backtestLab";
+import { deleteRun, loadRun, saveRun } from "../../lib/backtestRuns";
 import { botEngine, engineHere } from "../../lib/botEngine";
 import { graphTemplate } from "../../lib/strategyGraph";
 import type { RulesView } from "../../lib/tradingRules";
@@ -141,6 +143,36 @@ export function BacktestPage({
   useEffect(() => savePlace({ tab, selectedId }), [tab, selectedId]);
   const [draft, setDraft] = useState<LabStrategy>();
   const [runs, setRuns] = useState<Record<string, RunState>>({});
+  // Each strategy's last run, kept in PewterDesk Cloud: read when it's
+  // picked, under any run started since. `looked` holds the ids asked for.
+  const [looked, setLooked] = useState<ReadonlySet<string>>(() => new Set());
+  // Why a strategy's run wasn't kept, by id.
+  const [unsaved, setUnsaved] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!selectedId || looked.has(selectedId)) return;
+    const id = selectedId;
+    let live = true;
+    loadRun(id)
+      .then(
+        (kept) => {
+          if (!live || !kept) return;
+          setRuns((r) =>
+            r[id]
+              ? r
+              : {
+                  ...r,
+                  [id]: { status: "done", at: kept.at, parts: kept.parts, version: kept.version },
+                },
+          );
+        },
+        // Signed out, offline or no cloud: shown as not run.
+        () => undefined,
+      )
+      .finally(() => live && setLooked((s) => new Set(s).add(id)));
+    return () => {
+      live = false;
+    };
+  }, [selectedId, looked]);
   // The accounts' trading rules, for the Risk step's guard rails; none if they can't be read.
   const [ruleSets, setRuleSets] = useState<RulesView[]>([]);
   useEffect(() => {
@@ -169,6 +201,17 @@ export function BacktestPage({
     runBacktest(s).then(
       (parts) => {
         setRuns((r) => ({ ...r, [s.id]: { status: "done", at, parts, version: s.version } }));
+        // Unsaved, it lasts this session.
+        setUnsaved(({ [s.id]: _, ...rest }) => rest);
+        saveRun(s.id, { at, parts, version: s.version }).catch((e: unknown) =>
+          setUnsaved((u) => ({
+            ...u,
+            [s.id]:
+              e instanceof CloudError && e.signedOut
+                ? t("bt.cloud.signedOut")
+                : t("bt.cloud.unsaved", { error: e instanceof Error ? e.message : String(e) }),
+          })),
+        );
         setStrategies((list) =>
           list.map((x) => (x.id === s.id ? { ...x, last: lastRunOf(s, parts, at) } : x)),
         );
@@ -184,16 +227,17 @@ export function BacktestPage({
   /** The draft into the library: replaced in place, a new version when its strategy changed. */
   const commit = (d: LabStrategy): LabStrategy => {
     const was = strategies.find((s) => s.id === d.id);
-    const changed =
-      !was ||
-      JSON.stringify({ ...was, last: undefined, updatedAt: 0, version: 0 }) !==
-        JSON.stringify({ ...d, last: undefined, updatedAt: 0, version: 0 });
+    // Notes are the trader's, not the strategy's: they never make a new version.
+    const bare = (x: LabStrategy) =>
+      JSON.stringify({ ...x, last: undefined, updatedAt: 0, version: 0, notes: undefined });
+    const changed = !was || bare(was) !== bare(d);
     const next: LabStrategy = was
       ? {
           ...d,
           version: changed ? was.version + 1 : was.version,
           updatedAt: changed ? Date.now() : was.updatedAt,
           last: changed ? undefined : was.last,
+          notes: was.notes,
         }
       : { ...d, updatedAt: Date.now() };
     setStrategies((list) => (was ? list.map((s) => (s.id === d.id ? next : s)) : [next, ...list]));
@@ -254,8 +298,8 @@ export function BacktestPage({
   const saved = strategies.find((s) => s.id === builderDraft.id);
   const dirty =
     !saved ||
-    JSON.stringify({ ...saved, last: undefined }) !==
-      JSON.stringify({ ...builderDraft, last: undefined });
+    JSON.stringify({ ...saved, last: undefined, notes: undefined }) !==
+      JSON.stringify({ ...builderDraft, last: undefined, notes: undefined });
 
   const state = selected ? runs[selected.id] : undefined;
   const result = state?.status === "done" ? state : undefined;
@@ -392,6 +436,8 @@ export function BacktestPage({
             }}
             onDelete={(id) => {
               setStrategies((list) => list.filter((s) => s.id !== id));
+              setRuns(({ [id]: _, ...rest }) => rest);
+              deleteRun(id).catch(() => undefined);
               setSelectedId((cur) => (cur === id ? undefined : cur));
               if (draft?.id === id) setDraft(undefined);
             }}
@@ -442,6 +488,7 @@ export function BacktestPage({
             </div>
           ) : result ? (
             <>
+              {unsaved[selected.id] && <div className="lab-stale">{unsaved[selected.id]}</div>}
               {stale && (
                 <div className="lab-stale">
                   {t("bt.stale")}
@@ -463,6 +510,14 @@ export function BacktestPage({
                     setTab("builder");
                   },
                   onRun: runSelected,
+                  onRerun: (patch) => {
+                    const next = commit({ ...selected, ...patch });
+                    if (problems(next).length === 0) run(next);
+                  },
+                  onNotes: (notes) =>
+                    setStrategies((list) =>
+                      list.map((s) => (s.id === selected.id ? { ...s, notes } : s)),
+                    ),
                   canRun: problems(selected).length === 0,
                   running: running.has(selected.id),
                   library: strategies,
@@ -471,6 +526,8 @@ export function BacktestPage({
                 }}
               />
             </>
+          ) : !looked.has(selected.id) ? (
+            <div className="lab-panel lab-empty" />
           ) : (
             <div className="lab-panel lab-empty">
               <p>{t("bt.empty.notRun", { name: selected.name })}</p>

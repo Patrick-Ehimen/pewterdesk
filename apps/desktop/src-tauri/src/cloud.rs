@@ -24,6 +24,9 @@
 //!   is named by the app's own key (checked), its parts are capped as the
 //!   table's checks are, and only its own columns are sent. The list reads
 //!   each chat's `meta` alone.
+//! - The Backtest page's last run of each strategy (`backtest_runs`) has
+//!   commands of its own: named by the strategy's key (checked), the run
+//!   capped, read one strategy at a time.
 
 use std::time::{Duration, Instant};
 
@@ -928,6 +931,134 @@ pub async fn cloud_delete_ai_chat(
     }
 }
 
+// ---- the Backtest page's last runs ----------------------------------------------
+
+const BACKTEST_RUNS: &str = "/rest/v1/backtest_runs";
+/// One run's parts, as the app sends them (compact JSON). The table's own
+/// check is looser, as Postgres prints jsonb with spaces.
+const MAX_BACKTEST_RUN: usize = 8 * 1024 * 1024;
+
+/// A strategy's last backtest: when it ran, the strategy's version it ran,
+/// and each market's result (candles, equity, trades: public market data
+/// and the engine's arithmetic over it - no account, no key).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BacktestRunRecord {
+    /// `at` to and from the page, `ran_at` in the table.
+    #[serde(rename = "at", alias = "ran_at")]
+    ran_at: i64,
+    version: i64,
+    parts: Value,
+}
+
+/// The row a run's write sends, every part checked. `user_id` is never
+/// sent: the store fills it from the session.
+fn backtest_run_row(key: &str, run: &BacktestRunRecord) -> Result<Value, CloudError> {
+    if !is_chat_key(key) {
+        return Err(CloudError::Invalid("strategy"));
+    }
+    if run.ran_at <= 0 || run.version < 0 {
+        return Err(CloudError::Invalid("run"));
+    }
+    if !run.parts.is_array() {
+        return Err(CloudError::Invalid("run"));
+    }
+    if json_size(&run.parts) > MAX_BACKTEST_RUN {
+        return Err(CloudError::Invalid("too large"));
+    }
+    Ok(serde_json::json!({
+        "strategy_key": key,
+        "ran_at": run.ran_at,
+        "version": run.version,
+        "parts": run.parts,
+    }))
+}
+
+/// A strategy's last run; `None` if none is kept.
+#[tauri::command]
+pub async fn cloud_backtest_run(
+    state: State<'_, CloudState>,
+    key: String,
+) -> Result<Option<BacktestRunRecord>, CloudError> {
+    if !is_chat_key(&key) {
+        return Err(CloudError::Invalid("strategy"));
+    }
+    let params = [
+        ("select", "ran_at,version,parts".to_owned()),
+        ("strategy_key", format!("eq.{key}")),
+    ];
+    let (status, bytes) = send(
+        &state,
+        |access| {
+            Ok(state
+                .request(reqwest::Method::GET, BACKTEST_RUNS, access)?
+                .query(&params))
+        },
+        // Read back as Postgres prints it, spaces and all.
+        MAX_BACKTEST_RUN * 2,
+    )
+    .await?;
+    if status != 200 {
+        return Err(rejected(status, &bytes));
+    }
+    let rows: Vec<BacktestRunRecord> = serde_json::from_slice(&bytes)
+        .map_err(|_| CloudError::Rejected("the cloud's answer couldn't be read".into()))?;
+    Ok(rows.into_iter().next())
+}
+
+/// Keeps a strategy's run, replacing the one before.
+#[tauri::command]
+pub async fn cloud_put_backtest_run(
+    state: State<'_, CloudState>,
+    key: String,
+    run: BacktestRunRecord,
+) -> Result<(), CloudError> {
+    let body = backtest_run_row(&key, &run)?;
+    let conflict = [("on_conflict", "user_id,strategy_key")];
+    let (status, bytes) = send(
+        &state,
+        |access| {
+            Ok(state
+                .request(reqwest::Method::POST, BACKTEST_RUNS, access)?
+                .query(&conflict)
+                .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                .json(&body))
+        },
+        64 * 1024,
+    )
+    .await?;
+    if (200..300).contains(&status) {
+        Ok(())
+    } else {
+        Err(rejected(status, &bytes))
+    }
+}
+
+#[tauri::command]
+pub async fn cloud_delete_backtest_run(
+    state: State<'_, CloudState>,
+    key: String,
+) -> Result<(), CloudError> {
+    if !is_chat_key(&key) {
+        return Err(CloudError::Invalid("strategy"));
+    }
+    let filter = [("strategy_key", format!("eq.{key}"))];
+    let (status, bytes) = send(
+        &state,
+        |access| {
+            Ok(state
+                .request(reqwest::Method::DELETE, BACKTEST_RUNS, access)?
+                .query(&filter))
+        },
+        64 * 1024,
+    )
+    .await?;
+    if (200..300).contains(&status) {
+        Ok(())
+    } else {
+        Err(rejected(status, &bytes))
+    }
+}
+
 // ---- the notification centre's notifications ---------------------------------
 
 const NOTIFICATIONS: &str = "/rest/v1/notifications";
@@ -1255,6 +1386,45 @@ mod tests {
             &parts(serde_json::json!({}), Some(Value::Array(vec![big])), None)
         )
         .is_err());
+    }
+
+    #[test]
+    fn checks_a_backtest_run_before_it_goes() {
+        let ok = BacktestRunRecord {
+            ran_at: 1_762_400_000_000,
+            version: 3,
+            parts: serde_json::json!([{ "market": "BTC", "run": { "bars": [] } }]),
+        };
+        let row = backtest_run_row("s-mgx1-ab3cd", &ok).unwrap();
+        assert_eq!(row["strategy_key"], "s-mgx1-ab3cd");
+        assert_eq!(row["ran_at"], 1_762_400_000_000_i64);
+        assert!(row.get("user_id").is_none());
+        // The page's shape and the table's both read.
+        for json in [
+            r#"{"at":5,"version":1,"parts":[]}"#,
+            r#"{"ran_at":5,"version":1,"parts":[]}"#,
+        ] {
+            let r: BacktestRunRecord = serde_json::from_str(json).unwrap();
+            assert_eq!(r.ran_at, 5);
+            assert_eq!(serde_json::to_value(&r).unwrap()["at"], 5);
+        }
+        assert!(backtest_run_row("S 1", &ok).is_err());
+        assert!(backtest_run_row("", &ok).is_err());
+        let not_a_list = BacktestRunRecord {
+            parts: serde_json::json!({}),
+            ..ok.clone()
+        };
+        assert!(backtest_run_row("s-1", &not_a_list).is_err());
+        let no_time = BacktestRunRecord {
+            ran_at: 0,
+            ..ok.clone()
+        };
+        assert!(backtest_run_row("s-1", &no_time).is_err());
+        let huge = BacktestRunRecord {
+            parts: Value::Array(vec![Value::String("x".repeat(MAX_BACKTEST_RUN))]),
+            ..ok
+        };
+        assert!(backtest_run_row("s-1", &huge).is_err());
     }
 
     const ID: &str = "3f2b8c1e-9a4d-4e2b-8f1a-2c3d4e5f6a7b";
