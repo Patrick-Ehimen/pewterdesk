@@ -239,7 +239,12 @@ export { MarketMovement, type MovementVenue } from "./components/trading/MarketM
 export { MarketPicker } from "./components/trading/MarketPicker";
 export { MarketStatsBar } from "./components/trading/MarketStatsBar";
 export { MiniChart } from "./components/trading/MiniChart";
-export { type ChartLink, createChartLink, OpenAlgoChart } from "./components/trading/OpenAlgoChart";
+export {
+  type ChartLink,
+  createChartLink,
+  type DrawnChartsNav,
+  OpenAlgoChart,
+} from "./components/trading/OpenAlgoChart";
 export { OpenOrdersPanel } from "./components/trading/OpenOrdersPanel";
 export {
   BOOK_GROUPS,

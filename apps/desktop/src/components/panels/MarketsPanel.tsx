@@ -14,6 +14,7 @@ import {
   ChartSkeleton,
   DepthChart,
   DepthView,
+  type DrawnChartsNav,
   type ExitKind,
   exitMove,
   FUNDING_RESOLUTIONS,
@@ -111,6 +112,8 @@ interface MarketsPanelProps {
   halted?: boolean;
   /** Opens the venue's announcements, from that notice. */
   onAnnouncements?: () => void;
+  /** The chart's list of every chart with drawings, and where a pick goes. */
+  drawn?: DrawnChartsNav;
 }
 
 /**
@@ -143,6 +146,7 @@ export function MarketsPanel({
   chartOverlay,
   halted,
   onAnnouncements,
+  drawn,
 }: MarketsPanelProps) {
   // Kept, so coming back to the Trade page finds the tab where it was left.
   const [tab, setTab] = useStoredChoice<MarketsTab>("pd.markets.tab", MARKETS_TABS, "chart");
@@ -371,6 +375,7 @@ export function MarketsPanel({
                     }
                     onMoveExit={views.chart.levels ? moveExit : undefined}
                     tools={filling ? panelTools : undefined}
+                    drawn={drawn}
                     loading={
                       <div className="chart-loader" role="status" aria-label={t("chart.loading")}>
                         <LoadingMark size={48} />

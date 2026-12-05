@@ -12,6 +12,7 @@ import type {
 import {
   type ChartLink,
   createChartLink,
+  type DrawnChartsNav,
   type ExitKind,
   exitMove,
   formatNumber,
@@ -20,6 +21,7 @@ import {
   OpenAlgoChart,
   Select,
   t,
+  toast,
   trendClass,
 } from "@pewterdesk/ui";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
@@ -68,7 +70,7 @@ import {
   withSet,
   withSync,
 } from "../../lib/multiChart";
-import { VENUES } from "../../lib/venues";
+import { isVenue, VENUES } from "../../lib/venues";
 import { HoldButton } from "../HoldButton";
 import { SettingSwitch, SettingsPopover } from "../panels/ViewSettings";
 import { LoadingMark } from "../Splash";
@@ -211,6 +213,8 @@ interface CellProps {
   onMaximise?: () => void;
   /** The charts whose crosshair and dates move with this one's. */
   link?: ChartLink;
+  /** The toolbar's list of every chart with drawings; a pick opens in this chart. */
+  drawn?: DrawnChartsNav;
   /**
    * Dragging this chart by its grip, to swap it with the one it's dropped
    * on; no grip without it.
@@ -252,6 +256,7 @@ export function Cell({
   maximised = false,
   onMaximise,
   link,
+  drawn,
   onDragStart,
   onDragEnd,
   onDragOver,
@@ -412,6 +417,7 @@ export function Cell({
             layout={cell.chart}
             onLayout={onLayout}
             link={link}
+            drawn={drawn}
             onScreenshot={(shot) =>
               exportChartImage(shot, `pewterdesk-${name}-${cell.interval}.png`)
             }
@@ -509,7 +515,16 @@ export function MultiChartPage({
 
   // Every venue in the terminal: its markets for the pickers, its prices for
   // the headers. One fixed call per venue; a venue that isn't in the terminal is idle.
-  const has = (id: VenueId) => id === venue || venues.some((v) => v.id === id);
+  // A chart picked from a toolbar's list of those with drawings, for the
+  // chart it was picked on. The library keeps the market in upper case, so
+  // it's matched to the venue's own id once that venue's markets are in
+  // (read for it even if it isn't in the terminal).
+  const [drawnPick, setDrawnPick] = useState<{ index: number; venue: VenueId; market: string }>();
+  const has = (id: VenueId) =>
+    id === venue ||
+    venues.some((v) => v.id === id) ||
+    drawnPick?.venue === id ||
+    state.cells.some((c) => c.venue === id);
   const data: Record<VenueId, ReturnType<typeof useVenueData>> = {
     bybit: useVenueData("bybit", has("bybit")),
     hyperliquid: useVenueData("hyperliquid", has("hyperliquid")),
@@ -517,6 +532,22 @@ export function MultiChartPage({
     binance: useVenueData("binance", has("binance")),
     blofin: useVenueData("blofin", has("blofin")),
   };
+  const pickedList = drawnPick ? data[drawnPick.venue].markets : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the pick's markets arrive
+  useEffect(() => {
+    if (!drawnPick || !pickedList) return;
+    const wanted = drawnPick.market.toUpperCase();
+    const found = pickedList.find((m) => m.id.toUpperCase() === wanted);
+    if (found) update(withMarket(state, drawnPick.index, drawnPick.venue, found.id));
+    else toast({ title: t("chart.drawnGone", { market: drawnPick.market }) });
+    setDrawnPick(undefined);
+  }, [drawnPick, pickedList]);
+  const drawnNav = (index: number): DrawnChartsNav => ({
+    venueName: (id) => (isVenue(id) ? VENUES[id].label : id),
+    onOpen: (id, market) => {
+      if (isVenue(id)) setDrawnPick({ index, venue: id, market });
+    },
+  });
   const bybit = data.bybit.markets;
   const hyperliquid = data.hyperliquid.markets;
   const aster = data.aster.markets;
@@ -796,6 +827,7 @@ export function MultiChartPage({
                 onLayout={(chart) => update(withCell(state, i, { chart }))}
                 onSettings={(settings) => update(withCell(state, i, { settings }))}
                 onTrade={() => onTrade(cell.venue, cell.market)}
+                drawn={drawnNav(i)}
                 onCalculator={() => setCalculator(calculator === i ? undefined : i)}
                 calculating={calculator === i}
                 onPick={

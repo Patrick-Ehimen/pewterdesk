@@ -38,6 +38,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   LuCamera,
@@ -51,8 +52,10 @@ import {
   LuLayers,
   LuMaximize2,
   LuMinimize2,
+  LuPencilRuler,
   LuSettings,
   LuSettings2,
+  LuTrash2,
   LuX,
 } from "react-icons/lu";
 import { type MessageKey, t as tr } from "../../i18n";
@@ -60,6 +63,7 @@ import { INTERVAL_MS } from "../../lib/chart";
 import { loadChartTools } from "../../lib/chartTools";
 import { favoriteChartTypes, groupedChartTypes } from "../../lib/chartTypes";
 import { drawingTemplateStore } from "../../lib/drawingTemplates";
+import { type DrawnChart, drawnCharts } from "../../lib/drawnCharts";
 import { decimalsOf, formatCompact, formatNumber, formatSigned } from "../../lib/format";
 import { ALL_INTERVALS, type ChartType } from "../../lib/indicators";
 import { LOGO_HEIGHT, LOGO_WIDTH, logoImage } from "../../lib/logo";
@@ -245,6 +249,43 @@ function drawingStore(): DrawingDocumentStore {
   return sharedStore;
 }
 
+/**
+ * Every chart with drawings, on any venue, kept current as any chart's
+ * drawings change. Read from storage, so it lists markets no chart shows.
+ */
+let drawnVersion = 0;
+const drawnWatchers = new Set<() => void>();
+const drawnListener: DrawingsListener = () => {
+  drawnVersion++;
+  for (const watcher of drawnWatchers) watcher();
+};
+function watchDrawn(watcher: () => void) {
+  if (drawnWatchers.size === 0) drawingsListeners.add(drawnListener);
+  drawnWatchers.add(watcher);
+  return () => {
+    drawnWatchers.delete(watcher);
+    if (drawnWatchers.size === 0) drawingsListeners.delete(drawnListener);
+  };
+}
+function useDrawnCharts(): DrawnChart[] {
+  const version = useSyncExternalStore(watchDrawn, () => drawnVersion);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the store's change count
+  return useMemo(() => {
+    const store = storage();
+    return store ? drawnCharts(store, [DRAWINGS_PREFIX, OLD_DRAWINGS_PREFIX]) : [];
+  }, [version]);
+}
+/** Deletes every drawing on one chart; charts showing it clear too. */
+const clearDrawnChart = (key: string) => drawingStore().remove(key);
+
+/** Where the toolbar's list of charts with drawings sends a pick. */
+export interface DrawnChartsNav {
+  /** The venue's name, from its id. */
+  venueName: (venue: string) => string;
+  /** Opens `market` (as the chart named it: upper case) on `venue`. */
+  onOpen: (venue: string, market: string) => void;
+}
+
 /** Charts whose crosshair and dates can move together (the Multi-chart page's). */
 export type ChartLink = LinkGroup;
 export const createChartLink = (): ChartLink =>
@@ -427,6 +468,8 @@ function Toolbar({
   onScreenshot,
   compact,
   tools,
+  drawn,
+  shown,
 }: {
   widget: Widget | null;
   interval: CandleInterval;
@@ -439,6 +482,9 @@ function Toolbar({
   onScreenshot?: (shot: HTMLCanvasElement | undefined) => Promise<ShotResult>;
   compact?: boolean;
   tools?: ReactNode;
+  drawn?: DrawnChartsNav;
+  /** The chart on screen, as its drawings are kept: venue and symbol. */
+  shown: { venue: string; symbol: string };
 }) {
   const typeRef = useRef<HTMLButtonElement>(null);
   const indicatorRef = useRef<HTMLButtonElement>(null);
@@ -577,6 +623,7 @@ function Toolbar({
 
       <div className="pd-chart-spacer" />
 
+      {drawn && <DrawnChartsButton nav={drawn} shown={shown} />}
       <button
         type="button"
         className="pd-chart-tool pd-chart-icon"
@@ -616,6 +663,104 @@ function Toolbar({
       </span>
       {tools}
     </div>
+  );
+}
+
+/**
+ * The charts that hold drawings, on every venue: a line left on a market no
+ * chart shows any more is found here, opened, or cleared.
+ */
+function DrawnChartsButton({
+  nav,
+  shown,
+}: {
+  nav: DrawnChartsNav;
+  shown: { venue: string; symbol: string };
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const menu = usePopover(ref);
+  const charts = useDrawnCharts();
+  // The row whose delete was pressed once: a second press clears it.
+  const [confirming, setConfirming] = useState<string>();
+  useEffect(() => {
+    if (!menu.open) setConfirming(undefined);
+  }, [menu.open]);
+  const isShown = (chart: DrawnChart) =>
+    chart.venue === shown.venue.toLowerCase() &&
+    (chart.currency ? `${chart.market}@${chart.currency}` : chart.market) ===
+      shown.symbol.toUpperCase();
+  const label = tr("chart.drawn");
+
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className="pd-chart-tool pd-chart-icon"
+        aria-label={label}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={menu.open}
+        onClick={() => menu.setOpen(!menu.open)}
+      >
+        <LuPencilRuler size={17} aria-hidden />
+        {charts.length > 0 && <span className="pd-chart-count">{charts.length}</span>}
+      </button>
+      {menu.render(
+        label,
+        <section className="pd-chart-menu-group">
+          <h3>{label}</h3>
+          {charts.length === 0 ? (
+            <p className="pd-drawn-empty">{tr("chart.drawnEmpty")}</p>
+          ) : (
+            charts.map((chart) => (
+              <div
+                key={chart.key}
+                className="pd-chart-menu-row pd-drawn-row"
+                aria-current={isShown(chart) || undefined}
+              >
+                <button
+                  type="button"
+                  className="pd-chart-menu-pick"
+                  title={tr("chart.drawnOpen")}
+                  onClick={() => {
+                    nav.onOpen(chart.venue, chart.market);
+                    menu.close();
+                  }}
+                >
+                  <span className="pd-drawn-market">{chart.market}</span>
+                  {chart.currency && <span className="pd-drawn-tag">{chart.currency}</span>}
+                  <span className="pd-drawn-venue">{nav.venueName(chart.venue)}</span>
+                  <span className="pd-chart-count">{chart.count}</span>
+                </button>
+                <button
+                  type="button"
+                  className="pd-drawn-clear"
+                  data-confirm={confirming === chart.key || undefined}
+                  aria-label={tr("chart.drawnClear", { market: chart.market })}
+                  title={tr("chart.drawnClear", { market: chart.market })}
+                  onClick={() => {
+                    if (confirming !== chart.key) {
+                      setConfirming(chart.key);
+                      return;
+                    }
+                    clearDrawnChart(chart.key);
+                    setConfirming(undefined);
+                  }}
+                >
+                  {confirming === chart.key ? (
+                    tr("chart.drawnClearConfirm")
+                  ) : (
+                    <LuTrash2 size={14} aria-hidden />
+                  )}
+                </button>
+              </div>
+            ))
+          )}
+        </section>,
+        "pd-chart-menu-drawn",
+      )}
+    </>
   );
 }
 
@@ -914,6 +1059,8 @@ interface OpenAlgoChartProps {
   link?: ChartLink;
   /** More buttons at the end of the toolbar. */
   tools?: ReactNode;
+  /** Lists every chart with drawings, on any venue, and opens one; no button without it. */
+  drawn?: DrawnChartsNav;
   /** Shown over the chart until its first candles arrive. */
   loading?: ReactNode;
 }
@@ -948,6 +1095,7 @@ export function OpenAlgoChart({
   onLayout,
   link,
   tools,
+  drawn,
   loading,
 }: OpenAlgoChartProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -1628,6 +1776,8 @@ export function OpenAlgoChart({
         onScreenshot={onScreenshot}
         compact={compact}
         tools={tools}
+        drawn={drawn}
+        shown={{ venue, symbol: chartSymbol(market.id, currency) }}
       />
       <div ref={stageRef} className="pd-oachart-stage">
         <div ref={hostRef} className="pd-oachart-chart" />

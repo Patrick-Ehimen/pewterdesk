@@ -666,7 +666,8 @@ discover it on their own. The reasoning behind the rules is in
   same frontend at `#chart?...`, up to 8). Rust builds the address: the venue
   and interval are the domain's types, the market id is checked first. Its
   one command opens a window; the page draws a chart only, with no order
-  buttons and no key. Giving it any is a security-relevant change.
+  buttons and no key. Its toolbar's list of charts with drawings can switch
+  what it shows to another venue's market, in the page alone (no command). Giving it any is a security-relevant change.
 - The Multi-chart page's trading (`components/pages/MultiChartPage.tsx`):
   with "Trade" on, each chart on the venue on screen gets market buy and sell
   buttons that need a 0.4s hold, and a position's TP / SL lines can be
@@ -802,7 +803,7 @@ them off (the Trade chart's view settings, each Multi-chart cell's settings).
 Drawing tools starred in the rail's menus sit in a bar of their own that can
 be dragged anywhere on the chart and folded away, an armed tool staying in
 sight (`ChartTools.tsx`, `lib/chartTools.ts`, kept under `pd.chartTools`), not
-on the rail. The toolbar's Object tree button lists a chart's drawings and studies; drawings
+on the rail. The Trade, Multi-chart and pop-out chart toolbars also list every chart with drawings, on any venue, with a count (`DrawnChartsButton`, `lib/drawnCharts.ts`, read from `pd.drawings:`): a row opens that market, its venue first (on Multi-chart, in the chart it was picked on; a pop-out window shows it in place), or deletes its drawings on a second press. The toolbar's Object tree button lists a chart's drawings and studies; drawings
 take saved templates and a default look per tool (`lib/drawingTemplates.ts`,
 `pd.drawingTemplates:`, styles only), managed from the drawing toolbar's More
 menu (Manage templates…, `templateManager.ts`: rename, take the selected

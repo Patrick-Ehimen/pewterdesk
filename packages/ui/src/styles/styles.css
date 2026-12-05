@@ -2528,6 +2528,59 @@ input {
 .pd-chart-menu-star[data-on] svg {
   fill: currentColor;
 }
+
+/* Charts with drawings: every market a drawing was left on, by venue */
+.pd-chart-menu-drawn {
+  width: 300px;
+}
+.pd-drawn-empty {
+  margin: 4px 8px 6px;
+  color: var(--pd-pewter-dim);
+  font-size: 12px;
+}
+.pd-drawn-market {
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-drawn-tag {
+  padding: 0 4px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 4px;
+  color: var(--pd-pewter-dim);
+  font-size: 10px;
+  line-height: 14px;
+}
+.pd-drawn-venue {
+  margin-left: auto;
+  color: var(--pd-pewter-dim);
+  font-size: 12px;
+}
+.pd-drawn-clear {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  color: var(--pd-pewter-dim);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+}
+.pd-drawn-row:hover .pd-drawn-clear,
+.pd-drawn-clear:focus-visible,
+.pd-drawn-clear[data-confirm] {
+  opacity: 1;
+}
+.pd-drawn-clear:hover,
+.pd-drawn-clear[data-confirm] {
+  color: var(--pd-warning);
+}
 .pd-chart-menu-list {
   list-style: none;
   margin: 6px 0 0;

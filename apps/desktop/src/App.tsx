@@ -262,7 +262,7 @@ import {
 } from "./lib/tabs";
 import { checkText } from "./lib/tradingRules";
 import { flashTray } from "./lib/trayFlash";
-import { loadVenue, saveVenue, VENUE_IDS, VENUES } from "./lib/venues";
+import { isVenue, loadVenue, saveVenue, VENUE_IDS, VENUES } from "./lib/venues";
 import {
   addPanel,
   DEFAULT_PRESET,
@@ -960,6 +960,32 @@ export function App() {
   };
 
   const marketList = markets.status === "live" ? markets.data : [];
+  // A chart picked from the chart's list of those with drawings: the library
+  // keeps its market in upper case, so it's matched to the venue's own id
+  // once that venue's markets are in.
+  const [drawnPick, setDrawnPick] = useState<{ venue: VenueId; market: string }>();
+  useEffect(() => {
+    if (!drawnPick || drawnPick.venue !== venue || marketList.length === 0) return;
+    const wanted = drawnPick.market.toUpperCase();
+    const found = marketList.find((m) => m.id.toUpperCase() === wanted);
+    if (found) setSelectedId(found.id);
+    else toast({ title: t("chart.drawnGone", { market: drawnPick.market }) });
+    setDrawnPick(undefined);
+  }, [drawnPick, venue, marketList]);
+  const drawnNav = useMemo(
+    () => ({
+      venueName: (id: string) => (isVenue(id) ? VENUES[id].label : id),
+      onOpen: (id: string, market: string) => {
+        if (!isVenue(id)) return;
+        if (id !== venue) {
+          setVenue(id);
+          saveVenue(id);
+        }
+        setDrawnPick({ venue: id, market });
+      },
+    }),
+    [venue],
+  );
   const selected: Market | undefined =
     marketList.find((m) => m.id === selectedId) ??
     marketList.find((m) => m.id === venueInfo.defaultMarket) ??
@@ -1679,6 +1705,7 @@ export function App() {
             halted={marketHalted}
             // Bybit's announcements are the News page's; elsewhere there's none to open.
             onAnnouncements={venue === "bybit" ? () => goTo("news") : undefined}
+            drawn={drawnNav}
             chartOverlay={
               <>
                 <AlgoChartChips algos={algoBook.algos} market={selected} />

@@ -1,12 +1,20 @@
-import { EmptyState, TokenIconProvider, t } from "@pewterdesk/ui";
+import type { VenueId } from "@pewterdesk/core";
+import {
+  type DrawnChartsNav,
+  EmptyState,
+  Toasts,
+  TokenIconProvider,
+  t,
+  toast,
+} from "@pewterdesk/ui";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Cell, useVenueData } from "../components/pages/MultiChartPage";
 import { peekSavedIcon } from "../lib/iconCache";
 import { loadIcon } from "../lib/loadIcon";
 import { loadMultiChart, popoutCell } from "../lib/multiChart";
-import { VENUES } from "../lib/venues";
+import { isVenue, VENUES } from "../lib/venues";
 
 /**
  * One chart in a window of its own, popped out of the Multi-chart page
@@ -23,6 +31,30 @@ export function ChartWindow() {
   const symbol = markets.find((m) => m.id === cell?.market)?.symbol ?? cell?.market;
   const venue = cell && VENUES[cell.venue].label;
   const interval = cell?.interval;
+
+  // A chart picked from the toolbar's list of those with drawings: this
+  // window shows it instead. The library keeps the market in upper case, so
+  // it's matched to the venue's own id once that venue's markets are in.
+  const [pick, setPick] = useState<{ venue: VenueId; market: string }>();
+  const picked = useVenueData(pick?.venue ?? "bybit", pick !== undefined).markets;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the pick's markets arrive
+  useEffect(() => {
+    if (!pick || !picked || !cell) return;
+    const wanted = pick.market.toUpperCase();
+    const found = picked.find((m) => m.id.toUpperCase() === wanted);
+    if (found) setCell({ ...cell, venue: pick.venue, market: found.id });
+    else toast({ title: t("chart.drawnGone", { market: pick.market }) });
+    setPick(undefined);
+  }, [pick, picked]);
+  const drawn = useMemo<DrawnChartsNav>(
+    () => ({
+      venueName: (id) => (isVenue(id) ? VENUES[id].label : id),
+      onOpen: (id, market) => {
+        if (isVenue(id)) setPick({ venue: id, market });
+      },
+    }),
+    [],
+  );
 
   // The window is named after what it shows, to tell several apart.
   useEffect(() => {
@@ -55,8 +87,10 @@ export function ChartWindow() {
           onSettings={(settings) => change({ settings })}
           markSize={56}
           maximised
+          drawn={drawn}
         />
       </div>
+      <Toasts />
     </TokenIconProvider>
   );
 }
