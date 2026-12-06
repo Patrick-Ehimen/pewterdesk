@@ -93,6 +93,7 @@ pub fn paper_costs(venue: VenueId, capital: f64) -> crate::sim::Costs {
         maker_fee: Some(maker),
         slippage_bps: 5.0,
         funding_8h: 0.00005,
+        funding_scale: None,
     }
 }
 

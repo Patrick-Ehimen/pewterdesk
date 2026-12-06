@@ -169,11 +169,18 @@ export function periodRange(s: LabStrategy, now = Date.now()): { since: number; 
   return { since: lastClosed - days * DAY, until: lastClosed };
 }
 
+/** A stress test's worse costs: the venue's fees and funding scaled. */
+export interface CostScale {
+  feeScale?: number;
+  fundingScale?: number;
+}
+
 export function labRun(
   s: LabStrategy,
   now = Date.now(),
   market = s.market,
   capital = s.capital,
+  scale: CostScale = {},
 ): LabRun {
   const { since, until } = periodRange(s, now);
   return {
@@ -185,6 +192,7 @@ export function labRun(
     holdOutDays: s.holdOutDays,
     capital,
     slippageBps: s.slippageBps,
+    ...scale,
     strategy: s.strategy,
   };
 }
@@ -207,14 +215,20 @@ export interface Part {
  * The strategy on each of its markets, run side by side by the engine. In a
  * shared account each market trades its even share of the balance.
  */
-export async function runBacktest(s: LabStrategy, now = Date.now()): Promise<Part[]> {
+export async function runBacktest(
+  s: LabStrategy,
+  now = Date.now(),
+  scale: CostScale = {},
+): Promise<Part[]> {
   const markets = allMarkets(s);
   const capital =
     s.account === "shared" && markets.length > 1 ? s.capital / markets.length : s.capital;
   return Promise.all(
     markets.map(async (market) => ({
       market,
-      run: await call<RunResult>("backtest_run", { run: labRun(s, now, market, capital) }),
+      run: await call<RunResult>("backtest_run", {
+        run: labRun(s, now, market, capital, scale),
+      }),
     })),
   );
 }

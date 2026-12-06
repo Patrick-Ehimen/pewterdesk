@@ -26,7 +26,7 @@ import { OptimizeView } from "./OptimizeView";
 import { PartsView } from "./PartsView";
 import { StartView } from "./StartView";
 
-const TABS = ["library", "builder", "results", "report", "optimize", "bots"] as const;
+const TABS = ["library", "builder", "results", "report", "robustness", "optimize", "bots"] as const;
 type Tab = (typeof TABS)[number];
 
 const PLACE_KEY = "pd.backtest.place";
@@ -470,7 +470,7 @@ export function BacktestPage({
           />
         )}
 
-        {(tab === "results" || tab === "report") &&
+        {(tab === "results" || tab === "report" || tab === "robustness") &&
           (!selected ? (
             <Empty onLibrary={() => setTab("library")} text={t("bt.empty.pick")} />
           ) : state?.status === "running" ? (

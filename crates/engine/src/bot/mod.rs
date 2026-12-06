@@ -191,6 +191,12 @@ impl Bots {
         {
             costs.slippage_bps = bps;
         }
+        let scale = |s: Option<f64>| s.filter(|s| s.is_finite() && (0.0..=10.0).contains(s));
+        if let Some(s) = scale(run.fee_scale) {
+            costs.fee *= s;
+            costs.maker_fee = costs.maker_fee.map(|m| m * s);
+        }
+        costs.funding_scale = scale(run.funding_scale);
         Ok((bars, costs))
     }
 

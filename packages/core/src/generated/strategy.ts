@@ -227,7 +227,12 @@ slippageBps: number,
 /**
  * Funding a long pays per 8 hours, as a fraction of its notional.
  */
-funding8h: number, };
+funding8h: number, 
+/**
+ * Funding scaled by this (a stress test's "funding tripled"), the
+ * venue's own history included; 1 if unset.
+ */
+fundingScale?: number, };
 
 /**
  * In when the entry conditions hold, out when the exit ones do, or at the
@@ -454,7 +459,17 @@ until: number, holdOutDays: number, capital: number,
  * Slippage on market orders and stops, in basis points; the venue's
  * paper default if unset.
  */
-slippageBps?: number, strategy: StrategyConfig, };
+slippageBps?: number, 
+/**
+ * The venue's fees scaled by this (a stress test's "fees doubled"); 1
+ * if unset. 0 to 10.
+ */
+feeScale?: number, 
+/**
+ * Funding scaled by this, the venue's history included; 1 if unset.
+ * 0 to 10.
+ */
+fundingScale?: number, strategy: StrategyConfig, };
 
 /**
  * Whether every condition must hold, or any one.

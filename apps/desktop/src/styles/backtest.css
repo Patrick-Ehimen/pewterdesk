@@ -1975,6 +1975,270 @@ input.lab-input[type="date"] {
   border-top: 1px solid var(--pd-border);
 }
 
+/* Robustness (design/screens/110) */
+.lab-rob {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100%;
+}
+.lab-rob-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.lab-rob-head,
+.lab-rob-tile {
+  gap: 6px;
+  padding: 14px 16px;
+}
+.lab-rob-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.lab-rob-tile b {
+  font-family: var(--pd-font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 500;
+}
+.lab-rob-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+.lab-rob-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+@media (max-width: 1180px) {
+  .lab-rob-top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lab-rob-head {
+    grid-column: 1 / -1;
+  }
+  .lab-rob-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lab-rob-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  font-size: 11.5px;
+  color: var(--pd-pewter);
+}
+.lab-rob-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 2px;
+}
+.lab-rob-legend i.actual {
+  height: 2px;
+  background: var(--pd-brass);
+}
+.lab-rob-legend i.mid {
+  background: color-mix(in srgb, var(--pd-pewter) 40%, transparent);
+}
+.lab-rob-legend i.wide {
+  background: color-mix(in srgb, var(--pd-pewter) 18%, transparent);
+}
+
+/* The fan: draws, their bands, the median and the run as it happened */
+.lab-rob-chart {
+  position: relative;
+  flex: 1;
+  min-height: 260px;
+  margin: 10px 64px 26px 14px;
+}
+.lab-rob-chart svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.lab-rob-sample {
+  fill: none;
+  stroke: var(--pd-pewter-dim);
+  stroke-width: 1;
+  opacity: 0.22;
+}
+.lab-rob-wide {
+  fill: color-mix(in srgb, var(--pd-pewter) 12%, transparent);
+}
+.lab-rob-mid {
+  fill: color-mix(in srgb, var(--pd-pewter) 22%, transparent);
+}
+.lab-rob-zero {
+  stroke: var(--pd-pewter-dim);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+.lab-rob-median {
+  fill: none;
+  stroke: var(--pd-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  opacity: 0.8;
+}
+.lab-rob-actual {
+  fill: none;
+  stroke: var(--pd-brass);
+  stroke-width: 2.5;
+}
+.lab-rob-y,
+.lab-rob-x,
+.lab-rob-end {
+  position: absolute;
+  font-family: var(--pd-font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  color: var(--pd-pewter-dim);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lab-rob-y {
+  left: calc(100% + 8px);
+  transform: translateY(-50%);
+}
+.lab-rob-x {
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+}
+.lab-rob-end {
+  right: 4px;
+  font-family: inherit;
+  transform: translateY(4px);
+}
+.lab-rob-end.top {
+  transform: translateY(-120%);
+}
+
+/* Worst drawdowns across the draws */
+.lab-rob-dd {
+  border-top: 1px solid var(--pd-border);
+}
+.lab-rob-ddbars {
+  position: relative;
+  height: 110px;
+  margin: 18px 64px 0 14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--pd-border);
+}
+.lab-rob-ddbars > i {
+  flex: 1;
+  min-height: 1px;
+  border-radius: 2px 2px 0 0;
+  background: var(--pd-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--pd-border-strong);
+}
+.lab-rob-ddbars > i.dn {
+  background: color-mix(in srgb, var(--pd-sell) 70%, transparent);
+  box-shadow: none;
+}
+.lab-rob-mark {
+  position: absolute;
+  top: -14px;
+  bottom: 0;
+  border-left: 1.5px solid var(--pd-pewter);
+}
+.lab-rob-mark em {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  font-style: normal;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.lab-rob-mark.tested {
+  border-color: var(--pd-brass);
+  color: var(--pd-brass-text);
+}
+.lab-rob-mark.bad {
+  border-color: var(--pd-sell);
+  color: var(--pd-sell);
+}
+.lab-rob-mark.guard {
+  border-color: var(--pd-warning);
+  color: var(--pd-warning);
+}
+.lab-rob-ddaxis {
+  position: relative;
+  height: 18px;
+  margin: 4px 64px 8px 14px;
+  font-family: var(--pd-font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+}
+.lab-rob-ddaxis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+/* Walk forward: each window's tuned days, then its traded ones */
+.lab-rob-tune {
+  color: var(--pd-brass-text);
+}
+.lab-rob-gantt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 14px 12px;
+}
+.lab-rob-gantt > div {
+  position: relative;
+  height: 12px;
+}
+.lab-rob-gantt > div > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.lab-rob-gantt > div > i.tune {
+  border-radius: 3px 0 0 3px;
+  background: color-mix(in srgb, var(--pd-brass) 45%, transparent);
+}
+.lab-rob-gantt > div > i.trade {
+  border-radius: 0 3px 3px 0;
+  background: color-mix(in srgb, var(--pd-info) 75%, transparent);
+}
+.lab-rob-err {
+  font-family: inherit;
+  font-size: 11.5px;
+  text-align: left;
+}
+
+/* Stress tests */
+.lab-rob-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--pd-font-mono, ui-monospace, monospace);
+}
+.lab-rob-change > i {
+  display: inline-block;
+  height: 6px;
+  min-width: 2px;
+  border-radius: 3px;
+}
+.lab-rob-change > i.dn {
+  background: var(--pd-sell);
+}
+.lab-rob-change > i.up {
+  background: var(--pd-buy);
+}
+
 /* Start: the empty library, and "New strategy" */
 .lab-start {
   display: grid;

@@ -59,6 +59,7 @@ fn every_ready_made_graph_checks_and_runs() {
         maker_fee: Some(0.0002),
         slippage_bps: 2.0,
         funding_8h: 0.0001,
+        funding_scale: None,
     };
     let mut traded = 0;
     for (name, g) in file.graphs {

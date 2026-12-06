@@ -29,6 +29,7 @@ fn free() -> Costs {
         maker_fee: None,
         slippage_bps: 0.0,
         funding_8h: 0.0,
+        funding_scale: None,
     }
 }
 
@@ -124,9 +125,10 @@ fn market_orders_pay_slippage_and_fees_and_longs_pay_funding() {
         maker_fee: None,
         slippage_bps: 10.0,
         funding_8h: 0.0001,
+        funding_scale: None,
     };
     // 9 hourly candles held after the entry.
-    let run = backtest(&config, costs, &flat(&[100.0; 10]), 0.0).unwrap();
+    let run = backtest(&config, costs.clone(), &flat(&[100.0; 10]), 0.0).unwrap();
     let t = &run.trades[0];
     assert!((t.entry - 100.1).abs() < 1e-9, "{}", t.entry);
     assert_eq!(t.exit_reason, Reason::End);
@@ -139,6 +141,14 @@ fn market_orders_pay_slippage_and_fees_and_longs_pay_funding() {
         t.funding
     );
     assert!(t.pnl < 0.0, "flat prices lose the costs");
+
+    // Funding tripled: three times what it paid.
+    let tripled = Costs {
+        funding_scale: Some(3.0),
+        ..costs
+    };
+    let run3 = backtest(&config, tripled, &flat(&[100.0; 10]), 0.0).unwrap();
+    assert!((run3.trades[0].funding - 3.0 * t.funding).abs() < 1e-6);
 }
 
 #[test]

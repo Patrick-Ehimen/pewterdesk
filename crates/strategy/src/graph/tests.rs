@@ -18,6 +18,7 @@ fn costs() -> Costs {
         maker_fee: Some(0.0002),
         slippage_bps: 2.0,
         funding_8h: 0.0,
+        funding_scale: None,
     }
 }
 

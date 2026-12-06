@@ -36,6 +36,16 @@ pub struct LabRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub slippage_bps: Option<f64>,
+    /// The venue's fees scaled by this (a stress test's "fees doubled"); 1
+    /// if unset. 0 to 10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fee_scale: Option<f64>,
+    /// Funding scaled by this, the venue's history included; 1 if unset.
+    /// 0 to 10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub funding_scale: Option<f64>,
     pub strategy: StrategyConfig,
 }
 
@@ -309,6 +319,7 @@ mod tests {
             maker_fee: None,
             slippage_bps: 2.0,
             funding_8h: 0.0,
+            funding_scale: None,
         }
     }
 

@@ -12,6 +12,7 @@ import {
   Runs,
   SetupRail,
 } from "./ResultsView";
+import { RobustnessView } from "./RobustnessView";
 
 /** Lines for several markets: the theme's colours, never green or red. */
 const LINE_TONES = ["brass", "info", "warning", "muted", "line"] as const;
@@ -28,7 +29,7 @@ export function PartsView({
   ranAt,
   actions,
 }: {
-  tab: "results" | "report";
+  tab: "results" | "report" | "robustness";
   strategy: LabStrategy;
   parts: readonly Part[];
   ranAt: number;
@@ -82,6 +83,8 @@ export function PartsView({
         {tabs}
         {tab === "report" ? (
           <ReportView strategy={strategy} run={combined} actions={actions} />
+        ) : tab === "robustness" ? (
+          <RobustnessView strategy={strategy} run={combined} whole ranAt={ranAt} />
         ) : (
           <AccountView
             strategy={strategy}
@@ -108,6 +111,14 @@ export function PartsView({
           run={part.run}
           ranAt={ranAt}
           actions={actions}
+        />
+      ) : tab === "robustness" ? (
+        <RobustnessView
+          key={part.market}
+          strategy={asRun(part)}
+          run={part.run}
+          whole={false}
+          ranAt={ranAt}
         />
       ) : (
         <ReportView key={part.market} strategy={asRun(part)} run={part.run} actions={actions} />

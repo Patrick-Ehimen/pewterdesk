@@ -17,6 +17,7 @@ fn free() -> Costs {
         maker_fee: None,
         slippage_bps: 0.0,
         funding_8h: 0.0,
+        funding_scale: None,
     }
 }
 

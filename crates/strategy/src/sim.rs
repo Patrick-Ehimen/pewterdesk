@@ -58,6 +58,11 @@ pub struct Costs {
     /// Funding a long pays per 8 hours, as a fraction of its notional.
     #[serde(default = "default_funding")]
     pub funding_8h: f64,
+    /// Funding scaled by this (a stress test's "funding tripled"), the
+    /// venue's own history included; 1 if unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub funding_scale: Option<f64>,
 }
 
 fn default_funding() -> f64 {
@@ -799,7 +804,8 @@ impl Session {
         let hours = self.interval_ms as f64 / HOUR_MS;
         for lot in &mut self.lots {
             let dir = if lot.long { 1.0 } else { -1.0 };
-            let rate = bar.funding.unwrap_or(self.costs.funding_8h);
+            let rate = bar.funding.unwrap_or(self.costs.funding_8h)
+                * self.costs.funding_scale.unwrap_or(1.0);
             lot.funding -= dir * lot.entry * lot.size * rate * (hours / 8.0);
             let best = ((if lot.long { bar.high } else { bar.low }) - lot.entry) * lot.size * dir;
             let worst = ((if lot.long { bar.low } else { bar.high }) - lot.entry) * lot.size * dir;
