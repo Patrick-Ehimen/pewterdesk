@@ -71,6 +71,8 @@ export interface LabStrategy {
   last?: LastRun;
   /** The trader's own notes on it (the Report tab): not part of the strategy, so no new version. */
   notes?: string;
+  /** Size-aware slippage: larger orders against a candle's volume slip more. */
+  impact?: boolean;
 }
 
 export const ACCOUNTS = ["each", "shared"] as const;
@@ -169,6 +171,9 @@ export function periodRange(s: LabStrategy, now = Date.now()): { since: number; 
   return { since: lastClosed - days * DAY, until: lastClosed };
 }
 
+/** Size-aware slippage's coefficient: bps × √(size ÷ the candle's volume). */
+export const IMPACT_BPS = 30;
+
 /** A stress test's worse costs: the venue's fees and funding scaled. */
 export interface CostScale {
   feeScale?: number;
@@ -192,6 +197,7 @@ export function labRun(
     holdOutDays: s.holdOutDays,
     capital,
     slippageBps: s.slippageBps,
+    ...(s.impact && { impactBps: IMPACT_BPS }),
     ...scale,
     strategy: s.strategy,
   };

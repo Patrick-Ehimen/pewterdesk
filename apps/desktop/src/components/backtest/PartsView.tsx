@@ -1,7 +1,8 @@
+import type { Intrabar } from "@pewterdesk/core";
 import { EquityChart, type EquityLine, TokenIcon, t } from "@pewterdesk/ui";
 import { useMemo, useState } from "react";
 import { combine, type LabStrategy, type Part, stats } from "../../lib/backtestLab";
-import { dayTime, marketName, money, pct, price, tone, useVenueMarkets } from "./parts";
+import { dayTime, Help, marketName, money, pct, price, tone, useVenueMarkets } from "./parts";
 import { ReportView } from "./ReportView";
 import {
   Checks,
@@ -284,6 +285,7 @@ function AccountView({
         <section className="lab-panel lab-equity-panel">
           <div className="lab-ph">
             <h2>{t("bt.chart.equity")}</h2>
+            <Help title={t("bt.chart.equity")} text={t("bt.help.equity")} />
             <span className="lab-dim">
               {shared
                 ? t("bt.chart.equityHint")
@@ -301,6 +303,7 @@ function AccountView({
         <section className="lab-panel">
           <div className="lab-ph">
             <h2>{t("bt.parts.byMarket")}</h2>
+            <Help title={t("bt.parts.byMarket")} text={t("bt.help.byMarket")} />
             <span className="lab-dim">{t("bt.parts.byMarketHint")}</span>
           </div>
           <div className="lab-table-wrap">
@@ -350,6 +353,7 @@ function AccountView({
         <section className="lab-panel lab-trades">
           <div className="lab-ph">
             <h2>{t("bt.trades.title")}</h2>
+            <Help title={t("bt.trades.title")} text={t("bt.help.trades")} />
             <span className="lab-dim">{combined.trades.length}</span>
             <span className="lab-ph-r">
               <span className="lab-dim">{t("bt.parts.byMarketHint")}</span>
@@ -409,7 +413,19 @@ function AccountView({
         </section>
       </div>
       <div className="lab-col lab-side lab-scroll">
-        <Checks s={s} holdOutDays={strategy.holdOutDays} />
+        <Checks
+          s={s}
+          holdOutDays={strategy.holdOutDays}
+          intrabar={parts.reduce<Intrabar | undefined>((sum, p) => {
+            const x = p.run.intrabar;
+            if (!x) return sum;
+            return {
+              both: (sum?.both ?? 0) + x.both,
+              checked: (sum?.checked ?? 0) + x.checked,
+              targetFirst: (sum?.targetFirst ?? 0) + x.targetFirst,
+            };
+          }, undefined)}
+        />
         <MoneyBars s={s} />
         <Runs actions={actions} current={strategy.id} />
       </div>

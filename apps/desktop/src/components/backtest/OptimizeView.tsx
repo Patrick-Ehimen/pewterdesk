@@ -1,7 +1,14 @@
 import type { Cell } from "@pewterdesk/core";
 import { t } from "@pewterdesk/ui";
 import { useMemo, useState } from "react";
-import { LuLightbulb, LuLock, LuPlay, LuSlidersHorizontal } from "react-icons/lu";
+import {
+  LuCheck,
+  LuLightbulb,
+  LuLock,
+  LuPlay,
+  LuSlidersHorizontal,
+  LuTriangleAlert,
+} from "react-icons/lu";
 import {
   allMarkets,
   getParam,
@@ -19,10 +26,12 @@ import {
   grid,
   histogram,
   type Lens,
+  luckOf,
   neighbours,
   placeOf,
+  spearman,
 } from "../../lib/backtestReport";
-import { pct, Seg, Sentence, tone } from "./parts";
+import { Help, pct, Seg, Sentence, tone } from "./parts";
 
 interface AxisDraft {
   param: string;
@@ -182,6 +191,8 @@ export function OptimizeView({
     );
   };
 
+  const draftX = specs.find((s) => s.name === x.param);
+  const draftY = specs.find((s) => s.name === y.param);
   const done = state.status === "done" ? state : undefined;
   const g = useMemo(() => (done ? grid(done.cells) : undefined), [done]);
   const xSpec = specs.find((s) => s.name === done?.x.param);
@@ -236,8 +247,11 @@ export function OptimizeView({
               ? done.y
                 ? `${nameOf(xSpec, done.x.param)} × ${nameOf(ySpec, done.y.param)}`
                 : nameOf(xSpec, done.x.param)
-              : t("bt.opt.vary")}
+              : useY
+                ? `${nameOf(draftX, x.param)} × ${nameOf(draftY, y.param)}`
+                : nameOf(draftX, x.param)}
           </h2>
+          <Help title={t("bt.opt.heatmap")} text={t("bt.help.heatmap")} />
           {done && hasOut && (
             <span className="lab-ph-r">
               <span className="lab-dim">{t("bt.opt.colourBy")}</span>
@@ -253,17 +267,23 @@ export function OptimizeView({
             </span>
           )}
         </div>
-        {state.status === "idle" && (
-          <div className="lab-empty">
-            <LuSlidersHorizontal size={22} aria-hidden />
-            <p>{t("bt.opt.idle")}</p>
-          </div>
-        )}
-        {state.status === "running" && (
-          <div className="lab-empty lab-wait">
-            <LuSlidersHorizontal size={22} aria-hidden />
-            <p>{t("bt.opt.runningBody", { n: count })}</p>
-          </div>
+        {(state.status === "idle" || state.status === "running") && (
+          <SweepPreview
+            strategy={strategy}
+            xs={xs}
+            ys={useY ? ys : []}
+            xSpec={draftX}
+            ySpec={useY ? draftY : undefined}
+            xName={nameOf(draftX, x.param)}
+            yName={useY ? nameOf(draftY, y.param) : undefined}
+            yours={(xv, yv) =>
+              near(xv, current(x.param)) && (yv === undefined || near(yv, current(y.param)))
+            }
+            count={count}
+            canGo={canGo}
+            running={state.status === "running"}
+            onGo={go}
+          />
         )}
         {state.status === "error" && <div className="lab-empty lab-warn">{state.error}</div>}
         {done && g && (
@@ -294,6 +314,7 @@ export function OptimizeView({
               hasOut={hasOut}
               label={picked ? label(picked) : ""}
             />
+            <LuckPanel cells={done.cells} hasOut={hasOut} />
             <BestPanel
               ranked={ranked}
               hasOut={hasOut}
@@ -310,7 +331,7 @@ export function OptimizeView({
             />
           </>
         ) : (
-          <div className="lab-panel lab-empty">{t("bt.opt.idle")}</div>
+          <LookFor hasOut={hasOut} />
         )}
       </section>
     </div>
@@ -359,7 +380,10 @@ function Setup({
   return (
     <section className="lab-panel lab-opt-setup">
       <div className="lab-sec">
-        <span className="lab-label">{useY ? t("bt.opt.vary") : t("bt.opt.varyOne")}</span>
+        <span className="lab-label">
+          {useY ? t("bt.opt.vary") : t("bt.opt.varyOne")}{" "}
+          <Help title={useY ? t("bt.opt.vary") : t("bt.opt.varyOne")} text={t("bt.help.vary")} />
+        </span>
         <AxisCard
           label={t("bt.opt.across")}
           specs={specs}
@@ -393,7 +417,9 @@ function Setup({
         </span>
       </div>
       <div className="lab-sec">
-        <span className="lab-label">{t("bt.opt.rankBy")}</span>
+        <span className="lab-label">
+          {t("bt.opt.rankBy")} <Help title={t("bt.opt.rankBy")} text={t("bt.help.rankBy")} />
+        </span>
         <Seg<Rank>
           label={t("bt.opt.rankBy")}
           value={rank}
@@ -446,6 +472,174 @@ function Setup({
         <p className="lab-dim">{t("bt.opt.note")}</p>
       </div>
     </section>
+  );
+}
+
+/** The most columns or rows the preview draws; more are thinned to their ends and middle. */
+const PREVIEW_MAX = 12;
+const thinTo = (vs: readonly number[]) =>
+  vs.length <= PREVIEW_MAX
+    ? [...vs]
+    : Array.from(
+        { length: PREVIEW_MAX },
+        (_, i) => vs[Math.round((i / (PREVIEW_MAX - 1)) * (vs.length - 1))] as number,
+      );
+
+/**
+ * Before a sweep: the grid it will fill, its values along the edges and the
+ * trader's own settings outlined, under a card that says what will run.
+ * While it runs, the cells pulse.
+ */
+function SweepPreview({
+  strategy,
+  xs,
+  ys,
+  xSpec,
+  ySpec,
+  xName,
+  yName,
+  yours,
+  count,
+  canGo,
+  running,
+  onGo,
+}: {
+  strategy: LabStrategy;
+  xs: readonly number[];
+  ys: readonly number[];
+  xSpec?: ParamSpec;
+  ySpec?: ParamSpec;
+  xName: string;
+  yName?: string;
+  yours: (x: number, y?: number) => boolean;
+  count: number;
+  canGo: boolean;
+  running: boolean;
+  onGo: () => void;
+}) {
+  const cols = thinTo(xs);
+  const rows: (number | undefined)[] = ys.length ? thinTo(ys) : [undefined];
+  const where = `${allMarkets(strategy).join(", ")} · ${strategy.interval} · ${t(`bt.period.${strategy.period}`)}`;
+  return (
+    <div className={`lab-opt-preview${running ? " running" : ""}`}>
+      <div
+        className="lab-ghost"
+        style={{ gridTemplateColumns: `auto repeat(${cols.length}, minmax(0, 1fr))` }}
+        aria-hidden
+      >
+        <span className="lab-ghost-corner">{yName ? `${yName} ↓` : ""}</span>
+        {cols.map((v) => (
+          <span key={`h${v}`} className="lab-ghost-head">
+            {shown(xSpec, v)}
+          </span>
+        ))}
+        {rows.map((yv, r) => [
+          <span key={`r${String(yv)}`} className="lab-ghost-side">
+            {yv === undefined ? "" : shown(ySpec, yv)}
+          </span>,
+          ...cols.map((xv, c) => (
+            <span
+              key={`${xv}:${String(yv)}`}
+              className={`lab-ghost-cell${yours(xv, yv) ? " yours" : ""}`}
+              style={{ animationDelay: `${((r * cols.length + c) % 9) * 0.12}s` }}
+            >
+              {yours(xv, yv) ? t("bt.opt.yours") : ""}
+            </span>
+          )),
+        ])}
+        <span className="lab-ghost-x">{xName} →</span>
+      </div>
+      <div className="lab-opt-card">
+        <LuSlidersHorizontal size={20} aria-hidden />
+        <b>
+          {running
+            ? t("bt.opt.running", { n: count })
+            : yName
+              ? t("bt.opt.previewTwo", { n: count, x: xName, y: yName })
+              : t("bt.opt.previewOne", { n: count, x: xName })}
+        </b>
+        <p>
+          {strategy.holdOutDays > 0
+            ? t("bt.opt.previewBody", { name: strategy.name, where, days: strategy.holdOutDays })
+            : t("bt.opt.previewBodyAll", { name: strategy.name, where })}
+        </p>
+        {!running && (
+          <button type="button" className="lab-btn primary" disabled={!canGo} onClick={onGo}>
+            <LuPlay size={12} aria-hidden />
+            {t("bt.opt.run", { n: count })}
+          </button>
+        )}
+        {!running && !canGo && <span className="lab-dim">{t("bt.opt.fixFirst")}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Plateau and spike as two small grids: how a finished sweep is read. */
+const PLATEAU = [
+  [1, 2, 2, 1, 0],
+  [2, 4, 4, 3, 1],
+  [2, 4, 5, 4, 2],
+  [1, 3, 4, 3, 1],
+  [0, 1, 2, 1, 0],
+];
+const SPIKE = [
+  [0, -1, 0, 1, -1],
+  [-1, 0, 1, -1, 0],
+  [0, 1, 5, 0, -1],
+  [1, -1, 0, -1, 0],
+  [-1, 0, -1, 0, 1],
+];
+
+function MiniGrid({ cells }: { cells: number[][] }) {
+  return (
+    <span className="lab-mini" aria-hidden>
+      {cells.flatMap((row, r) =>
+        row.map((v, c) => (
+          <i
+            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed picture
+            key={`${r}:${c}`}
+            style={{ background: heat(v / 5, 1) }}
+          />
+        )),
+      )}
+    </span>
+  );
+}
+
+function LookFor({ hasOut }: { hasOut: boolean }) {
+  return (
+    <div className="lab-panel lab-opt-look">
+      <div className="lab-ph">
+        <h2>{t("bt.opt.look")}</h2>
+      </div>
+      <div className="lab-look-row">
+        <MiniGrid cells={PLATEAU} />
+        <div>
+          <b>
+            <LuCheck size={13} aria-hidden className="up" /> {t("bt.opt.lookPlateau")}
+          </b>
+          <p>{t("bt.opt.plateauBody")}</p>
+        </div>
+      </div>
+      <div className="lab-look-row">
+        <MiniGrid cells={SPIKE} />
+        <div>
+          <b>
+            <LuTriangleAlert size={13} aria-hidden className="lab-warn" /> {t("bt.opt.lookSpike")}
+          </b>
+          <p>{t("bt.opt.spikeBody")}</p>
+        </div>
+      </div>
+      <div className="lab-look-steps">
+        <span className="lab-label">{t("bt.opt.then")}</span>
+        <ol>
+          <li>{hasOut ? t("bt.opt.step1") : t("bt.opt.step1All")}</li>
+          <li>{t("bt.opt.step2")}</li>
+          <li>{t("bt.opt.step3")}</li>
+        </ol>
+      </div>
+    </div>
   );
 }
 
@@ -613,6 +807,15 @@ function PickPanel({
     .filter((v): v is number => v !== undefined);
   const lo = Math.min(...around);
   const hi = Math.max(...around);
+  // Less than a twentieth of a point apart: the settings barely move the result.
+  const FLAT = 0.0005;
+  const spread = values.length ? Math.max(...values) - Math.min(...values) : 0;
+  const flat = spread < FLAT;
+  // Enough decimals on the axis that its two ends differ.
+  const dp = spread < 0.02 ? 2 : spread < 0.2 ? 1 : 0;
+  const first = bins[0]?.from ?? 0;
+  const span = Math.max(1e-9, (bins.at(-1)?.to ?? 1) - first);
+  const markAt = mine === undefined ? undefined : ((mine - first) / span) * 100;
   const tile = (title: string, l: Lens, out: boolean) => {
     const v = cellValue(cell, l, hasOut);
     const place = placeOf(cells, cell, (c) => cellValue(c, l, hasOut));
@@ -632,6 +835,7 @@ function PickPanel({
         <h2>
           {isYours ? t("bt.opt.yourPick", { s: label }) : t("bt.opt.pickedHead", { s: label })}
         </h2>
+        <Help title={t("bt.opt.pickTitle")} text={t("bt.help.pick")} />
         <span className="lab-ph-r lab-dim">{t("bt.opt.against", { n: ran.length - 1 })}</span>
       </div>
       {!cell.summary ? (
@@ -644,9 +848,11 @@ function PickPanel({
           </div>
           {around.length > 0 && (
             <p className="lab-read-line">
-              {lo > 0
-                ? t("bt.opt.plateau", { n: around.length, min: pct(lo), max: pct(hi) })
-                : t("bt.opt.spike", { n: around.length, min: pct(lo), max: pct(hi) })}
+              {hi - lo < FLAT
+                ? t("bt.opt.flatAround", { n: around.length, v: pct((lo + hi) / 2, 2) })
+                : lo > 0
+                  ? t("bt.opt.plateau", { n: around.length, min: pct(lo), max: pct(hi) })
+                  : t("bt.opt.spike", { n: around.length, min: pct(lo), max: pct(hi) })}
             </p>
           )}
           <div className="lab-pad">
@@ -655,33 +861,99 @@ function PickPanel({
                 ? t("bt.opt.histHeld", { n: up, total: values.length })
                 : t("bt.opt.histAll", { n: up, total: values.length })}
             </span>
-            <div className="lab-vhist">
-              {bins.map((b) => (
-                <i
-                  key={b.from}
-                  className={b.to <= 0 ? "dn" : b.from >= 0 ? "up" : "mid"}
-                  style={{ height: `${(b.n / peak) * 100}%` }}
-                  title={`${pct(b.from)} – ${pct(b.to)}: ${b.n}`}
-                />
-              ))}
-              {mine !== undefined && bins.length > 0 && (
-                <span
-                  className="lab-vhist-mark"
-                  style={{
-                    left: `${(((mine - (bins[0]?.from ?? 0)) / Math.max(1e-9, (bins.at(-1)?.to ?? 1) - (bins[0]?.from ?? 0))) * 100).toFixed(1)}%`,
-                  }}
-                >
-                  <em>{isYours ? t("bt.opt.yours") : t("bt.opt.picked")}</em>
-                </span>
-              )}
-            </div>
-            <div className="lab-vhist-axis lab-dim">
-              <span>{pct(bins[0]?.from ?? 0, 0)}</span>
-              <span>{pct(bins.at(-1)?.to ?? 0, 0)}</span>
-            </div>
+            {flat ? (
+              <p className="lab-vhist-flat">
+                {t("bt.opt.histFlat", { total: values.length, v: pct(values[0] ?? 0, 2) })}
+              </p>
+            ) : (
+              <>
+                <div className="lab-vhist">
+                  {bins.map((b) => (
+                    <i
+                      key={b.from}
+                      className={b.to <= 0 ? "dn" : b.from >= 0 ? "up" : "mid"}
+                      style={{ height: `${Math.max(b.n ? 4 : 1, (b.n / peak) * 100)}%` }}
+                      title={`${pct(b.from, dp + 1)} – ${pct(b.to, dp + 1)}: ${b.n}`}
+                    />
+                  ))}
+                  {markAt !== undefined && (
+                    <span
+                      className={`lab-vhist-mark${markAt > 70 ? " left" : ""}`}
+                      style={{ left: `${Math.min(100, Math.max(0, markAt)).toFixed(1)}%` }}
+                    >
+                      <em>{isYours ? t("bt.opt.yours") : t("bt.opt.picked")}</em>
+                    </span>
+                  )}
+                </div>
+                <div className="lab-vhist-axis lab-dim">
+                  <span>{pct(first, dp)}</span>
+                  <span>{pct(bins.at(-1)?.to ?? 0, dp)}</span>
+                </div>
+              </>
+            )}
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Whether the sweep found something real: do the cells that did well on the
+ * tuned-on days also do well held out (rank correlation), and is the best
+ * cell better than the best of that many tries would be by luck (the
+ * deflated Sharpe ratio)?
+ */
+function LuckPanel({ cells, hasOut }: { cells: readonly Cell[]; hasOut: boolean }) {
+  const luck = useMemo(() => luckOf(cells), [cells]);
+  const carry = useMemo(() => {
+    if (!hasOut) return undefined;
+    const ran = cells.filter((c) => c.summary);
+    return spearman(
+      ran.map((c) => c.summary?.retIn ?? 0),
+      ran.map((c) => c.summary?.retOut ?? 0),
+    );
+  }, [cells, hasOut]);
+  if (!luck && carry === undefined) return null;
+  const chance = luck ? 1 - luck.real : undefined;
+  return (
+    <div className="lab-panel lab-luck">
+      <div className="lab-ph">
+        <h2>{t("bt.opt.luck")}</h2>
+        <Help title={t("bt.opt.luck")} text={t("bt.help.luck")} />
+      </div>
+      <div className="lab-tiles two lab-pad">
+        {carry !== undefined && (
+          <div className="lab-tile">
+            <span>{t("bt.opt.carry")}</span>
+            <b className={carry >= 0.3 ? "up" : carry < 0 ? "dn" : undefined}>
+              {`${carry >= 0 ? "+" : "−"}${Math.abs(carry).toFixed(2)}`}
+            </b>
+            <small>
+              {carry >= 0.3
+                ? t("bt.opt.carryYes")
+                : carry > 0
+                  ? t("bt.opt.carryWeak")
+                  : t("bt.opt.carryNo")}
+            </small>
+          </div>
+        )}
+        {luck && chance !== undefined && (
+          <div className="lab-tile">
+            <span>{t("bt.opt.luckChance")}</span>
+            <b className={chance <= 0.05 ? "up" : chance >= 0.5 ? "dn" : undefined}>
+              {`${Math.round(chance * 100)}%`}
+            </b>
+            <small>
+              {t("bt.opt.luckHint", {
+                n: luck.tries,
+                sr: luck.sharpe.toFixed(2),
+                ex: luck.expected.toFixed(2),
+              })}
+            </small>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -716,6 +988,7 @@ function BestPanel({
     <div className="lab-panel lab-best">
       <div className="lab-ph">
         <h2>{hasOut ? t("bt.opt.best") : t("bt.opt.bestAll")}</h2>
+        <Help title={t("bt.opt.best")} text={t("bt.help.best")} />
         {hasOut && <span className="lab-ph-r lab-dim">{t("bt.opt.bestHint")}</span>}
       </div>
       <div className="lab-table-wrap">

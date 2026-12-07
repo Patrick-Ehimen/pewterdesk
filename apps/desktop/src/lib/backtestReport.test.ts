@@ -1,16 +1,24 @@
 import type { BotTrade, Cell, Summary } from "@pewterdesk/core";
 import { describe, expect, it } from "vitest";
 import {
+  byHeld,
+  byHour,
+  byWeekday,
   byYear,
   cellValue,
   excursions,
   gaveBack,
   grid,
   histogram,
+  luckOf,
   neighbours,
+  normCdf,
+  normInv,
   placeOf,
   rHistogram,
+  spearman,
   tradeShape,
+  yearReturn,
 } from "./backtestReport";
 
 const trade = (n: number, r: number, extra: Partial<BotTrade> = {}): BotTrade => ({
@@ -146,5 +154,86 @@ describe("histogram", () => {
     const h = histogram([0, 1, 2, 3], 2);
     expect(h.map((b) => b.n)).toEqual([2, 2]);
     expect(histogram([5, 5])).toEqual([{ from: 5, to: 6, n: 2 }]);
+  });
+});
+
+describe("when trades were opened", () => {
+  // 2024-01-01 was a Monday.
+  const mon9 = Date.UTC(2024, 0, 1, 9);
+  const sun23 = Date.UTC(2024, 0, 7, 23);
+  const trades = [
+    trade(1, 1, { openTime: mon9, pnl: 50 }),
+    trade(2, -1, { openTime: mon9 + 60_000, pnl: -20 }),
+    trade(3, 1, { openTime: sun23, pnl: 10 }),
+  ];
+
+  it("adds P&L up by UTC hour", () => {
+    const h = byHour(trades);
+    expect(h).toHaveLength(24);
+    expect(h[9]).toEqual({ n: 2, pnl: 30 });
+    expect(h[23]).toEqual({ n: 1, pnl: 10 });
+  });
+
+  it("adds P&L up by weekday, Monday first", () => {
+    const d = byWeekday(trades);
+    expect(d[0]).toEqual({ n: 2, pnl: 30 });
+    expect(d[6]).toEqual({ n: 1, pnl: 10 });
+  });
+
+  it("adds P&L up by time held", () => {
+    const h = byHeld([
+      trade(1, 1, { openTime: 0, closeTime: 30 * 60_000, pnl: 5 }),
+      trade(2, 1, { openTime: 0, closeTime: 10 * 86_400_000, pnl: 7 }),
+    ]);
+    expect(h).toHaveLength(7);
+    expect(h[0]).toEqual({ n: 1, pnl: 5 });
+    expect(h[6]).toEqual({ n: 1, pnl: 7 });
+  });
+
+  it("compounds a year's months, gaps as flat", () => {
+    const m = (ret: number) => ({ at: 0, ret, hold: 0, heldOut: false });
+    expect(yearReturn([m(0.1), undefined, m(-0.1)])).toBeCloseTo(-0.01);
+  });
+});
+
+describe("is the best of a sweep real", () => {
+  it("has the normal's numbers", () => {
+    expect(normCdf(0)).toBeCloseTo(0.5, 6);
+    expect(normCdf(1.96)).toBeCloseTo(0.975, 3);
+    expect(normInv(0.975)).toBeCloseTo(1.96, 3);
+    expect(normInv(0.01)).toBeCloseTo(-2.326, 3);
+  });
+
+  it("ranks agreement between tuned-on and held-out", () => {
+    expect(spearman([1, 2, 3, 4], [10, 20, 30, 40])).toBeCloseTo(1);
+    expect(spearman([1, 2, 3, 4], [4, 3, 2, 1])).toBeCloseTo(-1);
+    expect(spearman([1, 2], [1, 2])).toBeUndefined();
+  });
+
+  it("calls a lone good cell among many luck, and a clearly better one real", () => {
+    const cell = (x: number, sharpe: number, n = 100): Cell => ({
+      x,
+      summary: {
+        ret: 0,
+        retIn: 0,
+        retOut: 0,
+        maxDrawdown: 0,
+        trades: n,
+        tradesOut: 0,
+        winRate: 0,
+        avgR: 0,
+        buyHold: 0,
+        moments: { n, sharpe, skew: 0, kurtosis: 3 },
+      },
+    });
+    // 50 tries scattered around zero, the best barely above the rest.
+    const noise = Array.from({ length: 50 }, (_, i) => cell(i, Math.sin(i * 12.9898) * 0.1));
+    const luck = luckOf(noise);
+    expect(luck?.tries).toBe(50);
+    expect(luck && luck.real < 0.5).toBe(true);
+    // One far clear of the pack.
+    const real = luckOf([...noise.slice(0, 49), cell(99, 0.6)]);
+    expect(real && real.real > 0.95).toBe(true);
+    expect(luckOf([cell(1, 0.2)])).toBeUndefined();
   });
 });

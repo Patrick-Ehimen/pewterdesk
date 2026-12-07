@@ -2,6 +2,7 @@ import type { RunResult } from "@pewterdesk/core";
 import { t } from "@pewterdesk/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  allMarkets,
   breakdown,
   drawdowns,
   type LabStrategy,
@@ -12,8 +13,16 @@ import {
   partStats,
   stats,
 } from "../../lib/backtestLab";
-import { byYear, excursions, gaveBack, rHistogram, tradeShape } from "../../lib/backtestReport";
-import { day, held, money, pct, tone } from "./parts";
+import {
+  byYear,
+  type Excursion,
+  excursions,
+  gaveBack,
+  rHistogram,
+  tradeShape,
+} from "../../lib/backtestReport";
+import { day, Help, held, money, pct, tone } from "./parts";
+import { ReportExport } from "./ReportExport";
 
 const DAY = 86_400_000;
 
@@ -24,7 +33,8 @@ const short = (ms: number) =>
 const r2 = (r: number) => `${r >= 0 ? "+" : "−"}${Math.abs(r).toFixed(2)}R`;
 
 /** Market colours for a return, stronger as it nears `max`. */
-const heat = (v: number, max: number) => {
+/** A cell's background: green up, red down, deeper the further from zero. */
+export const heat = (v: number, max: number) => {
   const k = max > 0 ? Math.min(1, Math.abs(v) / max) : 0;
   return `color-mix(in srgb, var(${v >= 0 ? "--pd-buy" : "--pd-sell"}) ${Math.round(14 + k * 56)}%, var(--pd-surface))`;
 };
@@ -58,6 +68,7 @@ export function ReportView({
 
   return (
     <div className="lab-report">
+      <ReportExport strategy={strategy} run={run} market={allMarkets(strategy).join(", ")} />
       <div className="lab-rep-top">
         <SplitTable run={run} tin={tin} tout={tout} hasOut={hasOut} />
         <Verdict
@@ -158,6 +169,7 @@ function SplitTable({
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.report.split")}</h2>
+        <Help title={t("bt.report.split")} text={t("bt.help.split")} />
         <span className="lab-ph-r lab-dim">{t("bt.report.splitHint")}</span>
       </div>
       <table className="lab-table lab-split-table">
@@ -255,7 +267,10 @@ function Verdict({
 
   return (
     <section className="lab-panel lab-rep-verdict">
-      <span className="lab-pill info">{t("bt.report.verdictTag")}</span>
+      <span className="lab-rep-tag">
+        <span className="lab-pill info">{t("bt.report.verdictTag")}</span>
+        <Help title={t("bt.report.verdictTag")} text={t("bt.help.verdict")} />
+      </span>
       <h3>{t(`bt.report.head.${kind}`)}</h3>
       <p>{body}</p>
       {mc && (
@@ -318,6 +333,7 @@ function TradeShapePanel({ run }: { run: RunResult }) {
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.report.shape")}</h2>
+        <Help title={t("bt.report.shape")} text={t("bt.help.shape")} />
         <span className="lab-ph-r lab-dim">{t("bt.report.shapeHint")}</span>
       </div>
       <p className="lab-read-line">
@@ -351,9 +367,8 @@ function TradeShapePanel({ run }: { run: RunResult }) {
   );
 }
 
-function RanPanel({ run }: { run: RunResult }) {
-  const xs = useMemo(() => excursions(run.trades), [run]);
-  const back = gaveBack(xs);
+/** Each trade's worst point (left, R against it) and best (up, R for it): winners green, losers red. */
+export function ExcursionPlot({ xs }: { xs: readonly Excursion[] }) {
   const minX = Math.min(-1, ...xs.map((x) => x.worst));
   const maxY = Math.max(2, ...xs.map((x) => x.best));
   // Gridlines a whole number of R apart, four or five of them.
@@ -362,9 +377,42 @@ function RanPanel({ run }: { run: RunResult }) {
   const ys = Array.from({ length: Math.floor(maxY / stepY) + 1 }, (_, i) => i * stepY);
   const gx = Array.from({ length: Math.floor(-minX / stepX) + 1 }, (_, i) => -i * stepX);
   return (
+    <div className="lab-scatter">
+      <div className="lab-scatter-plot">
+        {ys.map((y) => (
+          <span key={`y${y}`} className="lab-grid-y" style={{ bottom: `${(y / maxY) * 100}%` }}>
+            <em>{`${y}R`}</em>
+          </span>
+        ))}
+        {gx.map((x) => (
+          <span key={`x${x}`} className="lab-grid-x" style={{ left: `${(1 - x / minX) * 100}%` }}>
+            <em>{x === 0 ? "0" : `${x}R`}</em>
+          </span>
+        ))}
+        {xs.map((x) => (
+          <i
+            key={x.n}
+            className={x.won ? "up" : "dn"}
+            title={`#${x.n} · ${r2(x.best)} / ${r2(x.worst)}`}
+            style={{
+              left: `${(1 - x.worst / minX) * 100}%`,
+              bottom: `${(x.best / maxY) * 100}%`,
+            }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RanPanel({ run }: { run: RunResult }) {
+  const xs = useMemo(() => excursions(run.trades), [run]);
+  const back = gaveBack(xs);
+  return (
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.report.ran")}</h2>
+        <Help title={t("bt.report.ran")} text={t("bt.help.ran")} />
         <span className="lab-ph-r lab-dim">{t("bt.report.ranHint")}</span>
       </div>
       <p className="lab-read-line">
@@ -374,37 +422,7 @@ function RanPanel({ run }: { run: RunResult }) {
             ? t("bt.report.ranBack", { n: back })
             : t("bt.report.ranNone")}
       </p>
-      {xs.length > 0 && (
-        <div className="lab-scatter">
-          <div className="lab-scatter-plot">
-            {ys.map((y) => (
-              <span key={`y${y}`} className="lab-grid-y" style={{ bottom: `${(y / maxY) * 100}%` }}>
-                <em>{`${y}R`}</em>
-              </span>
-            ))}
-            {gx.map((x) => (
-              <span
-                key={`x${x}`}
-                className="lab-grid-x"
-                style={{ left: `${(1 - x / minX) * 100}%` }}
-              >
-                <em>{x === 0 ? "0" : `${x}R`}</em>
-              </span>
-            ))}
-            {xs.map((x) => (
-              <i
-                key={x.n}
-                className={x.won ? "up" : "dn"}
-                title={`#${x.n} · ${r2(x.best)} / ${r2(x.worst)}`}
-                style={{
-                  left: `${(1 - x.worst / minX) * 100}%`,
-                  bottom: `${(x.best / maxY) * 100}%`,
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {xs.length > 0 && <ExcursionPlot xs={xs} />}
     </section>
   );
 }
@@ -426,6 +444,7 @@ function ExitsPanel({
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.report.exits")}</h2>
+        <Help title={t("bt.report.exits")} text={t("bt.help.exits")} />
         <span className="lab-ph-r lab-dim">{t("bt.report.exitsN", { n: run.trades.length })}</span>
       </div>
       {top && (
@@ -491,6 +510,7 @@ function MonthsPanel({ run }: { run: RunResult }) {
       <span
         key={key}
         className={`lab-mcell${out ? " out" : ""}`}
+        title={`${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(2)}%`}
         style={{ background: heat(v, max) }}
       >
         {`${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}`}
@@ -500,22 +520,32 @@ function MonthsPanel({ run }: { run: RunResult }) {
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.report.months")}</h2>
+        <Help title={t("bt.report.months")} text={t("bt.help.months")} />
         <span className="lab-ph-r lab-dim">{t("bt.report.monthsHint")}</span>
       </div>
       <p className="lab-read-line">{t("bt.report.monthsRead", { beat, n: months.length })}</p>
       <div className="lab-months">
         {years.map((y) => (
+          // Six months a line, January to June above July to December: narrow enough for the panel.
           <div key={y.year} className="lab-months-year">
-            <span className="lab-dim">{y.year}</span>
-            {MONTHS.map((m) => (
-              <span key={m} className="lab-dim lab-mhead">
-                {m}
-              </span>
+            {[0, 6].map((from) => (
+              <div key={from} className="lab-months-half">
+                <span className="lab-dim">{from === 0 ? y.year : ""}</span>
+                {MONTHS.slice(from, from + 6).map((m) => (
+                  <span key={m} className="lab-dim lab-mhead">
+                    {m}
+                  </span>
+                ))}
+                <span className="lab-mut">{t("bt.report.thisRun")}</span>
+                {y.months
+                  .slice(from, from + 6)
+                  .map((m, i) => cell(m?.ret, m?.heldOut, `r${from + i}`))}
+                <span className="lab-mut">{t("bt.v.holding")}</span>
+                {y.months
+                  .slice(from, from + 6)
+                  .map((m, i) => cell(m?.hold, m?.heldOut, `h${from + i}`))}
+              </div>
             ))}
-            <span className="lab-mut">{t("bt.report.thisRun")}</span>
-            {y.months.map((m, i) => cell(m?.ret, m?.heldOut, `r${i}`))}
-            <span className="lab-mut">{t("bt.v.holding")}</span>
-            {y.months.map((m, i) => cell(m?.hold, m?.heldOut, `h${i}`))}
           </div>
         ))}
       </div>
@@ -529,6 +559,7 @@ function FallsPanel({ run }: { run: RunResult }) {
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.report.falls")}</h2>
+        <Help title={t("bt.report.falls")} text={t("bt.help.falls")} />
         <span className="lab-ph-r lab-dim">{t("bt.report.fallsHint")}</span>
       </div>
       <p className="lab-read-line">
@@ -583,6 +614,7 @@ function NotesPanel({ notes, onNotes }: { notes: string; onNotes: (notes: string
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.report.notes")}</h2>
+        <Help title={t("bt.report.notes")} text={t("bt.help.notes")} />
         <span className="lab-ph-r lab-dim">{t("bt.report.notesHint")}</span>
       </div>
       <p className="lab-read-line lab-mut">{t("bt.report.notesBody")}</p>

@@ -1,4 +1,4 @@
-import type { BotTrade, RunResult } from "@pewterdesk/core";
+import type { BotTrade, Intrabar, RunResult } from "@pewterdesk/core";
 import {
   type BacktestBar,
   BacktestChart,
@@ -30,6 +30,7 @@ import {
 import {
   allMarkets,
   breakdown,
+  IMPACT_BPS,
   LAB_INTERVALS,
   type LabInterval,
   type LabStrategy,
@@ -41,8 +42,10 @@ import {
 } from "../../lib/backtestLab";
 import { VENUES } from "../../lib/venues";
 import { Rail, useFold } from "./canvas/Fold";
+import { Switch } from "./controls";
 import {
   day,
+  Help,
   MarketPicker,
   marketName,
   money,
@@ -63,8 +66,22 @@ interface Check {
   body: string;
 }
 
-function checks(s: RunStats, holdOutDays: number): Check[] {
+function checks(s: RunStats, holdOutDays: number, intrabar?: Intrabar): Check[] {
   const out: Check[] = [];
+  if (intrabar && intrabar.both > 0) {
+    out.push({
+      kind: intrabar.checked === intrabar.both ? "ok" : "info",
+      title: t("bt.check.intrabar", { n: intrabar.both }),
+      body:
+        intrabar.checked === 0
+          ? t("bt.check.intrabarNone")
+          : t("bt.check.intrabarBody", {
+              checked: intrabar.checked,
+              target: intrabar.targetFirst,
+              stop: intrabar.checked - intrabar.targetFirst,
+            }),
+    });
+  }
   const gap = (s.buyHold - s.ret) * 100;
   out.push(
     s.ret >= s.buyHold
@@ -184,6 +201,8 @@ export function exportCsv(name: string, trades: readonly BotTrade[]) {
     "slippage",
     "best",
     "worst",
+    "best_r",
+    "worst_r",
   ];
   const iso = (ms: number) => new Date(ms).toISOString();
   const rows = trades.map((tr) =>
@@ -204,6 +223,8 @@ export function exportCsv(name: string, trades: readonly BotTrade[]) {
       tr.slippage.toFixed(2),
       tr.mfe.toFixed(2),
       tr.mae.toFixed(2),
+      tr.risk > 0 ? (tr.mfe / tr.risk).toFixed(4) : "",
+      tr.risk > 0 ? (tr.mae / tr.risk).toFixed(4) : "",
     ].join(","),
   );
   const blob = new Blob([[head.join(","), ...rows].join("\n")], { type: "text/csv" });
@@ -442,6 +463,7 @@ export function ResultsView({
               <div className="lab-strip">
                 <div className="lab-strip-head">
                   <span className="lab-label">{t("bt.strip.title")}</span>
+                  <Help title={t("bt.strip.title")} text={t("bt.help.strip")} />
                   <span className="lab-strip-key run">
                     <i />
                     {t("bt.strip.run")}
@@ -474,7 +496,7 @@ export function ResultsView({
             </>
           )}
 
-          {tab === "analytics" && <AnalyticsTab trades={run.trades} b={b} s={s} />}
+          {tab === "analytics" && <AnalyticsTab run={run} b={b} s={s} />}
 
           {tab === "log" && (
             <TradeLogTab
@@ -499,6 +521,7 @@ export function ResultsView({
           <div className="lab-fill-in">
             <div className="lab-side-top">
               <span className="lab-label">{t("bt.res.checks")}</span>
+              <Help title={t("bt.res.checks")} text={t("bt.help.checks")} />
               <button
                 type="button"
                 className="gx-fold"
@@ -509,7 +532,7 @@ export function ResultsView({
                 <LuPanelRightClose size={15} aria-hidden />
               </button>
             </div>
-            <Checks s={s} holdOutDays={strategy.holdOutDays} />
+            <Checks s={s} holdOutDays={strategy.holdOutDays} intrabar={run.intrabar} />
             <MoneyBars s={s} />
             <Runs actions={actions} current={base.id} />
           </div>
@@ -535,12 +558,22 @@ function compactMoney(v: number) {
 }
 
 /** A trade's worst and best while open, red below zero and green above, a tick where it closed. */
-export function Checks({ s, holdOutDays }: { s: RunStats; holdOutDays: number }) {
-  const list = checks(s, holdOutDays);
+export function Checks({
+  s,
+  holdOutDays,
+  intrabar,
+}: {
+  s: RunStats;
+  holdOutDays: number;
+  /** How candles that reached both the stop and the target were settled. */
+  intrabar?: Intrabar;
+}) {
+  const list = checks(s, holdOutDays, intrabar);
   return (
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.check.title")}</h2>
+        <Help title={t("bt.check.title")} text={t("bt.help.checks")} />
         <span className="lab-ph-r lab-dim">{t("bt.check.count", { n: list.length })}</span>
       </div>
       <div className="lab-checks">
@@ -571,6 +604,7 @@ export function MoneyBars({ s }: { s: RunStats }) {
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.money.title")}</h2>
+        <Help title={t("bt.money.title")} text={t("bt.help.money")} />
       </div>
       <div className="lab-money">
         {rows.map((r) => (
@@ -596,6 +630,7 @@ export function Runs({ actions, current }: { actions: ResultsActions; current: s
     <section className="lab-panel lab-runs">
       <div className="lab-ph">
         <h2>{t("bt.runs.title")}</h2>
+        <Help title={t("bt.runs.title")} text={t("bt.help.runs")} />
         <span className="lab-ph-r lab-dim">{t("bt.runs.week", { n: week })}</span>
       </div>
       {list.length === 0 ? (
@@ -790,6 +825,14 @@ export function SetupRail({
             </b>
             <span>{t("bt.builder.slippage")}</span>
             <b>{base.slippageBps} bps</b>
+            <span title={t("bt.rail.impactTip", { k: IMPACT_BPS })}>{t("bt.rail.impact")}</span>
+            <b>
+              <Switch
+                on={Boolean(base.impact)}
+                label={t("bt.rail.impact")}
+                onChange={(on) => actions.onEdit({ impact: on || undefined })}
+              />
+            </b>
             <span>{t("bt.rail.funding")}</span>
             <b className="lab-rail-on" title={t("bt.rail.fundingOn")}>
               <i aria-hidden />

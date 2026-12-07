@@ -90,7 +90,15 @@ export const backtestEn = {
   "bt.res.tp": "TP",
   "bt.res.bySide": "Long and short",
   "bt.res.byReason": "How trades ended",
-  "bt.res.rDist": "Results in R",
+  "bt.res.rDist": "Distribution of results (R)",
+  "bt.res.byMonth": "Return by month · % of the month's opening balance",
+  "bt.res.year": "Year",
+  "bt.res.excursions": "Worst vs best point of each trade",
+  "bt.res.axisWorst": "← worst (R against)",
+  "bt.res.axisBest": "best (R for) ↑",
+  "bt.res.byHour": "P&L by entry hour (UTC)",
+  "bt.res.byWeekday": "P&L by weekday (UTC)",
+  "bt.res.byHeld": "P&L by time held",
   "bt.res.numbers": "The numbers",
   "bt.res.avgWin": "Average win",
   "bt.res.avgLoss": "Average loss",
@@ -116,7 +124,129 @@ export const backtestEn = {
     "No bots yet. A bot is made from a backtest: run a strategy, then press Create bot on its results.",
   "bt.bots.noEngine":
     "Bots run in the desktop app, where the engine is. This preview can only backtest.",
+  "bt.bots.help":
+    "A bot runs a strategy you backtested on its own market and timeframe, on each candle as it closes. It paper trades first: its orders filled the way a backtest fills them, nothing sent to the venue. After {days} days of running on paper (paused or stopped time doesn't count) it may go live, on the account it was made for, and then every order goes through your live-trading switch and trading rules.",
+  "bt.bots.tRunning": "Running",
+  "bt.bots.tOf": "of {n} bots",
+  "bt.bots.tPaper": "On paper",
+  "bt.bots.tReady": "{n} ready to go live",
+  "bt.bots.tNoneReady": "none ready to go live yet",
+  "bt.bots.tLive": "Live",
+  "bt.bots.tLiveHint": "trading through the gate",
+  "bt.bots.tToday": "P&L today",
+  "bt.bots.tTodayLive": "live bots, real money",
+  "bt.bots.tTodayPaper": "paper bots, simulated",
+  "bt.bots.fromBacktest": "A bot is made from a backtest's results",
+  "bt.bots.pathPaper": "Paper · {days} days",
+  "bt.bots.emptyTitle": "No bots yet",
+  "bt.bots.step1": "Run a strategy in the library, then press Create bot on its results.",
+  "bt.bots.step2":
+    "It trades on paper on live candles: real prices, simulated orders. It needs {days} days of running there; paused time doesn't count.",
+  "bt.bots.step3":
+    "Then send it live: every order goes through your live-trading switch and trading rules.",
+  "bt.bots.failed": "Failed",
+  "bt.bots.buy": "buy",
+  "bt.bots.sell": "sell",
+  "bt.bots.askMarket": "Asked to {side} {size} {base} at market",
+  "bt.bots.askLimit": "Asked to {side} {size} {base} at {price}",
+  "bt.bots.askCancel": "Cancelled its orders",
+  "bt.bots.askExits": "Set its stop and target",
+  "bt.bots.askClose": "Closed its position",
+  "bt.bots.askHalt": "Stopped itself",
+  "bt.bots.paperDone": "Paper · {days} days done",
+  "bt.bots.paperNotYet": "Paper · not started",
+  "bt.bots.liveSince": "Live · {days} d",
+  "bt.bots.readyLive": "Ready to go live",
+  "bt.bots.liveIn": "{n} d of running to live",
+  "bt.bots.sinceStart": "Since start · {days} d",
+  "bt.bots.ofCapital": "{pct} on {capital}",
+  "bt.bots.long": "Long",
+  "bt.bots.short": "Short",
+  "bt.bots.at": "at {price}",
+  "bt.bots.trades": "Trades",
+  "bt.bots.candles": "{n} candles seen",
+  "bt.bots.stoppedBy": "Stopped by {why}",
+  "bt.bots.waiting": "Waiting for the next {interval} candle to close",
+  "bt.bots.nothingYet": "Hasn't asked for anything yet",
+  "bt.bots.limDaily": "Daily loss {v}",
+  "bt.bots.limPos": "Max position {v}",
+  "bt.bots.limHours": "{from}:00–{to}:00 UTC",
+  "bt.bots.limOrders": "{n} orders/min",
+  "bt.bots.resume": "Resume",
+  "bt.bots.strategy": "Strategy",
+  "bt.bots.delete": "Delete",
+  "bt.bots.liveTitle": "Send {name} live?",
+  "bt.bots.liveBody":
+    "It stops paper trading and starts trading real money on {venue}, account {account}. Every order still goes through that account's live-trading switch and your trading rules, and its own limits stop it.",
+  "bt.bots.noAccount": "(none connected)",
+  "bt.bots.flattenTitle": "Stop {name} and close its position?",
+  "bt.bots.flattenBody":
+    "It stops, cancels what it has resting, and closes its position at market.",
+  "bt.bots.deleteTitle": "Delete {name}?",
+  "bt.bots.deleteBody":
+    "It's removed from this list. Its record stays in the event log; the strategy it came from stays in the library.",
   "bt.bots.create": "Create bot",
+  "bt.bots.createTitle": "Make {name} a bot",
+  "bt.bots.createLead":
+    "It runs on {market}, {interval} candles, and starts on paper: real prices, simulated orders. It goes live only when you send it there, after {days} days of running on paper.",
+  "bt.bots.account": "Account it goes live on",
+  "bt.bots.accountN": "Account {n}",
+  "bt.bots.paperOnly": "Paper only, no account",
+  "bt.bots.paperOnlyHint":
+    "It paper trades on {venue}'s prices, and can't go live: make another from the strategy when you have an account.",
+  "bt.bots.demo": "Demo Trading",
+  "bt.bots.real": "Real money",
+  "bt.bots.demoHint":
+    "Demo Trading: the venue's real order book with demo funds. It may go live there straight away - real fills, no real money - the step before a real account.",
+  "bt.bots.realHint":
+    "Real money: it may go live only after {days} days of running on paper, with live trading on for the account.",
+  "bt.bots.capital": "Paper balance",
+  "bt.bots.dailyLoss": "Daily loss limit",
+  "bt.bots.maxPosition": "Max position",
+  "bt.bots.noneShort": "none",
+  "bt.bots.driftGuard": "Drift guard",
+  "bt.bots.driftHint":
+    "Stop it when its results fall below what its own backtest says is a 1-in-100 bad run for that many trades: the market has likely changed under it.",
+  "bt.bots.driftChip": "Drift guard",
+  "bt.bots.startsOn": "Starts on paper with {capital}",
+  "bt.bots.capitalNeeded": "A paper balance above zero",
+  "bt.bots.allLimits": "Limits across all bots",
+  "bt.bots.allLoss": "Daily loss, all bots",
+  "bt.bots.allExposure": "Exposure, all bots",
+  "bt.bots.saveLimits": "Save limits",
+  "bt.bots.limitsSaved": "Saved. The engine checks them after every bot's update.",
+  "bt.bots.standLive": "Live: {n} running, {today} today, {held} held",
+  "bt.bots.standPaper": "Paper: {n} running, {today} today, {held} held",
+  "bt.bot.open": "Open",
+  "bt.bot.back": "All bots",
+  "bt.bot.since": "since {when} UTC",
+  "bt.bot.agreement": "Agrees with its backtest",
+  "bt.bot.agreementHint": "{matched} the same · {missed} missed · {extra} its own",
+  "bt.bot.reading": "Reading…",
+  "bt.bot.botPnl": "The bot made",
+  "bt.bot.onPaper": "{pct} on its paper balance",
+  "bt.bot.onLive": "since it went live",
+  "bt.bot.testPnl": "Its backtest made",
+  "bt.bot.gap": "the bot {gap} against it",
+  "bt.bot.trades": "Trades",
+  "bt.bot.testTrades": "{n} in the backtest",
+  "bt.bot.equity": "The strategy over the bot's days",
+  "bt.bot.botNow": "the bot now: {v}",
+  "bt.bot.asks": "What it asked for",
+  "bt.bot.asksHint": "newest first, against the backtest's",
+  "bt.bot.noAsks": "Nothing asked for yet, by the bot or its backtest.",
+  "bt.bot.when": "Candle (UTC)",
+  "bt.bot.what": "Asked",
+  "bt.bot.match": "Backtest",
+  "bt.bot.both": "the same",
+  "bt.bot.botOnly": "the bot's own",
+  "bt.bot.testOnly": "missed",
+  "bt.bot.askMarket": "{side} {size} at market",
+  "bt.bot.askLimit": "{side} {size} at {price}",
+  "bt.bot.ask.cancel": "cancel its orders",
+  "bt.bot.ask.exits": "set its stop and target",
+  "bt.bot.ask.close": "close its position",
+  "bt.bot.ask.halt": "stop itself",
   "bt.bots.creating": "Creating…",
   "bt.bots.createTip":
     "Make this strategy a bot: it starts on paper, on this market and timeframe, and goes live only when you send it.",
@@ -125,6 +255,7 @@ export const backtestEn = {
   "bt.tab.report": "Report",
   "bt.tab.robustness": "Robustness",
   "bt.tab.optimize": "Optimize",
+  "bt.tab.compare": "Compare",
   "bt.run": "Run",
   "bt.runBacktest": "Run backtest",
   "bt.runAgain": "Run again",
@@ -404,6 +535,10 @@ export const backtestEn = {
   "bt.chart.equityHint": "against buy & hold, and its fall from each high below",
 
   "bt.trades.title": "Trades",
+  "bt.trades.wbe": "Worst · best · exit",
+  "bt.trades.wbeTip":
+    "Each trade while it was open, in R: red is how far it went against you, green how far in your favour, and the tick is where it closed. A tick far left of a long green bar means the exit gave profit back. Hover a bar for its figures.",
+  "bt.trades.wbeOf": "Worst {worst} ({worstUsd}) · best {best} ({bestUsd}) · closed {exit}",
   "bt.trades.all": "All",
   "bt.trades.won": "Winners",
   "bt.trades.lost": "Losers",
@@ -456,6 +591,14 @@ export const backtestEn = {
   "bt.check.enoughBody": "Enough to read; 100 or more would be firmer.",
   "bt.check.few": "Only {n} trades",
   "bt.check.fewBody": "Too few to judge. A longer period, a shorter timeframe, or another market.",
+  "bt.check.intrabar": "{n} candles reached both a stop and a target",
+  "bt.check.intrabarBody":
+    "Checked on 1-minute candles: the target came first in {target}, the stop in {stop}. The rest are taken as the stop, the worse.",
+  "bt.check.intrabarNone":
+    "Their 1-minute candles couldn't be read, so each is taken as the stop: the worse case.",
+  "bt.rail.impact": "Size-aware slippage",
+  "bt.rail.impactTip":
+    "Larger orders slip more: {k} bps × √(size ÷ the candle's volume) on top of the fixed slippage, at most 5%. The venue's order book isn't kept historically, so this is how size is priced in.",
   "bt.check.costs": "Costs took {share}% of the gross",
   "bt.check.costsBody": "At the venue's fees and funding. The edge survives them.",
   "bt.check.costsHigh": "Costs took {share}% of the gross",
@@ -600,7 +743,20 @@ export const backtestEn = {
   "bt.rob.bad": "Bad run, 1 in 20",
   "bt.rob.dd": "Drawdown, 1 in 20",
   "bt.rob.retuned": "Retuned as it went",
+  "bt.export.title": "Report",
+  "bt.export.lead": "Take this report elsewhere",
+  "bt.export.copyText": "Copy as text",
+  "bt.export.copyImage": "Copy image",
+  "bt.export.save": "Save image",
+  "bt.export.textCopied": "The report is on the clipboard as text.",
+  "bt.export.backtest": "Backtest",
+  "bt.export.heldOut": "Held out",
+  "bt.export.costs": "Costs",
+  "bt.export.months": "Month by month",
+  "bt.export.footer":
+    "PewterDesk backtest · after fees, funding and slippage · past results don't promise future ones",
   "bt.rob.retunedHint": "{n} windows · {d} days",
+  "bt.rob.retunedMarkets": "each of {n} markets retuned on its own, the balance split",
   "bt.rob.fan": "What else could have happened",
   "bt.rob.fanHint": "Its {n} trades, drawn again at random, {draws} times",
   "bt.rob.actual": "As it happened",
@@ -651,6 +807,165 @@ export const backtestEn = {
   "bt.rob.bend": "Costs bend it, don't break it.",
   "bt.rob.break": "Worse costs take it below zero.",
   "bt.rob.costsMost": "{what} costs the most: {n} pts.",
+  // The "?" beside each card's heading: what it shows and how to read it.
+  "bt.help.open": "What {title} shows",
+  "bt.help.summary":
+    "The whole test at a glance: the return against simply holding the market, the net P&L on the starting balance, the deepest fall from a high, the profit factor (money won ÷ money lost; above 1 made money), trades and win rate, and how longs and shorts did apart.",
+  "bt.help.strip":
+    "The account over the whole test, against holding the market. The shaded part at the end is held out: days the settings were never tuned on, the fairest test of them.",
+  "bt.help.checks":
+    "Quick checks on whether the result could be luck or a quirk of the test: whether it beat holding, held up on the held-out days, had enough trades, leaned on one trade, or lost its edge to costs. Each is marked as passed, a warning, or worth knowing.",
+  "bt.help.money":
+    "Where the P&L came from: what the price moves made before costs, then the fees, funding and slippage taken off it, and what was left.",
+  "bt.help.runs": "Every strategy's last run, newest first. Click one to open its results.",
+  "bt.help.bySide":
+    "Longs and shorts apart: how many, how often they won, their average result in R (multiples of what each risked) and their net P&L. Money made on one side only may just be the period's trend.",
+  "bt.help.byReason":
+    "How the trades closed - at the stop, a target, an exit rule, a guard rail, the end of the test - how many of each and what they made.",
+  "bt.help.rDist":
+    "Each trade's result in R, multiples of what it risked: −1 is a full stop, +2 made twice the risk. A healthy strategy loses small and wins bigger.",
+  "bt.help.byMonth":
+    "Each month's return on the balance it began with, and each year's, compounded. Green made money, red lost it, deeper the bigger; dashed months are held out. Gains spread over many months are sturdier than one or two big ones.",
+  "bt.help.byHour":
+    "The P&L of the trades opened in each hour of the day, in UTC. Hover a bar for its trades. A few hours doing all the work can be a real session effect, or chance with only a handful of trades in them.",
+  "bt.help.byWeekday":
+    "The P&L of the trades opened on each day of the week, in UTC. Hover a bar for its trades. Weekends trade thinner on most venues.",
+  "bt.help.byHeld":
+    "The P&L of the trades by how long they were held, from under an hour to a week and more. Hover a bar for its trades. Quick trades that lose and long ones that pay usually mean the exits cut winners too soon or hold losers too long.",
+  "bt.help.numbers":
+    "The trades in figures: the average win and loss, the best and worst trade, the longest winning and losing streaks, how long a trade was held on average, and the costs.",
+  "bt.help.equity":
+    "The account over the test against holding the market, with its drawdown below: how far it had fallen from its last high at each point.",
+  "bt.help.byMarket":
+    "The strategy on each market it was tested on. Click one to see its own chart and trades.",
+  "bt.help.trades":
+    "Every trade: when, which side, entry and exit, size, the result in R and in dollars, and what it cost. Held-out trades are marked.",
+  "bt.help.split":
+    "The test in two parts: the days the settings were tuned on, and the days held out at the end, never used to pick them. Held-out results much worse than tuned-on ones mean the settings fit the past rather than the market.",
+  "bt.help.verdict":
+    "A plain reading of how the strategy did on the held-out days, then a Monte Carlo check: the same trades drawn again in random order thousands of times, for the chance of a losing run, a bad year (1 in 20 do worse) and how deep a drawdown can get.",
+  "bt.help.shape":
+    "Each trade's result in R as a histogram: how often trades win, and how big wins are next to losses. Small, frequent losses and fewer, bigger wins is a typical healthy shape.",
+  "bt.help.ran":
+    "How far each trade went in its favour (MFE) and against it (MAE) before it closed, in R. Many trades that were well in profit but closed small mean the exits give too much back.",
+  "bt.help.exits":
+    "How trades closed - at the stop, a target, an exit rule or the end of the test - and what each kind made. Mostly stops with a few big targets is normal for a trend strategy.",
+  "bt.help.months":
+    "Each month's return against holding the market that month. Dashed months are held out. Look for gains spread across many months rather than one or two.",
+  "bt.help.falls":
+    "The deepest falls from a high: how deep, when they began, how long they kept falling and how long it took to get back to the high.",
+  "bt.help.notes":
+    "Your own notes on this strategy, kept with it. Writing here doesn't change the strategy or make a new version.",
+  "bt.help.rob.losing":
+    "The same trades drawn again at random, thousands of times: the share of those runs that ended below where they started.",
+  "bt.help.rob.bad":
+    "A bad run: 1 in 20 of the random draws did worse than this. The median is the middle one.",
+  "bt.help.rob.dd":
+    "The drawdown 1 in 20 of the random draws went past. Plan for this one, not just the one the test happened to show.",
+  "bt.help.rob.retuned":
+    "Walk forward: the settings retuned on earlier days, then traded on the days after, window after window. Close to the tested return means the settings hold up on days they never saw.",
+  "bt.help.fan":
+    "The run's trades drawn again in random order and mix, thousands of times. The bands hold the middle half and 9 in 10 of those runs; the brass line is the run as it happened. A run near the top of its fan was lucky.",
+  "bt.help.ddHist":
+    "The deepest drawdown of each random run. The markers show the drawdown the test had, the 1-in-20 level and the strategy's own drawdown guard, if it has one.",
+  "bt.help.wf":
+    "The period cut into windows. Each tunes the settings on its earlier days and trades the next days with the best of them. Picks that jump about, or traded days that lose, mean the settings are fitted to noise.",
+  "bt.help.stress":
+    "The same backtest under worse conditions: double fees, more slippage, triple funding, a later start, and without its best trade. A strategy that only works with perfect costs won't last live.",
+  "bt.help.vary":
+    "Pick one or two settings and the values to try. Every combination is backtested on the tuned-on days; the held-out days are kept apart to check the pick afterwards.",
+  "bt.help.rankBy":
+    "What 'best' means: the return, the held-out return, return ÷ drawdown (steadier runs score higher) or profit factor.",
+  "bt.help.luck":
+    "Try enough settings and one looks good by chance. Tuning carries over is the rank correlation between each cell's tuned-on and held-out returns: near +1, a good cell tuned on stays good; near 0 or below, it was luck. Chance the best is luck is one minus the deflated Sharpe ratio (Bailey and López de Prado): the best cell's Sharpe per trade against what the best of that many random strategies would reach, allowing for skewed, fat-tailed trades and how many there were. Under 5% is convincing.",
+  "bt.help.heatmap":
+    "Each cell is one backtest with those settings, coloured by its score. Look for a broad patch of good cells - a plateau - rather than one bright cell: a lone spike is usually luck.",
+  "bt.help.pick":
+    "The cell picked: where it ranks among the rest, whether its neighbours score alike (a plateau) or much worse (a spike), and how it did on the held-out days.",
+  "bt.help.best":
+    "The top settings by score on the tuned-on days, with how each did on the held-out days. Use one to set it and run the backtest again.",
+  "bt.help.cmpRuns":
+    "Every strategy with a run. Click one to put it in the comparison or take it out, up to four at once.",
+  "bt.help.cmpPast":
+    "Every run you've made, newest first, kept in PewterDesk Cloud when you're signed in: #1 is a strategy's first run. Put an older run beside the latest to see what a change did. A past run keeps its figures, a thinned equity line and the settings it ran with.",
+  "bt.help.botDrift":
+    "Paper trading fills orders the way a backtest does, so a bot that ran every candle asks for the same things as a backtest of its strategy over the same candles. The same: asked by both. Missed: the backtest asked, the bot didn't - it was paused or down. Its own: the bot asked, the backtest didn't - a live bot's fills went otherwise, or it started mid-way. Under 60% means the bot isn't doing what was tested.",
+  "bt.help.botEquity":
+    "A backtest of the bot's strategy on the candles since it started, from its paper balance; the line across is where the bot stands now. A bot well below its own backtest is drifting: look at what it missed.",
+  "bt.help.allLimits":
+    "Limits on top of each bot's own, for all of them together - the paper bots counted apart from the live ones. Past the day's loss, every bot of that kind stops; past the exposure, the bot that took them over stops. The engine keeps and checks them, in the app and in the always-on daemon. They only ever stop bots; each closes its position if it's set to.",
+  "bt.help.cmpEquity":
+    "Each run on one time axis, in dollars, % gained or R added up. The shaded part is held out. Hover to see who's ahead and by how much.",
+  "bt.help.cmpDrawdown": "How far each run had fallen from its own last high, over time.",
+  "bt.help.sideBySide": "The runs' figures in one table; a dot marks the best on each line.",
+  "bt.help.changed":
+    "Where each run is tested and every setting that differs from the first one, outlined. The sentence says which change looks like it mattered.",
+  "bt.opt.heatmap": "The grid",
+  "bt.opt.luck": "Is the best real?",
+  "bt.opt.carry": "Tuning carries over",
+  "bt.opt.carryYes": "Settings that did well tuned on mostly did well held out.",
+  "bt.opt.carryWeak": "Only a little: tuned-on results say little about held-out ones.",
+  "bt.opt.carryNo": "No: what did well tuned on did no better held out. Tuning picked noise.",
+  "bt.opt.luckChance": "Chance the best is luck",
+  "bt.opt.luckHint":
+    "Best Sharpe {sr} a trade, against {ex} expected from luck alone over {n} tries.",
+  "bt.opt.pickTitle": "The cell picked",
+  // Compare (design/screens/104)
+  "bt.cmp.empty": "Add a strategy to compare its last run with others.",
+  "bt.cmp.noneRun": "None of these has a run yet. Run one to see it here.",
+  "bt.cmp.add": "Add a run",
+  "bt.cmp.addName": "Compare {name}",
+  "bt.cmp.runs": "Runs",
+  "bt.cmp.past": "Past runs",
+  "bt.cmp.runsHint": "Click to compare, up to {n}",
+  "bt.cmp.upTo": "up to {n}",
+  "bt.cmp.noMore": "every strategy is here",
+  "bt.cmp.remove": "Take {name} out of the comparison",
+  "bt.cmp.open": "Open its results",
+  "bt.cmp.openName": "Open {name}",
+  "bt.cmp.sweep": "Sweep {name}'s settings",
+  "bt.cmp.trades": "{n} trades",
+  "bt.cmp.heldOutShort": "held out {v}",
+  "bt.cmp.stale": "older version",
+  "bt.cmp.loading": "reading its last run…",
+  "bt.cmp.notRun": "not run yet",
+  "bt.cmp.equity": "Equity",
+  "bt.cmp.drawdown": "Drawdown",
+  "bt.cmp.ownHigh": "from each run's own high",
+  "bt.cmp.lens": "Show equity as",
+  "bt.cmp.samePeriod": "Same period · {from} – {to}",
+  "bt.cmp.otherPeriods": "Different periods: compare with care",
+  "bt.cmp.heldOut": "Held out",
+  "bt.cmp.holdEnded": "Buy & hold ended at {v}",
+  "bt.cmp.holdAbove": "Buy & hold ended at {v}, above the chart",
+  "bt.cmp.holdBelow": "Buy & hold ended at {v}, below the chart",
+  "bt.cmp.ahead": "{name} ahead by {by}",
+  "bt.cmp.sideBySide": "Side by side",
+  "bt.cmp.best": "best",
+  "bt.cmp.m.ret": "Return",
+  "bt.cmp.m.out": "Held out",
+  "bt.cmp.m.dd": "Max drawdown",
+  "bt.cmp.m.calmar": "Return ÷ drawdown",
+  "bt.cmp.m.pf": "Profit factor",
+  "bt.cmp.m.win": "Win rate",
+  "bt.cmp.m.avg": "Avg trade",
+  "bt.cmp.m.trades": "Trades",
+  "bt.cmp.m.inMarket": "Time in a trade",
+  "bt.cmp.m.costs": "Costs",
+  "bt.cmp.changed": "What changed",
+  "bt.cmp.against": "against {name}",
+  "bt.cmp.s.market": "Market",
+  "bt.cmp.s.interval": "Candles",
+  "bt.cmp.s.period": "Period",
+  "bt.cmp.sameSettings": "Their settings are the same.",
+  "bt.cmp.i.beats": "{name} made {pts} pts more than {base}{out}, {dd}.{what}",
+  "bt.cmp.i.outBetter": " and held out better",
+  "bt.cmp.i.outWorse": " but held out worse",
+  "bt.cmp.i.ddSame": "for about the same drawdown",
+  "bt.cmp.i.ddDeeper": "with a drawdown {pts} pts deeper",
+  "bt.cmp.i.ddShallower": "with a drawdown {pts} pts shallower",
+  "bt.cmp.i.differs": " It differs in: {what}.",
+  "bt.cmp.i.holds": "{name} is still the one to beat: {pts} pts ahead of {next}.",
   "bt.opt.vary": "Vary two settings",
   "bt.opt.varyOne": "Vary a setting",
   "bt.opt.across": "across →",
@@ -681,6 +996,25 @@ export const backtestEn = {
   "bt.opt.colourBy": "Colour by",
   "bt.opt.idle":
     "Pick what to vary and run the sweep. Each cell is a whole backtest; click one to look at it.",
+  "bt.opt.previewTwo": "{n} backtests, one for each pair of {x} and {y}",
+  "bt.opt.previewOne": "{n} backtests, one for each {x}",
+  "bt.opt.previewBody":
+    "Each runs {name} with its cell's settings on {where}. Cells are scored on the tuned-on days; the last {days} days are held out to check the pick.",
+  "bt.opt.previewBodyAll":
+    "Each runs {name} with its cell's settings on {where}, scored over the whole period.",
+  "bt.opt.fixFirst": "Fix the settings on the left first.",
+  "bt.opt.look": "What to look for",
+  "bt.opt.lookPlateau": "A plateau",
+  "bt.opt.plateauBody":
+    "A broad patch of good cells: the result doesn't hang on one exact value. Pick from its middle.",
+  "bt.opt.lookSpike": "A spike",
+  "bt.opt.spikeBody":
+    "One bright cell among poor ones is usually luck, and rarely holds up on days it hasn't seen.",
+  "bt.opt.then": "Then",
+  "bt.opt.step1": "Click a cell to see where it ranks and how it did on the held-out days.",
+  "bt.opt.step1All": "Click a cell to see where it ranks and whether its neighbours agree.",
+  "bt.opt.step2": "Use it to take its settings into the strategy and run the backtest.",
+  "bt.opt.step3": "Check it on the Robustness tab before trusting it.",
   "bt.opt.runningBody": "Running {n} backtests on the same candles…",
   "bt.opt.topTuned": "top tuned",
   "bt.opt.yours": "yours",
@@ -703,6 +1037,10 @@ export const backtestEn = {
     "It's on a plateau: its {n} neighbours made {min} to {max}. Small changes don't break it. That's what you want.",
   "bt.opt.spike":
     "It's a lone peak: its {n} neighbours made {min} to {max}. It likely fits noise; prefer a setting in a broad area that does well.",
+  "bt.opt.flatAround":
+    "It's flat here: its {n} neighbours all made about {v}. These settings barely change the result, so the sweep can't tell them apart.",
+  "bt.opt.histFlat":
+    "All {total} cells came out about the same, {v}: these settings barely move the result. Try a wider range, another setting, or a longer period with more trades.",
   "bt.opt.histHeld": "{n} of {total} held up · held-out returns",
   "bt.opt.histAll": "{n} of {total} made money · returns",
   "bt.opt.best": "Best on tuned-on days",

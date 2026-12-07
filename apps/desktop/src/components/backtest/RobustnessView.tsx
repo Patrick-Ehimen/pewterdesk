@@ -2,6 +2,7 @@ import type { Cell, RunResult } from "@pewterdesk/core";
 import { t } from "@pewterdesk/ui";
 import { useEffect, useMemo, useState } from "react";
 import {
+  allMarkets,
   type CostScale,
   combine,
   getParam,
@@ -24,7 +25,7 @@ import {
   windows,
   withoutBest,
 } from "../../lib/backtestRobust";
-import { pct, Seg, tone } from "./parts";
+import { Help, pct, Seg, tone } from "./parts";
 
 const DAY = 86_400_000;
 const WINDOWS = 4;
@@ -188,6 +189,24 @@ async function walkForward(strategy: LabStrategy, ranAt: number) {
   return { tradeDays: plan.tradeDays, rows, reason: undefined };
 }
 
+/** Walk forward on each market in turn (one at a time, not to flood the venue). */
+async function walkForwardMarkets(
+  strategy: LabStrategy,
+  ranAt: number,
+  markets: readonly string[],
+) {
+  const out: ({ market: string } & Awaited<ReturnType<typeof walkForward>>)[] = [];
+  for (const market of markets) {
+    out.push({ market, ...(await walkForward({ ...strategy, market, extra: [] }, ranAt)) });
+  }
+  return out;
+}
+
+const retunedOf = (rows: readonly WfRow[]) => {
+  const rets = rows.flatMap((r) => (r.retOut === undefined ? [] : [r.retOut]));
+  return rets.length ? compound(rets) : undefined;
+};
+
 /**
  * How much a run can be trusted (design/screens/110): its trades drawn again
  * at random, the strategy retuned as it went, and the same data on worse
@@ -210,7 +229,21 @@ export function RobustnessView({
   const s = useMemo(() => stats(run), [run]);
   const base = `${strategy.id}:${strategy.version}:${strategy.market}:${whole}:${ranAt}`;
   const stressed = useKept(`stress:${base}`, () => stress(strategy, run, whole, ranAt));
-  const wf = useKept(`wf:${base}`, () => walkForward(strategy, ranAt));
+  // Walk forward on every market the view covers: each one's own retuning.
+  const markets = whole ? allMarkets(strategy) : [strategy.market];
+  const wfAll = useKept(`wf:${base}`, () => walkForwardMarkets(strategy, ranAt, markets));
+  const [wfMarket, setWfMarket] = useState(markets[0] ?? strategy.market);
+  const wfList = wfAll.status === "done" ? wfAll.value : undefined;
+  const wf: Kept<Awaited<ReturnType<typeof walkForward>>> =
+    wfAll.status === "done"
+      ? (() => {
+          const one = wfList?.find((m) => m.market === wfMarket) ?? wfList?.[0];
+          return one
+            ? { status: "done", value: one }
+            : { status: "error", error: t("bt.rob.noRun") };
+        })()
+      : wfAll;
+  const byMarket = (wfList ?? []).map((m) => ({ market: m.market, ret: retunedOf(m.rows) }));
 
   const rows = stressed.status === "done" ? stressed.value : undefined;
   const costRows = rows?.filter(
@@ -230,7 +263,15 @@ export function RobustnessView({
 
   const wfDone = wf.status === "done" ? wf.value : undefined;
   const wfRets = wfDone?.rows.flatMap((r) => (r.retOut === undefined ? [] : [r.retOut])) ?? [];
-  const wfRet = wfRets.length ? compound(wfRets) : undefined;
+  const selectedRet = wfRets.length ? compound(wfRets) : undefined;
+  // Several markets in one account: each retuned on its own, the balance split evenly.
+  const marketRets = byMarket.flatMap((m) => (m.ret === undefined ? [] : [m.ret]));
+  const wfRet =
+    byMarket.length > 1
+      ? marketRets.length
+        ? marketRets.reduce((a, b) => a + b, 0) / marketRets.length
+        : undefined
+      : selectedRet;
 
   return (
     <div className="lab-rob">
@@ -242,32 +283,38 @@ export function RobustnessView({
           <h3>{head}</h3>
         </section>
         <Tile
+          help="losing"
           label={t("bt.rob.losing")}
           value={mc ? `${Math.round(mc.losing * 100)}%` : "–"}
           hint={t("bt.rob.losingHint", { n: Number(draws).toLocaleString("en-US") })}
         />
         <Tile
+          help="bad"
           label={t("bt.rob.bad")}
           value={mc ? pct(mc.bad) : "–"}
           tone={mc ? tone(mc.bad) : undefined}
           hint={mc ? t("bt.mc.median", { ret: pct(mc.median) }) : ""}
         />
         <Tile
+          help="dd"
           label={t("bt.rob.dd")}
           value={mc ? pct(mc.dd95) : "–"}
           tone="dn"
           hint={t("bt.mc.ddBadHint", { dd: pct(s.maxDrawdown) })}
         />
         <Tile
+          help="retuned"
           label={t("bt.rob.retuned")}
           value={wfRet === undefined ? (wf.status === "running" ? "…" : "–") : pct(wfRet)}
           tone={wfRet === undefined ? undefined : tone(wfRet)}
           hint={
-            wfDone && wfRets.length
-              ? t("bt.rob.retunedHint", { n: wfRets.length, d: wfRets.length * wfDone.tradeDays })
-              : wf.status === "running"
-                ? t("bt.rob.wfRunning")
-                : ""
+            byMarket.length > 1 && wfRet !== undefined
+              ? t("bt.rob.retunedMarkets", { n: marketRets.length })
+              : wfDone && wfRets.length
+                ? t("bt.rob.retunedHint", { n: wfRets.length, d: wfRets.length * wfDone.tradeDays })
+                : wf.status === "running"
+                  ? t("bt.rob.wfRunning")
+                  : ""
           }
         />
       </div>
@@ -276,6 +323,7 @@ export function RobustnessView({
         <section className="lab-panel lab-rob-fan">
           <div className="lab-ph">
             <h2>{t("bt.rob.fan")}</h2>
+            <Help title={t("bt.rob.fan")} text={t("bt.help.fan")} />
             <span className="lab-rob-legend">
               <i className="actual" /> {t("bt.rob.actual")}
               <i className="mid" /> {t("bt.rob.middle")}
@@ -310,7 +358,13 @@ export function RobustnessView({
         </section>
 
         <div className="lab-rob-side">
-          <WalkForward state={wf} ret={wfRet} />
+          <WalkForward
+            state={wf}
+            ret={selectedRet}
+            byMarket={byMarket}
+            market={wfMarket}
+            onMarket={setWfMarket}
+          />
           <StressTable state={stressed} tested={s.ret} />
         </div>
       </div>
@@ -319,11 +373,13 @@ export function RobustnessView({
 }
 
 function Tile({
+  help,
   label,
   value,
   hint,
   tone: tn,
 }: {
+  help: "losing" | "bad" | "dd" | "retuned";
   label: string;
   value: string;
   hint: string;
@@ -331,7 +387,9 @@ function Tile({
 }) {
   return (
     <section className="lab-panel lab-rob-tile">
-      <span className="lab-label">{label}</span>
+      <span className="lab-label">
+        {label} <Help title={label} text={t(`bt.help.rob.${help}`)} />
+      </span>
       <b className={tn}>{value}</b>
       <small className="lab-dim">{hint}</small>
     </section>
@@ -459,6 +517,7 @@ function DrawdownHist({ mc, tested, guard }: { mc: Resampled; tested: number; gu
     <div className="lab-rob-dd">
       <div className="lab-ph">
         <h2>{t("bt.rob.ddTitle")}</h2>
+        <Help title={t("bt.rob.ddTitle")} text={t("bt.help.ddHist")} />
         <span className="lab-ph-r lab-dim">
           {t("bt.rob.ddPast", { share: pct(share, 1, false), dd: pct(past, 0) })}
         </span>
@@ -502,9 +561,16 @@ type Kept<T> =
 function WalkForward({
   state,
   ret,
+  byMarket,
+  market,
+  onMarket,
 }: {
   state: Kept<Awaited<ReturnType<typeof walkForward>>>;
   ret?: number;
+  /** Each market's retuned return, with several. */
+  byMarket: { market: string; ret?: number }[];
+  market: string;
+  onMarket: (market: string) => void;
 }) {
   const done = state.status === "done" ? state.value : undefined;
   const rows = done?.rows ?? [];
@@ -516,6 +582,7 @@ function WalkForward({
     <section className="lab-panel">
       <div className="lab-ph">
         <h2>{t("bt.rob.wf")}</h2>
+        <Help title={t("bt.rob.wf")} text={t("bt.help.wf")} />
         {done && done.tradeDays > 0 && (
           <span className="lab-ph-r lab-dim">
             <span className="lab-rob-tune">{t("bt.rob.tune", { n: done.tradeDays * 3 })}</span>
@@ -524,6 +591,24 @@ function WalkForward({
           </span>
         )}
       </div>
+      {byMarket.length > 1 && (
+        <div className="lab-rob-markets">
+          {byMarket.map((m) => (
+            <button
+              key={m.market}
+              type="button"
+              className={m.market === market ? "on" : undefined}
+              aria-pressed={m.market === market}
+              onClick={() => onMarket(m.market)}
+            >
+              <span>{m.market}</span>
+              <b className={m.ret === undefined ? "lab-dim" : tone(m.ret)}>
+                {m.ret === undefined ? "–" : pct(m.ret)}
+              </b>
+            </button>
+          ))}
+        </div>
+      )}
       {state.status === "running" && (
         <p className="lab-read-line lab-dim">{t("bt.rob.wfRunning")}</p>
       )}
@@ -613,9 +698,10 @@ function StressTable({ state, tested }: { state: Kept<StressRow[]>; tested: numb
     ?.filter((r) => r.key === "fees" || r.key === "slippage" || r.key === "funding")
     .every((r) => r.ret > 0);
   return (
-    <section className="lab-panel">
+    <section className="lab-panel lab-rob-stresscard">
       <div className="lab-ph">
         <h2>{t("bt.rob.stress")}</h2>
+        <Help title={t("bt.rob.stress")} text={t("bt.help.stress")} />
         <span className="lab-ph-r lab-dim">{t("bt.rob.stressHint")}</span>
       </div>
       {state.status === "running" && (

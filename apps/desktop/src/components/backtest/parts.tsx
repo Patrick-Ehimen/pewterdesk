@@ -1,7 +1,7 @@
 import type { Market, StrategyConfig, VenueId } from "@pewterdesk/core";
-import { TokenIcon, t } from "@pewterdesk/ui";
+import { Hint, TokenIcon, Tooltip, t } from "@pewterdesk/ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { LuSearch } from "react-icons/lu";
+import { LuCircleHelp, LuSearch } from "react-icons/lu";
 import { venueClient } from "../../api/venueClient";
 import { fullRules } from "../../lib/rules";
 import { outline } from "../../lib/strategyGraph";
@@ -37,6 +37,15 @@ export const dayTime = (ms: number) =>
     hour12: false,
     timeZone: "UTC",
   });
+
+/** A "?" beside a card's heading: what it shows and how to read it, on hover or keyboard focus. */
+export function Help({ title, text }: { title: string; text: string }) {
+  return (
+    <Tooltip className="lab-help" content={<Hint title={title}>{text}</Hint>}>
+      <LuCircleHelp size={13} aria-label={t("bt.help.open", { title })} />
+    </Tooltip>
+  );
+}
 
 export function held(ms: number) {
   const h = Math.round(ms / 3_600_000);
