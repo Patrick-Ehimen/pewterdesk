@@ -1,13 +1,13 @@
 //! Writes the strategy types to `packages/core/src/generated/strategy.ts`
 //! (`make rust-bindings`), each on its own, without its dependencies.
 
-use pewterdesk_strategy::bot::{BotLimits, BotMode, BotSpec, BotStatus, BotView};
+use pewterdesk_strategy::bot::{AllBotsLimits, BotLimits, BotMode, BotSpec, BotStatus, BotView};
 use pewterdesk_strategy::graph::catalogue::nodes;
 use pewterdesk_strategy::graph::{
     Graph, GraphEdge, GraphNode, InputSpec, NodeSpec, ParamSpec, ParamValue, PortSpec, PortType,
 };
-use pewterdesk_strategy::lab::{Axis, Cell, LabRun, Summary, Sweep};
-use pewterdesk_strategy::sim::{Asked, Costs, RunResult, StoppedOut, Study, Trade};
+use pewterdesk_strategy::lab::{Axis, Cell, LabRun, Moments, Summary, Sweep};
+use pewterdesk_strategy::sim::{Asked, Costs, Intrabar, RunResult, StoppedOut, Study, Trade};
 use pewterdesk_strategy::{
     Bar, Compare, Cond, CoolOff, CustomParams, DcaParams, Direction, EmaParams, Funnel, GridParams,
     Group, Guards, Hours, Intent, Match, Reason, Rule, Sizing, Source, StopRule, StrategyConfig,
@@ -46,6 +46,9 @@ fn export_bindings() {
     Trade::export(&cfg).unwrap();
     Asked::export(&cfg).unwrap();
     StoppedOut::export(&cfg).unwrap();
+    Intrabar::export(&cfg).unwrap();
+    Moments::export(&cfg).unwrap();
+    AllBotsLimits::export(&cfg).unwrap();
     RunResult::export(&cfg).unwrap();
     BotLimits::export(&cfg).unwrap();
     BotSpec::export(&cfg).unwrap();

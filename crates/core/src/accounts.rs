@@ -32,6 +32,17 @@ fn uid_account<'a>(venue: &str, id: &'a str) -> Result<(bool, &'a str), VenueErr
     }
 }
 
+/// Whether `account` on `venue` is a Demo Trading account (demo funds, the
+/// venue's demo host). Hyperliquid and Aster have none.
+pub fn is_demo(venue: VenueId, account: &str) -> bool {
+    match venue {
+        VenueId::Bybit => bybit_account(account).is_ok_and(|(demo, _)| demo),
+        VenueId::Binance => binance_account(account).is_ok_and(|(demo, _)| demo),
+        VenueId::Blofin => blofin_account(account).is_ok_and(|(demo, _)| demo),
+        _ => false,
+    }
+}
+
 /// A Bybit account id: its UID (digits, as Bybit numbers its accounts),
 /// with `demo:` in front for a demo account. Returns whether it's demo, and
 /// the UID.
@@ -103,6 +114,16 @@ pub fn wallet_key_entry(venue: VenueId, address: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn demo_accounts_are_known_by_venue() {
+        assert!(is_demo(VenueId::Bybit, "demo:546019911"));
+        assert!(!is_demo(VenueId::Bybit, "546019911"));
+        assert!(is_demo(VenueId::Binance, "demo:1"));
+        assert!(is_demo(VenueId::Blofin, "demo:1"));
+        assert!(!is_demo(VenueId::Hyperliquid, "demo:1"));
+        assert!(!is_demo(VenueId::Bybit, "nonsense"));
+    }
 
     #[test]
     fn bybit_accounts_are_digit_uids() {

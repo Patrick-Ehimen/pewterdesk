@@ -46,6 +46,11 @@ pub struct LabRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub funding_scale: Option<f64>,
+    /// Size-aware slippage, in basis points × √(size ÷ the candle's volume);
+    /// none if unset. 0 to 200.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub impact_bps: Option<f64>,
     pub strategy: StrategyConfig,
 }
 
@@ -92,6 +97,46 @@ pub struct Summary {
     pub avg_r: f64,
     /// Holding the market over the same candles.
     pub buy_hold: f64,
+    /// The tuned-on trades' returns (P&L on the starting balance): their
+    /// Sharpe ratio per trade, skew and kurtosis (3 for a normal), for
+    /// judging how likely the best of many settings is luck. None with
+    /// fewer than two trades.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub moments: Option<Moments>,
+}
+
+/// A run's tuned-on trade returns, in brief.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export_to = TS_FILE)]
+pub struct Moments {
+    pub n: u32,
+    pub sharpe: f64,
+    pub skew: f64,
+    pub kurtosis: f64,
+}
+
+/// The moments of `xs`, with at least two of them and some spread.
+pub fn moments(xs: &[f64]) -> Option<Moments> {
+    let n = xs.len();
+    if n < 2 {
+        return None;
+    }
+    let mean = xs.iter().sum::<f64>() / n as f64;
+    let var = xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n as f64;
+    if !(var > 0.0) {
+        return None;
+    }
+    let sd = var.sqrt();
+    let skew = xs.iter().map(|x| ((x - mean) / sd).powi(3)).sum::<f64>() / n as f64;
+    let kurtosis = xs.iter().map(|x| ((x - mean) / sd).powi(4)).sum::<f64>() / n as f64;
+    Some(Moments {
+        n: n as u32,
+        sharpe: mean / sd,
+        skew,
+        kurtosis,
+    })
 }
 
 /// One run of an optimization: its settings and figures, or why it couldn't run.
@@ -175,6 +220,17 @@ pub fn summarize(run: &RunResult) -> Summary {
             run.buy_hold.last().copied().unwrap_or(0.0),
             run.buy_hold.first().copied().unwrap_or(0.0),
         ),
+        moments: (first > 0.0)
+            .then(|| {
+                let tuned: Vec<f64> = run
+                    .trades
+                    .iter()
+                    .filter(|t| !t.out_of_sample)
+                    .map(|t| t.pnl / first)
+                    .collect();
+                moments(&tuned)
+            })
+            .flatten(),
     }
 }
 
@@ -320,6 +376,8 @@ mod tests {
             slippage_bps: 2.0,
             funding_8h: 0.0,
             funding_scale: None,
+            impact_bps: None,
+            target_first: Default::default(),
         }
     }
 
@@ -379,5 +437,22 @@ mod tests {
             }),
         };
         assert!(optimize(&ema(), &costs(), &bars(100), 0.0, &sweep).is_err());
+    }
+}
+
+#[cfg(test)]
+mod moment_tests {
+    use super::*;
+
+    #[test]
+    fn moments_of_a_known_sample() {
+        let m = moments(&[1.0, 2.0, 3.0, 4.0]).unwrap();
+        assert_eq!(m.n, 4);
+        // Mean 2.5, sd √1.25.
+        assert!((m.sharpe - 2.5 / 1.25f64.sqrt()).abs() < 1e-12);
+        assert!(m.skew.abs() < 1e-12, "symmetric");
+        assert!((m.kurtosis - 1.64).abs() < 1e-9);
+        assert!(moments(&[1.0]).is_none());
+        assert!(moments(&[2.0, 2.0]).is_none(), "no spread");
     }
 }

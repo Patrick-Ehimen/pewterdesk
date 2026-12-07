@@ -18,6 +18,8 @@ fn free() -> Costs {
         slippage_bps: 0.0,
         funding_8h: 0.0,
         funding_scale: None,
+        impact_bps: None,
+        target_first: Default::default(),
     }
 }
 

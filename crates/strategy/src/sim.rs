@@ -27,8 +27,18 @@
 //!   there ("liquidation"), worse by the slippage.
 //! - Whatever is open at the end is closed at the last close ("end").
 //!
+//! - Within a candle that reaches both the stop and the target, the stop is
+//!   taken to have come first - unless the candle opened past the target,
+//!   or the run was told otherwise for that candle (`target_first`, from a
+//!   lower timeframe's candles: the engine reads them for each candle that
+//!   reached both, `RunResult::both_hit`, and runs again).
+//! - With `impact_bps`, a market order or a stop slips more the larger it is
+//!   against the candle's volume: `impact_bps × √(size ÷ volume)` on top of
+//!   `slippage_bps` (a square-root impact model; at most 5%).
+//!
 //! Not modelled: queues (a limit at a price that's touched is taken to
-//! fill), partial fills, the order book's depth, funding that changes.
+//! fill), partial fills, the order book's depth (no history of it is kept),
+//! funding that changes.
 
 use pewterdesk_core::Side;
 use serde::{Deserialize, Serialize};
@@ -63,6 +73,38 @@ pub struct Costs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub funding_scale: Option<f64>,
+    /// Size-aware slippage: this many basis points × √(size ÷ the candle's
+    /// volume), on top of `slippage_bps`; none if unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub impact_bps: Option<f64>,
+    /// Candles (by open time) that reached both the stop and the target where
+    /// a lower timeframe showed the target came first. Set by the engine.
+    #[serde(default, skip)]
+    #[ts(skip)]
+    pub target_first: std::collections::BTreeSet<u64>,
+}
+
+/// A candle that reached both the position's stop and its target.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BothHit {
+    pub time: u64,
+    pub long: bool,
+    pub stop: f64,
+    pub target: f64,
+}
+
+/// How candles that reached both the stop and the target were settled.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export_to = TS_FILE)]
+pub struct Intrabar {
+    /// Candles that reached both.
+    pub both: u32,
+    /// Of those, the ones checked on 1-minute candles.
+    pub checked: u32,
+    /// Of those, the ones where the target came first.
+    pub target_first: u32,
 }
 
 fn default_funding() -> f64 {
@@ -175,6 +217,15 @@ pub struct RunResult {
     /// The indicators a rules strategy reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub studies: Vec<Study>,
+    /// Candles that reached both the stop and the target, for the engine to
+    /// check on a lower timeframe.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub both_hit: Vec<BothHit>,
+    /// How those were settled, once the engine has looked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub intrabar: Option<Intrabar>,
 }
 
 /// One open lot of the position.
@@ -231,6 +282,7 @@ pub struct Session {
     studies: Vec<Study>,
     stopped_out: Option<StoppedOut>,
     asked: Vec<Asked>,
+    both_hit: Vec<BothHit>,
 }
 
 /// Whether an intent opens (or adds to) a position, rather than reducing,
@@ -281,11 +333,24 @@ impl Session {
             studies: Vec::new(),
             stopped_out: None,
             asked: Vec::new(),
+            both_hit: Vec::new(),
         })
     }
 
     fn slip(&self) -> f64 {
         self.costs.slippage_bps / 10_000.0
+    }
+
+    /// The slippage on `size` filled in `bar`: the fixed bound, and with
+    /// `impact_bps` more the larger it is against the candle's volume.
+    fn slip_on(&self, size: f64, bar: &Bar) -> f64 {
+        let base = self.slip();
+        match self.costs.impact_bps {
+            Some(k) if k > 0.0 && bar.volume > 0.0 && size > 0.0 => {
+                base + (k * (size / bar.volume).sqrt() / 10_000.0).min(0.05)
+            }
+            _ => base,
+        }
     }
 
     fn maker(&self) -> f64 {
@@ -565,7 +630,7 @@ impl Session {
             return;
         }
         let long = pos > 0.0;
-        let slip = self.slip();
+        let slip = self.slip_on(pos.abs(), bar);
         // Liquidation, where it comes before the stop.
         let before_stop = |liq: f64| match self.stop {
             Some(s) => {
@@ -610,6 +675,40 @@ impl Session {
         let target_hit = self
             .target
             .filter(|t| if long { bar.high >= *t } else { bar.low <= *t });
+        // Both in one candle: the stop first, unless it opened past the
+        // target, or a lower timeframe showed the target came first.
+        let (stop_hit, target_hit) = match (stop_hit, target_hit) {
+            (Some(stop), Some(target)) => {
+                let opened_past_stop = if long {
+                    bar.open <= stop
+                } else {
+                    bar.open >= stop
+                };
+                let opened_past_target = if long {
+                    bar.open >= target
+                } else {
+                    bar.open <= target
+                };
+                if opened_past_stop {
+                    (Some(stop), None)
+                } else if opened_past_target {
+                    (None, Some(target))
+                } else {
+                    self.both_hit.push(BothHit {
+                        time: bar.time,
+                        long,
+                        stop,
+                        target,
+                    });
+                    if self.costs.target_first.contains(&bar.time) {
+                        (None, Some(target))
+                    } else {
+                        (Some(stop), None)
+                    }
+                }
+            }
+            other => other,
+        };
         if let Some(stop) = stop_hit {
             let at = if long {
                 stop.min(bar.open)
@@ -695,7 +794,10 @@ impl Session {
     }
 
     fn apply(&mut self, intent: Intent, bar: &Bar) {
-        let slip = self.slip();
+        let slip = match &intent {
+            Intent::Market { size, .. } => self.slip_on(*size, bar),
+            _ => self.slip(),
+        };
         let fee = self.costs.fee;
         match intent {
             Intent::Market {
@@ -911,6 +1013,8 @@ impl Session {
             asked: self.asked,
             funnel: self.strategy.funnel(),
             studies: self.studies,
+            both_hit: self.both_hit,
+            intrabar: None,
         }
     }
 }

@@ -60,6 +60,8 @@ fn every_ready_made_graph_checks_and_runs() {
         slippage_bps: 2.0,
         funding_8h: 0.0001,
         funding_scale: None,
+        impact_bps: None,
+        target_first: Default::default(),
     };
     let mut traded = 0;
     for (name, g) in file.graphs {

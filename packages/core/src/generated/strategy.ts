@@ -2,6 +2,23 @@
 import type { CandleInterval, MarginMode, PositionSide, Side, VenueId } from "./domain";
 
 /**
+ * Limits across every bot, on top of each bot's own: checked for the
+ * paper bots together and for the live ones together. Kept by the engine
+ * (`bot-limits.json`), shared by the app's and the daemon's.
+ */
+export type AllBotsLimits = { 
+/**
+ * The most the bots may lose together in a UTC day, in the quote
+ * asset: past it, every bot stops ("allBotsLoss").
+ */
+dailyLoss?: number, 
+/**
+ * The most they may hold together, as notional in the quote asset:
+ * the bot that takes them past it stops ("allBotsExposure").
+ */
+exposure?: number, };
+
+/**
  * What a strategy asked for, and when: the record a backtest and paper
  * trading compare.
  */
@@ -96,7 +113,13 @@ hours?: [number, number],
 /**
  * On a limit, close the position too, not only stop.
  */
-flattenOnStop: boolean, };
+flattenOnStop: boolean, 
+/**
+ * Stop it when its results fall below what its own backtest says is
+ * a 1-in-100 bad run for that many trades (`drift_floor`): the market
+ * has likely changed under it. Reason "drift".
+ */
+driftGuard: boolean, };
 
 export type BotMode = "paper" | "live";
 
@@ -167,9 +190,19 @@ export type BotView = { id: string, spec: BotSpec, mode: BotMode, status: BotSta
  */
 reason?: string, createdAt: number, 
 /**
- * When its paper run began; it may go live `PAPER_DAYS` after.
+ * When its paper run began.
  */
-paperSince?: number, liveSince?: number, 
+paperSince?: number, 
+/**
+ * How long it has run on paper, ms, up to `running_since`: paused or
+ * stopped time doesn't count. It may go live after `PAPER_DAYS` of it.
+ * A bot kept from before this was counted starts at none.
+ */
+paperMs: number, 
+/**
+ * When the stretch it's running now began (or was last counted up to).
+ */
+runningSince?: number, liveSince?: number, 
 /**
  * Its position on the market, in base units: above zero long.
  */
@@ -232,7 +265,12 @@ funding8h: number,
  * Funding scaled by this (a stress test's "funding tripled"), the
  * venue's own history included; 1 if unset.
  */
-fundingScale?: number, };
+fundingScale?: number, 
+/**
+ * Size-aware slippage: this many basis points × √(size ÷ the candle's
+ * volume), on top of `slippage_bps`; none if unset.
+ */
+impactBps?: number, };
 
 /**
  * In when the entry conditions hold, out when the exit ones do, or at the
@@ -443,6 +481,23 @@ tradesPerDay?: number, coolOff?: CoolOff, };
 export type Hours = { from: number, to: number, weekdays: boolean, };
 
 /**
+ * How candles that reached both the stop and the target were settled.
+ */
+export type Intrabar = { 
+/**
+ * Candles that reached both.
+ */
+both: number, 
+/**
+ * Of those, the ones checked on 1-minute candles.
+ */
+checked: number, 
+/**
+ * Of those, the ones where the target came first.
+ */
+targetFirst: number, };
+
+/**
  * A backtest the page asks for: a strategy on one market, between two
  * times, the last `hold_out_days` held out.
  */
@@ -469,12 +524,22 @@ feeScale?: number,
  * Funding scaled by this, the venue's history included; 1 if unset.
  * 0 to 10.
  */
-fundingScale?: number, strategy: StrategyConfig, };
+fundingScale?: number, 
+/**
+ * Size-aware slippage, in basis points × √(size ÷ the candle's volume);
+ * none if unset. 0 to 200.
+ */
+impactBps?: number, strategy: StrategyConfig, };
 
 /**
  * Whether every condition must hold, or any one.
  */
 export type Match = "all" | "any";
+
+/**
+ * A run's tuned-on trade returns, in brief.
+ */
+export type Moments = { n: number, sharpe: number, skew: number, kurtosis: number, };
 
 /**
  * A setting's value: a number, a choice or a time ("07:00"), or a list of
@@ -535,7 +600,11 @@ funnel?: Funnel,
 /**
  * The indicators a rules strategy reads.
  */
-studies?: Array<Study>, };
+studies?: Array<Study>, 
+/**
+ * How those were settled, once the engine has looked.
+ */
+intrabar?: Intrabar, };
 
 /**
  * How big each trade is.
@@ -616,7 +685,14 @@ profitFactor?: number, avgR: number,
 /**
  * Holding the market over the same candles.
  */
-buyHold: number, };
+buyHold: number, 
+/**
+ * The tuned-on trades' returns (P&L on the starting balance): their
+ * Sharpe ratio per trade, skew and kurtosis (3 for a normal), for
+ * judging how likely the best of many settings is luck. None with
+ * fewer than two trades.
+ */
+moments?: Moments, };
 
 /**
  * One setting across, and optionally a second down.

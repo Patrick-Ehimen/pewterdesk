@@ -30,6 +30,8 @@ fn free() -> Costs {
         slippage_bps: 0.0,
         funding_8h: 0.0,
         funding_scale: None,
+        impact_bps: None,
+        target_first: Default::default(),
     }
 }
 
@@ -106,6 +108,81 @@ fn a_stop_and_a_target_in_one_candle_count_as_the_stop() {
     let run = backtest(&config, free(), &bars, 0.0).unwrap();
     assert_eq!(run.trades[0].exit_reason, Reason::Stop);
     assert!((run.trades[0].exit - 95.0).abs() < 1e-9);
+    // The candle is handed back to be checked on a lower timeframe.
+    assert_eq!(run.both_hit.len(), 1);
+    assert_eq!(run.both_hit[0].time, H);
+    assert!(run.both_hit[0].long);
+
+    // Told the target came first in that candle, it takes the target.
+    let mut costs = free();
+    costs.target_first.insert(H);
+    let run = backtest(&config, costs, &bars, 0.0).unwrap();
+    assert_eq!(run.trades[0].exit_reason, Reason::Target);
+    assert!((run.trades[0].exit - 105.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_candle_that_opens_past_the_target_takes_the_target() {
+    let config = StrategyConfig::Custom(CustomParams {
+        stop_loss: 0.05,
+        take_profit: 0.05,
+        ..CustomParams::simple(
+            PositionSide::Long,
+            vec![Rule::new(Source::Price, Compare::Above, Source::Value { value: 0.0 }).into()],
+            vec![],
+        )
+    });
+    // Gapped up past the target, then fell through the stop.
+    let bars = vec![
+        bar(0, 100.0, 100.0, 100.0, 100.0),
+        bar(1, 107.0, 108.0, 90.0, 100.0),
+    ];
+    let run = backtest(&config, free(), &bars, 0.0).unwrap();
+    assert_eq!(run.trades[0].exit_reason, Reason::Target);
+    assert!((run.trades[0].exit - 107.0).abs() < 1e-9, "at the open");
+    assert!(run.both_hit.is_empty(), "nothing to check");
+}
+
+#[test]
+fn size_aware_slippage_grows_with_the_order_against_volume() {
+    let config = StrategyConfig::Custom(CustomParams {
+        stop_loss: 0.0,
+        take_profit: 0.0,
+        ..CustomParams::simple(
+            PositionSide::Long,
+            vec![Rule::new(Source::Price, Compare::Above, Source::Value { value: 0.0 }).into()],
+            vec![],
+        )
+    });
+    let with_volume = |volume: f64| -> Vec<Bar> {
+        flat(&[100.0; 3])
+            .into_iter()
+            .map(|mut b| {
+                b.volume = volume;
+                b
+            })
+            .collect()
+    };
+    let impact = Costs {
+        impact_bps: Some(30.0),
+        ..free()
+    };
+    let deep = backtest(&config, impact.clone(), &with_volume(1e12), 0.0).unwrap();
+    let thin = backtest(&config, impact.clone(), &with_volume(1.0), 0.0).unwrap();
+    let none = backtest(&config, free(), &with_volume(1.0), 0.0).unwrap();
+    assert!((none.trades[0].entry - 100.0).abs() < 1e-9);
+    assert!(
+        deep.trades[0].entry - 100.0 < 0.001,
+        "a sliver of a deep market barely moves"
+    );
+    assert!(
+        thin.trades[0].entry > deep.trades[0].entry,
+        "a thin one costs more"
+    );
+    assert!(thin.trades[0].entry <= 105.0 + 1e-9, "capped at 5%");
+    // Unknown volume: only the fixed slippage.
+    let unknown = backtest(&config, impact, &with_volume(0.0), 0.0).unwrap();
+    assert!((unknown.trades[0].entry - 100.0).abs() < 1e-9);
 }
 
 #[test]
@@ -126,6 +203,8 @@ fn market_orders_pay_slippage_and_fees_and_longs_pay_funding() {
         slippage_bps: 10.0,
         funding_8h: 0.0001,
         funding_scale: None,
+        impact_bps: None,
+        target_first: Default::default(),
     };
     // 9 hourly candles held after the entry.
     let run = backtest(&config, costs.clone(), &flat(&[100.0; 10]), 0.0).unwrap();
