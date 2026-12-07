@@ -202,6 +202,16 @@ export const appClient = {
     }
   },
 
+  /** Saves a backtest's report card (a PNG) to Downloads; resolves to where it went. */
+  saveReportImage: async (png: Blob): Promise<string> => {
+    if (!isTauri()) throw new Error("not in the desktop app");
+    try {
+      return await invoke<string>("save_report_image", new Uint8Array(await png.arrayBuffer()));
+    } catch (err) {
+      throw new Error(typeof err === "string" ? err : "couldn't save the image");
+    }
+  },
+
   /**
    * Opens a site's post page in the system browser, with `text` as the
    * caption where it takes one. Rust builds the URL from the site's name.

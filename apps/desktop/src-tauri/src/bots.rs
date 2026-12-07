@@ -12,8 +12,8 @@
 use pewterdesk_core::VenueError;
 use pewterdesk_engine::Engine;
 use pewterdesk_protocol::rpc::Call;
-use pewterdesk_strategy::bot::{BotSpec, BotView};
-use pewterdesk_strategy::sim::RunResult;
+use pewterdesk_strategy::bot::{AllBotsLimits, BotSpec, BotView};
+use pewterdesk_strategy::sim::{Asked, RunResult};
 use tauri::State;
 
 use crate::daemon::{self, DaemonLink};
@@ -37,6 +37,48 @@ pub async fn bots(
 }
 
 /// A new bot, in paper, not yet running.
+/// What a bot has asked for, oldest first: read-only, for its page.
+#[tauri::command]
+pub async fn bot_asked(
+    engine: State<'_, Engine>,
+    daemon: State<'_, DaemonLink>,
+    id: String,
+) -> Result<Vec<Asked>, VenueError> {
+    routed!(
+        daemon,
+        Call::BotAsked { id: id.clone() },
+        engine.bots().asked(&id)
+    )
+}
+
+/// The limits across every bot.
+#[tauri::command]
+pub async fn bot_limits(
+    engine: State<'_, Engine>,
+    daemon: State<'_, DaemonLink>,
+) -> Result<AllBotsLimits, VenueError> {
+    routed!(daemon, Call::BotLimits, Ok(engine.bot_limits().current()))
+}
+
+/// Sets the limits across every bot: they only ever stop bots.
+#[tauri::command]
+pub async fn set_bot_limits(
+    engine: State<'_, Engine>,
+    daemon: State<'_, DaemonLink>,
+    limits: AllBotsLimits,
+) -> Result<AllBotsLimits, VenueError> {
+    routed!(
+        daemon,
+        Call::BotSetLimits {
+            limits: limits.clone()
+        },
+        engine
+            .bot_limits()
+            .set(limits)
+            .map_err(VenueError::InvalidRequest)
+    )
+}
+
 #[tauri::command]
 pub async fn bot_create(
     engine: State<'_, Engine>,

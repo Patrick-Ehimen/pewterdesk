@@ -455,6 +455,10 @@ pub enum Collection {
     /// The notes panel: the trader's own free-text notes, each an id and its
     /// text. Names no account or trade.
     Notes,
+    /// The Backtest page's run history: each run of a strategy in brief (its
+    /// figures, a thinned equity line, the settings it ran with), an id and
+    /// its data. Market data and the engine's arithmetic: no account.
+    BacktestHistory,
 }
 
 impl Collection {
@@ -466,6 +470,7 @@ impl Collection {
             Self::TradeNotes => "trade_notes",
             Self::Ideas => "ideas",
             Self::Notes => "notes",
+            Self::BacktestHistory => "backtest_history",
         }
     }
 
@@ -479,11 +484,15 @@ impl Collection {
             Self::TradeNotes => "user_id,account_key,trade_key",
             Self::Ideas => "id",
             Self::Notes => "id",
+            Self::BacktestHistory => "id",
         }
     }
 
     fn has_account(self) -> bool {
-        !matches!(self, Self::Playbooks | Self::Ideas | Self::Notes)
+        !matches!(
+            self,
+            Self::Playbooks | Self::Ideas | Self::Notes | Self::BacktestHistory
+        )
     }
 
     fn has_day(self) -> bool {
@@ -584,10 +593,22 @@ fn row(collection: Collection, record: &CloudRecord) -> Result<Value, CloudError
     let mut row = serde_json::Map::new();
     match (&record.id, collection) {
         (Some(id), _) if !is_uuid(id) => return Err(CloudError::Invalid("id")),
-        (Some(id), Collection::Playbooks | Collection::Ideas | Collection::Notes) => {
+        (
+            Some(id),
+            Collection::Playbooks
+            | Collection::Ideas
+            | Collection::Notes
+            | Collection::BacktestHistory,
+        ) => {
             row.insert("id".into(), Value::String(id.clone()));
         }
-        (None, Collection::Playbooks | Collection::Ideas | Collection::Notes) => {
+        (
+            None,
+            Collection::Playbooks
+            | Collection::Ideas
+            | Collection::Notes
+            | Collection::BacktestHistory,
+        ) => {
             return Err(CloudError::Invalid("id"));
         }
         _ => {}
@@ -1487,6 +1508,13 @@ mod tests {
                 ..Default::default()
             },
             Collection::Playbooks
+        ));
+        assert!(bad(
+            CloudQuery {
+                account_key: Some("bybit:1".into()),
+                ..Default::default()
+            },
+            Collection::BacktestHistory
         ));
         assert!(bad(
             CloudQuery {

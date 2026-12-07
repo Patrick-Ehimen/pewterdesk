@@ -25,7 +25,8 @@ use pewterdesk_link::launchd::{self, State};
 use pewterdesk_link::Link;
 use pewterdesk_protocol::local::Paths;
 use pewterdesk_protocol::rpc::{
-    AlertFiring, AlertsSync, Call, ClientInfo, ClientKind, Event, PairState, PairTicket, RpcError,
+    code, AlertFiring, AlertsSync, Call, ClientInfo, ClientKind, Event, PairState, PairTicket,
+    RpcError,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State as TauriState};
@@ -232,8 +233,17 @@ pub fn install(app: &AppHandle) {
 }
 
 fn venue_error(e: RpcError) -> VenueError {
+    // An older `pdd` than this app: it doesn't know the method at all (bots
+    // came after the first always-on builds). Say what to do, not serde's list.
+    if e.code == code::METHOD_NOT_FOUND {
+        return VenueError::Network(OUTDATED.into());
+    }
     e.to_venue_error()
 }
+
+const OUTDATED: &str = "The always-on daemon (pdd) on this Mac is older than this app and \
+     doesn't know this command. Update it: turn Always on off and on again in Settings › \
+     Advanced, or run `pd daemon install` with a new build.";
 
 /// Sends `call` over `link`, as a trading command's answer.
 pub async fn forward<T: serde::de::DeserializeOwned>(

@@ -132,8 +132,9 @@ fn describe(v: &BotView) -> String {
         .map(|r| format!(" ({r})"))
         .unwrap_or_default();
     let ready = match (v.mode, v.paper_since) {
-        (pewterdesk_strategy::bot::BotMode::Paper, Some(since)) => {
-            let days = (now_ms().saturating_sub(since)) / 86_400_000;
+        (pewterdesk_strategy::bot::BotMode::Paper, Some(_)) => {
+            // Days it has run on paper, not days since it began.
+            let days = v.paper_time(now_ms()) / 86_400_000;
             format!(
                 "  paper day {}/{}",
                 days.min(pewterdesk_strategy::bot::PAPER_DAYS),

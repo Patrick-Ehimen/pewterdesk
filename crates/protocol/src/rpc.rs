@@ -9,11 +9,11 @@
 //! Security-relevant: adding a method adds a way in. Review any change
 //! against `.claude/commands/security-review.md`.
 
-use pewterdesk_strategy::bot::{BotSpec, BotView};
 use pewterdesk_core::{
     AccountSnapshot, AlgoSpec, AlgoView, Decimal, MarginMode, Market, Order, OrderAmend, OrderBook,
     OrderRequest, Origin, PositionProtection, StopMode, VenueId,
 };
+use pewterdesk_strategy::bot::{AllBotsLimits, BotSpec, BotView};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -246,6 +246,14 @@ pub enum Call {
     BotList,
     #[serde(rename = "bot.get")]
     BotGet { id: String },
+    /// What a bot has asked for, as its log has it: read-only, for its page.
+    #[serde(rename = "bot.asked")]
+    BotAsked { id: String },
+    /// The limits across every bot, and setting them (they only ever stop bots).
+    #[serde(rename = "bot.limits")]
+    BotLimits,
+    #[serde(rename = "bot.setLimits")]
+    BotSetLimits { limits: AllBotsLimits },
     /// Starts it in its mode (paper, or live once it's gone live).
     #[serde(rename = "bot.start")]
     BotStart { id: String },
@@ -623,6 +631,9 @@ pub const KNOWN_METHODS: &[&str] = &[
     "bot.create",
     "bot.list",
     "bot.get",
+    "bot.asked",
+    "bot.limits",
+    "bot.setLimits",
     "bot.start",
     "bot.live",
     "bot.pause",

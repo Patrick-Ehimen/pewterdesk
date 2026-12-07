@@ -9,7 +9,14 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
  * session's tokens never reach the page.
  */
 
-export type Collection = "plans" | "playbooks" | "journalDays" | "tradeNotes" | "ideas" | "notes";
+export type Collection =
+  | "plans"
+  | "playbooks"
+  | "journalDays"
+  | "tradeNotes"
+  | "ideas"
+  | "notes"
+  | "backtestHistory";
 
 export interface CloudRecord<T = unknown> {
   id?: string;

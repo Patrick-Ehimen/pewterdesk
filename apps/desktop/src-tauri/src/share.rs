@@ -33,6 +33,23 @@ fn is_png(bytes: &[u8]) -> bool {
 /// `pewterdesk-pnl-<ms>.png`, and returns where it went.
 #[tauri::command]
 pub async fn save_share_image(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+    save_png(&app, &request, "pewterdesk-pnl").await
+}
+
+/// Saves a backtest's report card, a PNG, to Downloads as
+/// `pewterdesk-backtest-<ms>.png`, and returns where it went.
+#[tauri::command]
+pub async fn save_report_image(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+    save_png(&app, &request, "pewterdesk-backtest").await
+}
+
+/// The PNG in `request`'s body, checked, written to Downloads under
+/// `<prefix>-<ms>.png`: Rust picks the folder and the name.
+async fn save_png(
+    app: &AppHandle,
+    request: &Request<'_>,
+    prefix: &'static str,
+) -> Result<String, String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("expected the image's bytes".into());
     };
@@ -46,7 +63,7 @@ pub async fn save_share_image(app: AppHandle, request: Request<'_>) -> Result<St
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    let path = dir.join(format!("pewterdesk-pnl-{ms}.png"));
+    let path = dir.join(format!("{prefix}-{ms}.png"));
     let bytes = bytes.clone();
     let target = path.clone();
     tauri::async_runtime::spawn_blocking(move || std::fs::write(&target, bytes))

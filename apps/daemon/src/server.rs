@@ -355,6 +355,14 @@ async fn dispatch(d: &Daemon, session: &mut Session, call: Call) -> Result<Value
         Call::BotCreate { spec } => answer(engine.bots().create(*spec).await),
         Call::BotList => ok(engine.bots().list()),
         Call::BotGet { id } => answer(engine.bots().get(&id)),
+        Call::BotAsked { id } => answer(engine.bots().asked(&id)),
+        Call::BotLimits => ok(engine.bot_limits().current()),
+        Call::BotSetLimits { limits } => answer(
+            engine
+                .bot_limits()
+                .set(limits)
+                .map_err(VenueError::InvalidRequest),
+        ),
         Call::BotStart { id } => answer(engine.bots().start(&id).await),
         Call::BotLive { id } => answer(engine.bots().go_live(&id).await),
         Call::BotPause { id } => answer(engine.bots().pause(&id)),
