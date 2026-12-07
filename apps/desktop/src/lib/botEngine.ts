@@ -1,10 +1,9 @@
-import type { BotSpec, BotView } from "@pewterdesk/core";
+import type { AllBotsLimits, Asked, BotSpec, BotView, RunResult } from "@pewterdesk/core";
 import { type MessageKey, t } from "@pewterdesk/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { asVenueError, describeVenueError } from "../api/venueClient";
-import { type Bot, PAPER_DAYS } from "./bots";
 
 // The Bots page on the engine (`crates/strategy`, the bot host in
 // `crates/engine/src/bot/`): a backtest on the venue's own candles, run in
@@ -25,61 +24,21 @@ async function call<T>(command: string, args: Record<string, unknown> = {}): Pro
 
 // ---- Bots ----
 
-const DAY = 86_400_000;
-
 /** The engine's codes for why a bot stopped; anything else is its own words. */
-const REASONS = ["dailyLoss", "maxPosition", "ordersPerMinute", "stopOut", "appClosed"];
+const REASONS = [
+  "dailyLoss",
+  "maxPosition",
+  "ordersPerMinute",
+  "stopOut",
+  "appClosed",
+  "drift",
+  "allBotsLoss",
+  "allBotsExposure",
+];
 
 /** Why a bot stopped, in words. */
 export const botReason = (reason: string | undefined) =>
   !reason ? "" : REASONS.includes(reason) ? t(`bots.reason.${reason}` as MessageKey) : reason;
-
-/** The engine's bot as the page's card shows it. */
-export function cardOf(view: BotView, base: string, runs: Record<string, number>): Bot {
-  const kind: Bot["kind"] =
-    view.spec.strategy.template === "ema" ? "trend" : view.spec.strategy.template;
-  const since = view.mode === "live" ? view.liveSince : view.paperSince;
-  const days = since ? Math.max(0, Math.floor((Date.now() - since) / DAY)) : 0;
-  const state: Bot["state"] =
-    view.status === "running"
-      ? "running"
-      : view.status === "paused"
-        ? "paused"
-        : view.status === "limit"
-          ? "limit"
-          : "stopped";
-  const eventKind =
-    view.status === "paused" ? "paused" : view.status === "running" ? "started" : "stopped";
-  return {
-    id: view.id,
-    kind,
-    ...(view.spec.name && { name: view.spec.name }),
-    venue: view.spec.venue,
-    market: view.spec.market,
-    mode: view.mode,
-    state,
-    pnlToday: view.pnlToday,
-    sinceStart: view.pnlTotal,
-    days,
-    ...(view.mode === "paper" && view.paperSince && { paperDay: Math.min(PAPER_DAYS, days + 1) }),
-    ...(view.position !== 0 && {
-      position: {
-        side: view.position > 0 ? "long" : "short",
-        size: Math.abs(view.position),
-        base,
-        entry: view.entry,
-      },
-    }),
-    event: view.reason
-      ? {
-          time: since ?? view.createdAt,
-          kind: "halted",
-          values: { reason: botReason(view.reason) },
-        }
-      : { time: since ?? view.createdAt, kind: eventKind },
-    ...(runs[view.id] !== undefined && { run: runs[view.id] }),
-  } as Bot;
-}
 
 export const botEngine = {
   list: () => call<BotView[]>("bots"),
@@ -90,6 +49,14 @@ export const botEngine = {
   resume: (id: string) => call<void>("bot_resume", { id }),
   stop: (id: string, flatten: boolean) => call<void>("bot_stop", { id, flatten }),
   remove: (id: string) => call<void>("bot_delete", { id }),
+  /** What a bot has asked for, oldest first, as its log has it. */
+  asked: (id: string) => call<Asked[]>("bot_asked", { id }),
+  /** A backtest of a bot's strategy on its market's candles from `since`. */
+  backtest: (spec: BotSpec, since: number, holdOutDays = 0) =>
+    call<RunResult>("bot_backtest", { spec, since, holdOutDays }),
+  /** The limits across every bot. */
+  limits: () => call<AllBotsLimits>("bot_limits"),
+  setLimits: (limits: AllBotsLimits) => call<AllBotsLimits>("set_bot_limits", { limits }),
 };
 
 /** The engine's bots, kept up to date by its `bot` events. */

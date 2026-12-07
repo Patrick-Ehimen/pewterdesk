@@ -251,6 +251,13 @@ export const botsEn = {
   "bots.reason.ordersPerMinute": "too many orders a minute",
   "bots.reason.stopOut": "its stop-loss",
   "bots.reason.appClosed": "the app was closed",
+  "bots.reason.drift": "drifting below its backtest (drift guard)",
+  "bots.reason.allBotsLoss": "the daily loss limit across all bots",
+  "bots.reason.allBotsExposure": "the exposure limit across all bots",
+  "bots.day.title": "Your bots yesterday",
+  "bots.day.live": "live {pnl} ({n} bots)",
+  "bots.day.paper": "paper {pnl} ({n} bots)",
+  "bots.day.trades": "{n} trades",
   "bots.noTrades": "No trades in this run.",
   "bots.noTradesCustom":
     "No trades: the entry rules never all held on the same candle. Try fewer or looser rules.",
@@ -261,7 +268,7 @@ export const botsEn = {
   "bots.gainScale": "Gain · full colour at ±{full}%",
   "bots.gateNote":
     "Bots only ask for orders. Each one is checked against your trading rules and the bot's own limits before it is sent.",
-  "bots.goLiveAfter": "Can go live after {days} more days of paper trading",
+  "bots.goLiveAfter": "Can go live after {days} more days of running on paper",
   "bots.goLiveNotYet": "Bots can't trade live yet",
   "bots.grid": "Grid",
   "bots.grid.above": "Above",

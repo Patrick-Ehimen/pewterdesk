@@ -2,7 +2,8 @@ import type { BotView } from "@pewterdesk/core";
 import { t } from "@pewterdesk/ui";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef } from "react";
-import { botReason, engineHere } from "../lib/botEngine";
+import { recordDay, sayYesterday, viewOf } from "../lib/botDay";
+import { botEngine, botReason, engineHere } from "../lib/botEngine";
 import { notifyEvent } from "../lib/notifications";
 
 /**
@@ -39,6 +40,32 @@ export function useBotNotices(symbolFor: (market: string) => string) {
     });
     return () => {
       live = false;
+      void off.then((stop) => stop());
+    };
+  }, []);
+
+  // The day's summary, once a day: each bot's figures kept as the day goes
+  // (`lib/botDay.ts`), said the first time the app sees the next UTC day -
+  // on waking, or on the next start if it was closed at midnight.
+  useEffect(() => {
+    if (!engineHere()) return;
+    let live = true;
+    botEngine.list().then(
+      (views) => live && recordDay(views.map(viewOf), Date.now()),
+      () => undefined,
+    );
+    const off = listen<BotView>("bot", ({ payload }) => {
+      if (live) recordDay([viewOf(payload)], Date.now());
+    });
+    const tick = () => {
+      const said = live ? sayYesterday(Date.now()) : undefined;
+      if (said) notifyEvent({ type: "order", ...said });
+    };
+    tick();
+    const timer = window.setInterval(tick, 60_000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
       void off.then((stop) => stop());
     };
   }, []);

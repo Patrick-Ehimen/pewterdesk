@@ -1,80 +1,46 @@
-import type { VenueId } from "@pewterdesk/core";
+import type { BotView } from "@pewterdesk/core";
 
-// The Bots page's preview (after the Bots mockups in `design/`): what a bot
-// is, and how it moves from a backtest to paper trading to live. It starts
-// empty; bots come from the user's own backtests. Nothing here runs: the engine that will is planned
-// in Rust (`docs/bots/`), and every order a bot asks for will go through the
-// same trading gate as the ticket's. Kept in this browser's storage.
+// Bots, as the Bots tab of Backtest & Bots shows them (`components/backtest/BotsView.tsx`):
+// the engine's own (`crates/engine/src/bot/`), each made from a backtested
+// strategy. A bot paper trades first, for `PAPER_DAYS`, and only then may go
+// live, where every order goes through the same trading gate as the ticket's.
 
-export type BotKind = "grid" | "dca" | "trend" | "custom" | "graph";
-/**
- * Where a bot is in its life: a backtest first, then paper trading (orders
- * simulated against live prices) for `PAPER_DAYS`, and only then live.
- */
-export type BotMode = "backtest" | "paper" | "live";
-export type BotState = "running" | "paused" | "stopped" | "limit";
-
-/** Paper trading lasts this long before a bot can go live. */
+/** Paper trading lasts this long before a bot can go live: the engine's `PAPER_DAYS`. */
 export const PAPER_DAYS = 7;
 
-export interface BotPosition {
-  side: "long" | "short";
-  size: number;
-  base: string;
-  entry: number;
+const DAY = 86_400_000;
+
+/**
+ * How long a bot has run on paper by `now`, ms: what the engine has counted
+ * (`paperMs`), and the stretch it's running now. Paused or stopped time
+ * doesn't count. As the engine's `BotView::paper_time`.
+ */
+export function paperTime(
+  view: Pick<BotView, "mode" | "status" | "paperMs" | "runningSince">,
+  now: number,
+): number {
+  const open =
+    view.mode === "paper" && view.status === "running" && view.runningSince !== undefined
+      ? Math.max(0, now - view.runningSince)
+      : 0;
+  return view.paperMs + open;
 }
 
-/** What a bot last did, said in the page's language from a message and its values. */
-export interface BotEvent {
-  /** Unix ms. */
-  time: number;
-  /** `halted`: stopped by the engine, with its reason (`values.reason`). */
-  kind: "bought" | "paused" | "stoppedByLimit" | "backtestDone" | "started" | "stopped" | "halted";
-  values?: Record<string, string>;
-}
-
-/** The limit nearest to stopping the bot, and how close it is. */
-export interface BotLimit {
-  kind: "position" | "lossToday";
-  used: number;
-  max: number;
-  unit: string;
-}
-
-export interface Bot {
-  id: string;
-  kind: BotKind;
-  /** The name it was given, if any; otherwise it goes by its kind. */
-  name?: string;
-  venue: VenueId;
-  market: string;
-  mode: BotMode;
-  state: BotState;
-  /** Undefined for a backtest. */
-  pnlToday?: number;
-  /** P&L since it started, or the backtest's result for a backtest. */
-  sinceStart: number;
-  /** Days it has run (or the backtest's span). */
-  days: number;
-  /** For a paper bot: which of its `PAPER_DAYS` it's on. */
-  paperDay?: number;
-  position?: BotPosition;
-  event?: BotEvent;
-  limit?: BotLimit;
-  /** The backtest run behind it. */
-  run?: number;
-}
-
-/** Which of the card's buttons apply in a state. */
-export function botActions(bot: Bot) {
-  const live = bot.state === "running";
+/**
+ * How far into its paper run a bot is: the day of running it's on (1 to
+ * `PAPER_DAYS`), whether it may go live - as the engine's `ready_for_live`,
+ * a full `PAPER_DAYS` of running - and the whole days of running left.
+ */
+export function paperRun(
+  view: Pick<BotView, "mode" | "status" | "paperMs" | "runningSince" | "paperSince">,
+  now: number,
+) {
+  if (view.paperSince === undefined) return { day: 0, ready: false, left: PAPER_DAYS, share: 0 };
+  const done = paperTime(view, now) / DAY;
   return {
-    start: bot.mode !== "backtest" && (bot.state === "paused" || bot.state === "stopped"),
-    pause: live,
-    stop: live || bot.state === "paused",
-    flatten: bot.position !== undefined && (live || bot.state === "paused"),
-    startPaper: bot.mode === "backtest",
-    /** Live only after a full run of paper trading. */
-    goLive: bot.mode === "paper" && (bot.paperDay ?? 0) >= PAPER_DAYS,
+    day: Math.min(PAPER_DAYS, Math.floor(done) + 1),
+    ready: done >= PAPER_DAYS,
+    left: Math.max(0, Math.ceil(PAPER_DAYS - done)),
+    share: Math.min(1, done / PAPER_DAYS),
   };
 }
