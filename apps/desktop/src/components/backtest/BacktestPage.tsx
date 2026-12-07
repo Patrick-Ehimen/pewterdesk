@@ -1,9 +1,11 @@
 import type { Market, VenueId } from "@pewterdesk/core";
 import { t } from "@pewterdesk/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuBot, LuFlaskConical, LuPlay } from "react-icons/lu";
 import { CloudError } from "../../api/cloudClient";
 import { venueClient } from "../../api/venueClient";
+import { MAX_COMPARE } from "../../lib/backtestCompare";
+import { type HistoryRun, historyOf, loadHistory, saveHistory } from "../../lib/backtestHistory";
 import {
   type LabStrategy,
   lastRunOf,
@@ -21,12 +23,23 @@ import type { RulesView } from "../../lib/tradingRules";
 import { VENUES } from "../../lib/venues";
 import { BotsView } from "./BotsView";
 import { BuilderView, problems } from "./BuilderView";
+import { type CompareRun, CompareView } from "./CompareView";
+import { type BotChoice, CreateBotDialog } from "./CreateBotDialog";
 import { LibraryView } from "./LibraryView";
 import { OptimizeView } from "./OptimizeView";
 import { PartsView } from "./PartsView";
 import { StartView } from "./StartView";
 
-const TABS = ["library", "builder", "results", "report", "robustness", "optimize", "bots"] as const;
+const TABS = [
+  "library",
+  "builder",
+  "results",
+  "report",
+  "robustness",
+  "optimize",
+  "compare",
+  "bots",
+] as const;
 type Tab = (typeof TABS)[number];
 
 const PLACE_KEY = "pd.backtest.place";
@@ -60,6 +73,26 @@ function saveBotLinks(links: Record<string, string>) {
     localStorage.setItem(BOT_LINKS_KEY, JSON.stringify(links));
   } catch {
     // Full or off: the link back to its strategy lasts this session.
+  }
+}
+
+/** The strategies on the Compare tab, by id, in order: kept on this machine. */
+const COMPARE_KEY = "pd.backtest.compare";
+function loadCompare(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMPARE_KEY) ?? "[]") as unknown;
+    return Array.isArray(raw)
+      ? raw.filter((x): x is string => typeof x === "string").slice(0, MAX_COMPARE)
+      : [];
+  } catch {
+    return [];
+  }
+}
+function saveCompare(ids: readonly string[]) {
+  try {
+    localStorage.setItem(COMPARE_KEY, JSON.stringify(ids));
+  } catch {
+    // Full or off: kept for this session.
   }
 }
 
@@ -99,20 +132,22 @@ export function BacktestPage({
   const [botLinks, setBotLinks] = useState(loadBotLinks);
   const [botError, setBotError] = useState<string>();
   const [makingBot, setMakingBot] = useState(false);
-  const createBot = async (s: LabStrategy) => {
+  // The strategy a bot is being made from: its dialog is open.
+  const [botFrom, setBotFrom] = useState<LabStrategy>();
+  const createBot = async (s: LabStrategy, choice: BotChoice) => {
     setBotError(undefined);
     setMakingBot(true);
     try {
       const bot = await botEngine.create({
         name: s.name,
         venue: s.venue,
-        // The account it would go live on: the one connected on its venue, if that's on screen.
-        account: s.venue === venue ? (account ?? "") : "",
+        // The account it goes live on; none for a paper-only bot.
+        account: choice.account,
         market: s.market,
         interval: s.interval,
         strategy: s.strategy,
-        limits: { ordersPerMinute: 20, flattenOnStop: true },
-        paperCapital: s.capital,
+        limits: choice.limits,
+        paperCapital: choice.capital,
         maxSlippageBps: Math.round(VENUES[s.venue].maxSlippage * 10_000),
       });
       const next = { ...botLinks, [bot.id]: s.id };
@@ -148,31 +183,64 @@ export function BacktestPage({
   const [looked, setLooked] = useState<ReadonlySet<string>>(() => new Set());
   // Why a strategy's run wasn't kept, by id.
   const [unsaved, setUnsaved] = useState<Record<string, string>>({});
+  // The Compare tab's strategies: the one picked when none are chosen yet.
+  const [compare, setCompare] = useState<string[]>(loadCompare);
+  useEffect(() => saveCompare(compare), [compare]);
+  const comparing = useMemo(() => {
+    const kept = compare.filter((id) => strategies.some((s) => s.id === id));
+    return kept.length ? kept : selectedId ? [selectedId] : [];
+  }, [compare, strategies, selectedId]);
+  const wanted = useMemo(
+    () => [...new Set([selectedId, ...(tab === "compare" ? comparing : [])])],
+    [selectedId, tab, comparing],
+  );
+  const asking = useRef(new Set<string>());
   useEffect(() => {
-    if (!selectedId || looked.has(selectedId)) return;
-    const id = selectedId;
+    for (const id of wanted) {
+      if (!id || looked.has(id) || asking.current.has(id)) continue;
+      asking.current.add(id);
+      loadRun(id)
+        .then(
+          (kept) => {
+            if (!kept) return;
+            setRuns((r) =>
+              r[id]
+                ? r
+                : {
+                    ...r,
+                    [id]: { status: "done", at: kept.at, parts: kept.parts, version: kept.version },
+                  },
+            );
+          },
+          // Signed out, offline or no cloud: shown as not run.
+          () => undefined,
+        )
+        .finally(() => {
+          asking.current.delete(id);
+          setLooked((s) => new Set(s).add(id));
+        });
+    }
+  }, [wanted, looked]);
+  // Every run kept, for Compare's past runs: read when Compare opens.
+  const [history, setHistory] = useState<HistoryRun[]>([]);
+  const [historyRead, setHistoryRead] = useState(false);
+  useEffect(() => {
+    if (tab !== "compare" || historyRead) return;
     let live = true;
-    loadRun(id)
-      .then(
-        (kept) => {
-          if (!live || !kept) return;
-          setRuns((r) =>
-            r[id]
-              ? r
-              : {
-                  ...r,
-                  [id]: { status: "done", at: kept.at, parts: kept.parts, version: kept.version },
-                },
-          );
-        },
-        // Signed out, offline or no cloud: shown as not run.
-        () => undefined,
-      )
-      .finally(() => live && setLooked((s) => new Set(s).add(id)));
+    loadHistory().then(
+      (list) => {
+        if (!live) return;
+        setHistory(list);
+        setHistoryRead(true);
+      },
+      // Signed out or offline: no past runs this time.
+      () => live && setHistoryRead(true),
+    );
     return () => {
       live = false;
     };
-  }, [selectedId, looked]);
+  }, [tab, historyRead]);
+
   // The accounts' trading rules, for the Risk step's guard rails; none if they can't be read.
   const [ruleSets, setRuleSets] = useState<RulesView[]>([]);
   useEffect(() => {
@@ -203,6 +271,14 @@ export function BacktestPage({
         setRuns((r) => ({ ...r, [s.id]: { status: "done", at, parts, version: s.version } }));
         // Unsaved, it lasts this session.
         setUnsaved(({ [s.id]: _, ...rest }) => rest);
+        // And into the history, in brief, for Compare.
+        const brief = historyOf(s, parts, at);
+        if (brief) {
+          saveHistory(brief).then(
+            (h) => setHistory((list) => [h, ...list]),
+            () => undefined,
+          );
+        }
         saveRun(s.id, { at, parts, version: s.version }).catch((e: unknown) =>
           setUnsaved((u) => ({
             ...u,
@@ -324,6 +400,9 @@ export function BacktestPage({
             >
               {t(`bt.tab.${x}`)}
               {x === "library" && <span className="lab-count">{strategies.length}</span>}
+              {x === "compare" && comparing.length > 1 && (
+                <span className="lab-count">{comparing.length}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -343,7 +422,7 @@ export function BacktestPage({
               {dirty ? t("bt.builder.save") : t("bt.builder.saved")}
             </button>
           </>
-        ) : tab === "bots" ? null : (
+        ) : tab === "bots" || tab === "compare" ? null : (
           selected && (
             <>
               <span className="lab-dim">
@@ -355,7 +434,7 @@ export function BacktestPage({
                   className="lab-btn"
                   title={t("bt.bots.createTip")}
                   disabled={makingBot || Boolean(stale)}
-                  onClick={() => void createBot(selected)}
+                  onClick={() => setBotFrom(selected)}
                 >
                   <LuBot size={13} aria-hidden />
                   {makingBot ? t("bt.bots.creating") : t("bt.bots.create")}
@@ -375,6 +454,18 @@ export function BacktestPage({
         )}
       </div>
 
+      {botFrom && (
+        <CreateBotDialog
+          strategy={botFrom}
+          busy={makingBot}
+          onClose={() => setBotFrom(undefined)}
+          onCreate={(choice) => {
+            const s = botFrom;
+            setBotFrom(undefined);
+            void createBot(s, choice);
+          }}
+        />
+      )}
       {botError && (
         <p className="settings-error" role="alert">
           {botError}
@@ -537,6 +628,34 @@ export function BacktestPage({
               </button>
             </div>
           ))}
+
+        {tab === "compare" && (
+          <CompareView
+            strategies={strategies}
+            history={history}
+            picks={comparing}
+            runOf={(id): CompareRun => {
+              const r = runs[id];
+              if (r?.status === "done") return r;
+              if (r?.status === "running") return { status: "running" };
+              if (r?.status === "error") return { status: "error", error: r.error };
+              return looked.has(id) ? { status: "none" } : { status: "loading" };
+            }}
+            onPicks={setCompare}
+            onRun={(id) => {
+              const s = strategies.find((x) => x.id === id);
+              if (s && problems(s).length === 0) run(s, false);
+            }}
+            onOpen={(id) => {
+              setSelectedId(id);
+              setTab("results");
+            }}
+            onSweep={(id) => {
+              setSelectedId(id);
+              setTab("optimize");
+            }}
+          />
+        )}
 
         {tab === "optimize" &&
           (selected ? (
