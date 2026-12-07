@@ -22,7 +22,7 @@ use pewterdesk_core::{
     AccountSnapshot, Decimal, ExitChange, Market, OrderKind, OrderRequest, OrderStatus,
     PositionProtection, PositionSide, Side, TimeInForce, VenueError,
 };
-use pewterdesk_strategy::bot::{BotSpec, BotStatus, BotView};
+use pewterdesk_strategy::bot::{drifted, BotSpec, BotStatus, BotView};
 use pewterdesk_strategy::sim::{opens, Asked};
 use pewterdesk_strategy::{Bar, Fill, Intent, Reason, Resting, Snapshot, Strategy};
 use rust_decimal::prelude::{FromPrimitive, ToPrimitive};
@@ -30,6 +30,7 @@ use rust_decimal::Decimal as D;
 
 use super::{by, day_start, in_hours, log_asked, tag, Control, Job};
 use crate::algo::Host;
+use crate::rules::now_ms;
 
 /// A limit the bot has resting, by its strategy's tag.
 #[derive(Clone, Debug)]
@@ -441,6 +442,13 @@ pub(crate) async fn run(mut job: Job) {
     let mut last_time = history.last().map(|b| b.time);
     let mut paused = false;
     let mut trades = 0u32;
+    // The drift guard: its floor, and the account's equity it's measured from.
+    let floor = if spec.limits.drift_guard {
+        super::drift_floor_for(&job.host, &spec, now_ms()).await
+    } else {
+        None
+    };
+    let mut start_equity: Option<f64> = None;
     loop {
         tokio::select! {
             changed = job.control.changed() => {
@@ -450,9 +458,9 @@ pub(crate) async fn run(mut job: Job) {
                 }
                 let control = *job.control.borrow();
                 match control {
-                    Control::Run => { paused = false; job.update(|v| v.status = BotStatus::Running); }
-                    Control::Pause => { paused = true; job.update(|v| v.status = BotStatus::Paused); }
-                    Control::Stop { flatten } => {
+                    Control::Run => { paused = false; job.update(|v| v.set_status(BotStatus::Running, now_ms())); }
+                    Control::Pause => { paused = true; job.update(|v| v.set_status(BotStatus::Paused, now_ms())); }
+                    Control::Stop { flatten, limit } => {
                         live.cancel_all().await;
                         if flatten {
                             if let Ok(a) = live.account().await {
@@ -460,7 +468,9 @@ pub(crate) async fn run(mut job: Job) {
                                 let _ = live.close(position).await;
                             }
                         }
-                        return job.finish(BotStatus::Stopped, None);
+                        // Stopped by a limit across every bot: said, as its own would be.
+                        let status = if limit.is_some() { BotStatus::Limit } else { BotStatus::Stopped };
+                        return job.finish(status, limit.map(Into::into));
                     }
                 }
             }
@@ -491,6 +501,16 @@ pub(crate) async fn run(mut job: Job) {
                                 v.last = last;
                             }
                         });
+                        let equity = num(&account.equity);
+                        let first = *start_equity.get_or_insert(equity);
+                        let ret = if first > 0.0 { equity / first - 1.0 } else { 0.0 };
+                        if floor.as_deref().is_some_and(|f| drifted(f, trades, ret)) {
+                            live.cancel_all().await;
+                            if spec.limits.flatten_on_stop {
+                                let _ = live.close(position).await;
+                            }
+                            return job.finish(BotStatus::Limit, Some("drift".into()));
+                        }
                     }
                     Err(stop) => {
                         live.cancel_all().await;

@@ -141,6 +141,8 @@ pub struct Engine {
     /// The accounts this engine has taken: one engine per account.
     owners: Owners,
     bots: Bots,
+    /// Limits across every bot (`bot-limits.json`).
+    bot_limits: crate::bot::fleet::Fleet,
 }
 
 /// A value as the log keeps it.
@@ -161,6 +163,9 @@ impl Engine {
             algos: Algos::default(),
             bots: Bots::default(),
             owners: Owners::default(),
+            bot_limits: crate::bot::fleet::Fleet::load(
+                config_dir.map(|dir| dir.join(crate::bot::fleet::FILE)),
+            ),
         }
     }
 
@@ -176,6 +181,11 @@ impl Engine {
     /// The bots this engine runs.
     pub fn bots(&self) -> &Bots {
         &self.bots
+    }
+
+    /// The limits across every bot.
+    pub fn bot_limits(&self) -> &crate::bot::fleet::Fleet {
+        &self.bot_limits
     }
 
     pub fn owners(&self) -> &Owners {

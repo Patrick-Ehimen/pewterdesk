@@ -4,7 +4,7 @@
 //! paper run began are fed through again first, and - the strategy and
 //! the fill model being deterministic - it ends where it left off.
 
-use pewterdesk_strategy::bot::{paper_costs, BotSpec, BotStatus};
+use pewterdesk_strategy::bot::{drifted, paper_costs, BotSpec, BotStatus};
 use pewterdesk_strategy::sim::{opens, Session};
 use pewterdesk_strategy::{Bar, Intent, Reason};
 
@@ -96,6 +96,8 @@ pub(crate) async fn run(mut job: Job) {
             session.equity_now() - start
         });
         job.update(|v| {
+            // Each candle, the paper time run so far is counted.
+            v.count(now_ms());
             v.position = session.position();
             v.entry = session.entry();
             v.equity = session.equity_now();
@@ -107,6 +109,12 @@ pub(crate) async fn run(mut job: Job) {
         });
     };
     show(&job, &session, None);
+    // The drift guard's floor, from the strategy's own backtest before it began.
+    let floor = if spec.limits.drift_guard {
+        super::drift_floor_for(&job.host, &spec, since).await
+    } else {
+        None
+    };
 
     let mut paused = false;
     let mut recent: Vec<u64> = Vec::new();
@@ -120,18 +128,20 @@ pub(crate) async fn run(mut job: Job) {
                 match control {
                     Control::Run => {
                         paused = false;
-                        job.update(|v| v.status = BotStatus::Running);
+                        job.update(|v| v.set_status(BotStatus::Running, now_ms()));
                     }
                     Control::Pause => {
                         paused = true;
-                        job.update(|v| v.status = BotStatus::Paused);
+                        job.update(|v| v.set_status(BotStatus::Paused, now_ms()));
                     }
-                    Control::Stop { flatten } => {
+                    Control::Stop { flatten, limit } => {
                         if flatten {
-                            session.flatten_and_halt(Reason::End);
+                            session.flatten_and_halt(if limit.is_some() { Reason::Limit } else { Reason::End });
                         }
                         show(&job, &session, None);
-                        return job.finish(BotStatus::Stopped, None);
+                        // Stopped by a limit across every bot: said, as its own would be.
+                        let status = if limit.is_some() { BotStatus::Limit } else { BotStatus::Stopped };
+                        return job.finish(status, limit.map(Into::into));
                     }
                 }
             }
@@ -160,6 +170,19 @@ pub(crate) async fn run(mut job: Job) {
                     }
                     show(&job, &session, Some(&bar));
                     return job.finish(BotStatus::Limit, Some(limit.into()));
+                }
+                let ret = session.equity_now() / session.capital() - 1.0;
+                if floor
+                    .as_deref()
+                    .is_some_and(|f| drifted(f, session.trade_count() as u32, ret))
+                {
+                    if spec.limits.flatten_on_stop {
+                        session.flatten_and_halt(Reason::Limit);
+                    } else {
+                        session.halt();
+                    }
+                    show(&job, &session, Some(&bar));
+                    return job.finish(BotStatus::Limit, Some("drift".into()));
                 }
                 show(&job, &session, Some(&bar));
                 if session.halted() {

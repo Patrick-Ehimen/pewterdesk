@@ -275,12 +275,10 @@ async fn a_bot_at_its_daily_loss_stops_flattens_and_says_so() {
 #[tokio::test]
 async fn a_bot_goes_live_only_after_its_paper_run() {
     let host = host();
-    let bot = host
-        .engine
-        .bots()
-        .create(spec(grid(), BotLimits::default()))
-        .await
-        .unwrap();
+    // A real-money account (a demo one needn't wait: see below).
+    let mut real = spec(grid(), BotLimits::default());
+    real.account = "24617703".into();
+    let bot = host.engine.bots().create(real).await.unwrap();
     assert_eq!(
         host.engine.bots().go_live(&bot.id).await.map(|v| v.id),
         Err(VenueError::Blocked("paperFirst".into()))
@@ -307,6 +305,8 @@ async fn a_live_grid_trades_through_the_router() {
         reason: None,
         created_at: 0,
         paper_since: Some(0),
+        paper_ms: 0,
+        running_since: None,
         live_since: Some(1),
         position: 0.0,
         entry: 0.0,
@@ -428,4 +428,191 @@ async fn the_router_refuses_a_bots_opening_order_where_bots_are_barred() {
     assert_ne!(place(Origin::Bot, true).await.map(|o| o.id), barred);
     assert_ne!(place(Origin::Ticket, false).await.map(|o| o.id), barred);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A paper bot paused when the app last closed has no task after a restart:
+/// reconciling marks it stopped, so Start picks it up again, rather than
+/// leaving a "paused" bot that can't be resumed.
+#[tokio::test]
+async fn a_bot_paused_before_a_restart_can_be_started_again() {
+    let log = EventLog::open_in_memory().unwrap();
+    let view = BotView {
+        id: "paused1".into(),
+        spec: spec(grid(), BotLimits::default()),
+        mode: BotMode::Paper,
+        status: BotStatus::Paused,
+        reason: None,
+        created_at: 0,
+        paper_since: Some(0),
+        paper_ms: 0,
+        running_since: None,
+        live_since: None,
+        position: 0.0,
+        entry: 0.0,
+        pnl_today: 0.0,
+        pnl_total: 0.0,
+        equity: 0.0,
+        trades: 0,
+        candles: 0,
+        last: None,
+    };
+    log.save_bot(
+        "paused1",
+        0,
+        1,
+        false,
+        &serde_json::to_value(&view).unwrap(),
+    )
+    .unwrap();
+    let host = host_with(log);
+    host.engine.bots().reconcile().await;
+    assert_eq!(
+        host.engine.bots().get("paused1").unwrap().status,
+        BotStatus::Stopped
+    );
+    let (_tx, rx) = mpsc::channel(16);
+    let started = host
+        .engine
+        .bots()
+        .start_with_feed("paused1", Vec::new(), rx)
+        .await
+        .unwrap();
+    assert_eq!(started.status, BotStatus::Running);
+}
+
+/// Reconciling again with a bot running (a wake from sleep) leaves it be.
+#[tokio::test]
+async fn reconciling_leaves_a_running_bot_alone() {
+    let host = host();
+    let bot = host
+        .engine
+        .bots()
+        .create(spec(grid(), BotLimits::default()))
+        .await
+        .unwrap();
+    let (_tx, rx) = mpsc::channel(16);
+    host.engine
+        .bots()
+        .start_with_feed(&bot.id, Vec::new(), rx)
+        .await
+        .unwrap();
+    host.engine.bots().pause(&bot.id).unwrap();
+    host.engine.bots().reconcile().await;
+    // Still its task's: resuming works.
+    host.engine.bots().resume(&bot.id).unwrap();
+    let view = until(&host, &bot.id, |v| v.status == BotStatus::Running).await;
+    assert_eq!(view.status, BotStatus::Running);
+}
+
+/// A Demo Trading account is the step between paper and real money: a bot
+/// on one may go live (on demo funds) without the paper wait; a real
+/// account still waits.
+#[tokio::test]
+async fn a_demo_account_bot_goes_live_without_the_paper_wait() {
+    let host = host();
+    // `spec` trades "demo:1", a Bybit Demo Trading account.
+    let demo = host
+        .engine
+        .bots()
+        .create(spec(grid(), BotLimits::default()))
+        .await
+        .unwrap();
+    let live = host.engine.bots().go_live(&demo.id).await.unwrap();
+    assert_eq!(live.mode, BotMode::Live);
+    host.engine.bots().stop(&demo.id, false).unwrap();
+
+    let mut real = spec(grid(), BotLimits::default());
+    real.account = "24617703".into();
+    let real = host.engine.bots().create(real).await.unwrap();
+    assert_eq!(
+        host.engine.bots().go_live(&real.id).await.map(|v| v.id),
+        Err(VenueError::Blocked("paperFirst".into()))
+    );
+}
+
+/// What a bot asked for reads back from the log, for its page.
+#[tokio::test]
+async fn what_a_bot_asked_for_reads_back() {
+    let host = host();
+    let bot = host
+        .engine
+        .bots()
+        .create(spec(grid(), BotLimits::default()))
+        .await
+        .unwrap();
+    let (tx, rx) = mpsc::channel(256);
+    host.engine
+        .bots()
+        .start_with_feed(&bot.id, Vec::new(), rx)
+        .await
+        .unwrap();
+    let bars = wandering(60);
+    for bar in &bars {
+        tx.send(*bar).await.unwrap();
+    }
+    until(&host, &bot.id, |v| v.candles == bars.len() as u32).await;
+    let asked = host.engine.bots().asked(&bot.id).unwrap();
+    let logged = logged(&host, &bot.id);
+    assert!(!asked.is_empty());
+    assert_eq!(asked.len(), logged.len());
+    assert_eq!(asked[0].time, logged[0].0);
+    assert!(host.engine.bots().asked("nope").is_err());
+}
+
+/// Limits across every bot: two paper bots that lose together past the day's
+/// limit both stop, as by a limit, and say which.
+#[tokio::test]
+async fn bots_losing_together_past_their_shared_limit_all_stop() {
+    let dir = std::env::temp_dir().join(format!("pd-allbots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let host = host_in(Some(&dir), EventLog::open_in_memory().unwrap());
+    host.engine
+        .bot_limits()
+        .set(pewterdesk_strategy::bot::AllBotsLimits {
+            daily_loss: Some(600.0),
+            exposure: None,
+        })
+        .unwrap();
+    let always_long = || {
+        StrategyConfig::Custom(CustomParams::simple(
+            PositionSide::Long,
+            vec![Rule::new(Source::Price, Compare::Above, Source::Value { value: 0.0 }).into()],
+            vec![],
+        ))
+    };
+    let mut feeds = Vec::new();
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let bot = host
+            .engine
+            .bots()
+            .create(spec(always_long(), BotLimits::default()))
+            .await
+            .unwrap();
+        let (tx, rx) = mpsc::channel(16);
+        host.engine
+            .bots()
+            .start_with_feed(&bot.id, Vec::new(), rx)
+            .await
+            .unwrap();
+        feeds.push(tx);
+        ids.push(bot.id);
+    }
+    // Each alone loses less than the limit; together, more.
+    let day = 10 * DAY_MS;
+    for (i, close) in [100.0, 100.0, 97.0, 96.0].into_iter().enumerate() {
+        for tx in &feeds {
+            // Once stopped, a bot takes no more candles.
+            let _ = tx
+                .send(Bar::ohlc(day + i as u64 * H, close, close, close, close))
+                .await;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    for id in &ids {
+        let v = until(&host, id, |v| v.status != BotStatus::Running).await;
+        assert_eq!(v.status, BotStatus::Limit);
+        assert_eq!(v.reason.as_deref(), Some("allBotsLoss"));
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }

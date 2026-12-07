@@ -15,6 +15,7 @@
 //! bar bots (`no_bots`) can't run one live.
 
 mod feed;
+pub mod fleet;
 pub mod history;
 mod live;
 mod paper;
@@ -39,7 +40,11 @@ use crate::By;
 pub(crate) enum Control {
     Run,
     Pause,
-    Stop { flatten: bool },
+    /// `limit`: stopped by a limit across every bot, and which.
+    Stop {
+        flatten: bool,
+        limit: Option<&'static str>,
+    },
 }
 
 /// One bot: its state, and the handle that steers it while it runs.
@@ -55,6 +60,36 @@ pub struct Bots {
     entries: Mutex<Vec<(String, Arc<Entry>)>>,
     seq: AtomicU64,
 }
+
+/// The most of a bot's asks its page reads back.
+const MAX_ASKED: usize = 5000;
+
+/// The drift guard's floor for `spec`: its strategy backtested on the 90
+/// days before `before`, those trades drawn again at random. None when there
+/// aren't enough of them to say, or the candles can't be read.
+pub(crate) async fn drift_floor_for(
+    host: &Arc<dyn Host>,
+    spec: &BotSpec,
+    before: u64,
+) -> Option<Vec<f64>> {
+    let since = before.saturating_sub(90 * pewterdesk_strategy::bot::DAY_MS);
+    let mut bars = history::candles(host, spec.venue, &spec.market, spec.interval, since)
+        .await
+        .ok()?;
+    bars.retain(|b| b.time < before);
+    let costs = pewterdesk_strategy::bot::paper_costs(spec.venue, spec.paper_capital);
+    let run = pewterdesk_strategy::sim::backtest(&spec.strategy, costs, &bars, 0.0).ok()?;
+    let returns: Vec<f64> = run
+        .trades
+        .iter()
+        .map(|t| t.pnl / spec.paper_capital)
+        .collect();
+    pewterdesk_strategy::bot::drift_floor(&returns, 500, 2000)
+}
+
+/// The most candles a backtest reads minutes for, to settle a stop and a
+/// target both reached in one candle: one request each.
+const MAX_INTRABAR: usize = 150;
 
 fn invalid(why: impl Into<String>) -> VenueError {
     VenueError::InvalidRequest(why.into())
@@ -136,9 +171,72 @@ impl Bots {
         run: &pewterdesk_strategy::lab::LabRun,
     ) -> Result<pewterdesk_strategy::sim::RunResult, VenueError> {
         run.strategy.check().map_err(invalid)?;
-        let (bars, costs) = self.lab_inputs(run).await?;
-        pewterdesk_strategy::sim::backtest(&run.strategy, costs, &bars, run.hold_out_days)
-            .map_err(invalid)
+        let (bars, mut costs) = self.lab_inputs(run).await?;
+        let mut result = pewterdesk_strategy::sim::backtest(
+            &run.strategy,
+            costs.clone(),
+            &bars,
+            run.hold_out_days,
+        )
+        .map_err(invalid)?;
+        // Candles that reached both the stop and the target: read their
+        // minutes to see which came first, and run again with that known.
+        // Settling one can change what follows, so a few rounds; a cap on
+        // how many are read, so a long run doesn't flood the venue.
+        if run.interval.millis() <= 60_000 || result.both_hit.is_empty() {
+            return Ok(result);
+        }
+        let host = self.host()?;
+        let mut settled: std::collections::BTreeMap<u64, bool> = Default::default();
+        for _ in 0..3 {
+            let pending: Vec<_> = result
+                .both_hit
+                .iter()
+                .filter(|h| !settled.contains_key(&h.time))
+                .cloned()
+                .collect();
+            if pending.is_empty() || settled.len() >= MAX_INTRABAR {
+                break;
+            }
+            for hit in pending.into_iter().take(MAX_INTRABAR - settled.len()) {
+                let first =
+                    match history::minutes(&host, run.venue, &run.market, run.interval, hit.time)
+                        .await
+                    {
+                        Ok(minutes) => {
+                            history::target_came_first(&minutes, hit.long, hit.stop, hit.target)
+                        }
+                        Err(_) => None,
+                    };
+                // Unknown stays the stop's, the worse.
+                settled.insert(hit.time, first.unwrap_or(false));
+            }
+            costs.target_first = settled
+                .iter()
+                .filter(|(_, t)| **t)
+                .map(|(k, _)| *k)
+                .collect();
+            result = pewterdesk_strategy::sim::backtest(
+                &run.strategy,
+                costs.clone(),
+                &bars,
+                run.hold_out_days,
+            )
+            .map_err(invalid)?;
+        }
+        let both = &result.both_hit;
+        result.intrabar = Some(pewterdesk_strategy::sim::Intrabar {
+            both: both.len() as u32,
+            checked: both
+                .iter()
+                .filter(|h| settled.contains_key(&h.time))
+                .count() as u32,
+            target_first: both
+                .iter()
+                .filter(|h| settled.get(&h.time) == Some(&true))
+                .count() as u32,
+        });
+        Ok(result)
     }
 
     /// The Backtest page's optimizer: `run` once for every point of `sweep`,
@@ -197,6 +295,9 @@ impl Bots {
             costs.maker_fee = costs.maker_fee.map(|m| m * s);
         }
         costs.funding_scale = scale(run.funding_scale);
+        costs.impact_bps = run
+            .impact_bps
+            .filter(|k| k.is_finite() && *k > 0.0 && *k <= 200.0);
         Ok((bars, costs))
     }
 
@@ -257,6 +358,30 @@ impl Bots {
         Ok(self.entry(id)?.view.lock().unwrap().clone())
     }
 
+    /// What a bot has asked for, oldest first, as its log has it: the last
+    /// `MAX_ASKED`. Read-only, for its page's comparison with a backtest.
+    pub fn asked(&self, id: &str) -> Result<Vec<pewterdesk_strategy::sim::Asked>, VenueError> {
+        self.entry(id)?;
+        let host = self.host()?;
+        let Some(log) = host.engine().log() else {
+            return Ok(Vec::new());
+        };
+        let events = log
+            .for_algo(&tag(id), "intent")
+            .map_err(|e| VenueError::Network(e.to_string()))?;
+        let skip = events.len().saturating_sub(MAX_ASKED);
+        Ok(events
+            .into_iter()
+            .skip(skip)
+            .filter_map(|e| {
+                Some(pewterdesk_strategy::sim::Asked {
+                    time: e.detail.get("time")?.as_u64()?,
+                    intent: serde_json::from_value(e.detail.get("intent")?.clone()).ok()?,
+                })
+            })
+            .collect())
+    }
+
     /// A new bot, in paper and not yet running: checked first (its
     /// strategy's settings, the market).
     pub async fn create(&self, spec: BotSpec) -> Result<BotView, VenueError> {
@@ -285,6 +410,8 @@ impl Bots {
             reason: None,
             created_at: now,
             paper_since: None,
+            paper_ms: 0,
+            running_since: None,
             live_since: None,
             position: 0.0,
             entry: 0.0,
@@ -345,7 +472,7 @@ impl Bots {
         *entry.control.lock().unwrap() = Some(tx);
         {
             let mut view = entry.view.lock().unwrap();
-            view.status = BotStatus::Running;
+            view.set_status(BotStatus::Running, now_ms());
             view.reason = None;
             if mode == BotMode::Paper && view.paper_since.is_none() {
                 view.paper_since = Some(now_ms());
@@ -386,11 +513,17 @@ impl Bots {
         if view.mode == BotMode::Live {
             return Err(invalid("it's live already"));
         }
-        if !view.ready_for_live(now_ms()) {
+        // A Demo Trading account is the step between paper and real money:
+        // demo funds only, so it needn't wait out the paper run first.
+        let demo = pewterdesk_core::accounts::is_demo(view.spec.venue, &view.spec.account);
+        if !demo && !view.ready_for_live(now_ms()) {
             return Err(VenueError::Blocked("paperFirst".into()));
         }
         self.may_go_live(&host, &view.spec)?;
-        self.stop(id, false)?;
+        // A running paper bot is stopped first; a stopped one goes straight on.
+        if entry.control.lock().unwrap().is_some() {
+            self.stop(id, false)?;
+        }
         // Its paper run's task sees the stop and ends; then it goes live.
         for _ in 0..50 {
             if entry.control.lock().unwrap().is_none() {
@@ -433,7 +566,13 @@ impl Bots {
     /// Stops a bot: its resting orders cancelled, and with `flatten` its
     /// position closed at market.
     pub fn stop(&self, id: &str, flatten: bool) -> Result<(), VenueError> {
-        self.steer(id, Control::Stop { flatten })
+        self.steer(
+            id,
+            Control::Stop {
+                flatten,
+                limit: None,
+            },
+        )
     }
 
     /// Deletes a stopped bot (kept in the log as over).
@@ -449,13 +588,63 @@ impl Bots {
         Ok(())
     }
 
+    /// The limits across every bot (`fleet`), after `changed`'s update: past
+    /// the day's loss, every running bot of its kind (paper or live) stops;
+    /// past the exposure, `changed` stops. Only ever stops.
+    pub(crate) fn check_all_bots(&self, host: &Arc<dyn Host>, changed: &BotView) {
+        let limits = host.engine().bot_limits().current();
+        if limits.daily_loss.is_none() && limits.exposure.is_none() {
+            return;
+        }
+        let group: Vec<(String, Arc<Entry>)> = self
+            .entries
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, e)| {
+                let v = e.view.lock().unwrap();
+                v.mode == changed.mode && e.control.lock().unwrap().is_some()
+            })
+            .map(|(id, e)| (id.clone(), Arc::clone(e)))
+            .collect();
+        let views: Vec<BotView> = group
+            .iter()
+            .map(|(_, e)| e.view.lock().unwrap().clone())
+            .collect();
+        let (today, held) = fleet::totals(views.iter());
+        let stop = |entry: &Entry, flatten: bool, why: &'static str| {
+            if let Some(tx) = entry.control.lock().unwrap().as_ref() {
+                let _ = tx.send(Control::Stop {
+                    flatten,
+                    limit: Some(why),
+                });
+            }
+        };
+        if limits.daily_loss.is_some_and(|max| today <= -max) {
+            for ((_, entry), view) in group.iter().zip(&views) {
+                stop(entry, view.spec.limits.flatten_on_stop, "allBotsLoss");
+            }
+        } else if limits.exposure.is_some_and(|max| held > max) {
+            if let Some((_, entry)) = group.iter().find(|(id, _)| *id == changed.id) {
+                stop(
+                    entry,
+                    changed.spec.limits.flatten_on_stop,
+                    "allBotsExposure",
+                );
+            }
+        }
+    }
+
     /// Stops every running bot and cancels its orders; how many it stopped.
     pub fn halt(&self) -> usize {
         let entries = self.entries.lock().unwrap();
         let mut stopped = 0;
         for (_, entry) in entries.iter() {
             if let Some(tx) = entry.control.lock().unwrap().as_ref() {
-                let _ = tx.send(Control::Stop { flatten: false });
+                let _ = tx.send(Control::Stop {
+                    flatten: false,
+                    limit: None,
+                });
                 stopped += 1;
             }
         }
@@ -465,14 +654,38 @@ impl Bots {
     /// After a restart: paper bots that were running carry on (their state
     /// rebuilt from the candles recorded since); live ones are stopped and
     /// whatever of theirs still rests is cancelled - never resumed blind.
+    /// A paused bot has no task after a restart either, so it's settled the
+    /// same way: a paper one is marked stopped (Start picks it up again), a
+    /// live one stopped and its orders cancelled. Only bots without a task
+    /// are touched: `pdd` reconciles after a sleep too, with bots running.
     pub async fn reconcile(&self) {
         let Ok(host) = self.host() else { return };
         let views = self.list();
-        for view in views.into_iter().filter(|v| v.status.running()) {
+        let unsettled = |v: &BotView| v.status.running() || v.status == BotStatus::Paused;
+        for view in views.into_iter().filter(unsettled) {
+            // One still running here (a wake from sleep, not a restart) is left to its task.
+            let has_task = self
+                .entry(&view.id)
+                .map(|e| e.control.lock().unwrap().is_some())
+                .unwrap_or(true);
+            if has_task {
+                continue;
+            }
             match view.mode {
+                BotMode::Paper if view.status == BotStatus::Paused => {
+                    if let Ok(entry) = self.entry(&view.id) {
+                        let mut v = entry.view.lock().unwrap();
+                        v.drop_stretch();
+                        v.status = BotStatus::Stopped;
+                        publish(&host, &v, false);
+                    }
+                }
                 BotMode::Paper => {
                     if let Ok(entry) = self.entry(&view.id) {
-                        entry.view.lock().unwrap().status = BotStatus::Stopped;
+                        // Time since its last count, while no engine ran it, isn't counted.
+                        let mut v = entry.view.lock().unwrap();
+                        v.drop_stretch();
+                        v.status = BotStatus::Stopped;
                     }
                     let _ = self.start(&view.id).await;
                 }
@@ -489,6 +702,7 @@ impl Bots {
                     live::cancel_left_over(&host, &view).await;
                     if let Ok(entry) = self.entry(&view.id) {
                         let mut v = entry.view.lock().unwrap();
+                        v.drop_stretch();
                         v.status = BotStatus::Stopped;
                         v.reason = Some("appClosed".into());
                         publish(&host, &v, false);
@@ -536,7 +750,7 @@ impl Job {
         *self.entry.control.lock().unwrap() = None;
         let view = {
             let mut v = self.entry.view.lock().unwrap();
-            v.status = status;
+            v.set_status(status, now_ms());
             v.reason = reason;
             v.clone()
         };
@@ -550,6 +764,7 @@ impl Job {
             v.clone()
         };
         publish(&self.host, &view, false);
+        self.host.engine().bots().check_all_bots(&self.host, &view);
     }
 }
 

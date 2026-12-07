@@ -178,3 +178,83 @@ fn fill(bars: &mut [Bar], step: u64, values: &[(u64, f64)], set: impl Fn(&mut Ba
         }
     }
 }
+
+/// The 1-minute candles of the candle opened at `time`, `interval` long, oldest
+/// first: for settling a candle that reached both a stop and a target.
+pub async fn minutes(
+    host: &Arc<dyn Host>,
+    venue: VenueId,
+    market: &str,
+    interval: CandleInterval,
+    time: u64,
+) -> Result<Vec<Bar>, VenueError> {
+    let adapter = host.venues().adapter(venue)?;
+    let end = time + interval.millis();
+    let count = (interval.millis() / 60_000).clamp(1, PAGE as u64) as u32;
+    let mut before = end;
+    let mut out: Vec<Bar> = Vec::new();
+    // A day is 1,440 minutes: two pages at most.
+    for _ in 0..2 {
+        if before <= time {
+            break;
+        }
+        let page = adapter
+            .candles(market, CandleInterval::OneMinute, before, count)
+            .await?;
+        let Some(oldest) = page.iter().map(|c| c.open_time).min() else {
+            break;
+        };
+        out.extend(page.iter().filter_map(Bar::from_candle));
+        if oldest >= before {
+            break;
+        }
+        before = oldest;
+    }
+    out.retain(|b| b.time >= time && b.time < end);
+    out.sort_by_key(|b| b.time);
+    out.dedup_by_key(|b| b.time);
+    Ok(out)
+}
+
+/// Whether, in these minutes, a long's (or short's) target was reached
+/// before its stop. A minute that reaches both stays the stop's: the worse.
+pub fn target_came_first(minutes: &[Bar], long: bool, stop: f64, target: f64) -> Option<bool> {
+    for m in minutes {
+        let stop_hit = if long { m.low <= stop } else { m.high >= stop };
+        let target_hit = if long {
+            m.high >= target
+        } else {
+            m.low <= target
+        };
+        if stop_hit {
+            return Some(false);
+        }
+        if target_hit {
+            return Some(true);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_minute_to_reach_one_settles_it() {
+        let m = |t: u64, h: f64, l: f64| Bar::ohlc(t, 100.0, h, l, 100.0);
+        // A long, stop 95, target 105: the target in the second minute.
+        let mins = [m(0, 101.0, 99.0), m(1, 106.0, 100.0), m(2, 100.0, 94.0)];
+        assert_eq!(target_came_first(&mins, true, 95.0, 105.0), Some(true));
+        // The stop first.
+        let mins = [m(0, 101.0, 94.0), m(1, 106.0, 100.0)];
+        assert_eq!(target_came_first(&mins, true, 95.0, 105.0), Some(false));
+        // Both in one minute: the stop's.
+        let mins = [m(0, 106.0, 94.0)];
+        assert_eq!(target_came_first(&mins, true, 95.0, 105.0), Some(false));
+        // A short: stop above, target below.
+        let mins = [m(0, 101.0, 89.0), m(1, 111.0, 100.0)];
+        assert_eq!(target_came_first(&mins, false, 110.0, 90.0), Some(true));
+        assert_eq!(target_came_first(&[], true, 95.0, 105.0), None);
+    }
+}
