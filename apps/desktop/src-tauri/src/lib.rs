@@ -1,16 +1,25 @@
 use tauri::Manager;
 
 mod about;
+// Left out of the lite edition (`build.rs`): the AI analyst, algos, backtests
+// and bots.
+#[cfg(not(lite))]
 mod ai_assistant;
+#[cfg(not(lite))]
 mod ai_providers;
+#[cfg(not(lite))]
 mod algos;
+#[cfg(not(lite))]
 mod backtest;
-mod bots;
 mod binance_key;
 mod blofin_key;
+#[cfg(not(lite))]
+mod bots;
 mod browser_connect;
 mod bybit_key;
 mod chart_window;
+// Their helpers for what lite leaves out go unused there, and out of its binary.
+#[cfg_attr(lite, allow(dead_code, unused_imports))]
 mod cloud;
 mod coin_info;
 mod coin_overview;
@@ -25,7 +34,9 @@ mod keychain;
 mod keychain_notice;
 mod live_trading;
 mod menubar;
+#[cfg_attr(lite, allow(dead_code, unused_imports))]
 mod news_feeds;
+#[cfg_attr(lite, allow(dead_code, unused_imports))]
 mod news_wire;
 mod notify;
 mod okx_liquidations;
@@ -106,7 +117,6 @@ pub fn run() {
                 .expect("failed to set up the exchange notices client"),
         )
         .manage(news_wire::NewsWireState::new().expect("failed to set up the news wire client"))
-        .manage(ai_assistant::AiState::new().expect("failed to set up the AI client"))
         .manage(wallet::Onboarding::default())
         .manage(browser_connect::BrowserConnect::default())
         .manage(daemon::DaemonLink::new())
@@ -127,7 +137,10 @@ pub fn run() {
                 engine = engine.with_locks(dir.join(pewterdesk_engine::owner::LOCK_DIR));
             }
             app.manage(engine);
+            #[cfg(not(lite))]
+            app.manage(ai_assistant::AiState::new().expect("failed to set up the AI client"));
             // Closed candles kept for bots' backtests and paper runs.
+            #[cfg(not(lite))]
             if let Some(recorder) = data.as_ref().and_then(|dir| {
                 pewterdesk_engine::Recorder::open(&dir.join("candles.sqlite3")).ok()
             }) {
@@ -138,6 +151,7 @@ pub fn run() {
             app.manage(keychain_notice::KeychainNotice::new(config));
             // Algos run on the engine here; any the app closed on are dealt
             // with now.
+            #[cfg(not(lite))]
             algos::install(app.handle());
             // With always on, the link to pdd: kept up while the app runs.
             daemon::install(app.handle());
@@ -198,18 +212,28 @@ pub fn run() {
             cloud::cloud_list,
             cloud::cloud_put,
             cloud::cloud_delete,
+            #[cfg(not(lite))]
             cloud::cloud_upload,
+            #[cfg(not(lite))]
             cloud::cloud_attachment,
+            #[cfg(not(lite))]
             cloud::cloud_remove_attachment,
+            #[cfg(not(lite))]
             cloud::cloud_ai_chats,
             cloud::cloud_notifications,
             cloud::cloud_put_notifications,
             cloud::cloud_delete_notifications,
+            #[cfg(not(lite))]
             cloud::cloud_ai_chat,
+            #[cfg(not(lite))]
             cloud::cloud_put_ai_chat,
+            #[cfg(not(lite))]
             cloud::cloud_delete_ai_chat,
+            #[cfg(not(lite))]
             cloud::cloud_backtest_run,
+            #[cfg(not(lite))]
             cloud::cloud_put_backtest_run,
+            #[cfg(not(lite))]
             cloud::cloud_delete_backtest_run,
             about::open_about_link,
             updater::update_status,
@@ -297,26 +321,47 @@ pub fn run() {
             trading_rules::delete_trading_rules,
             trading_rules::trading_rules_status,
             trading_rules::check_trading_rules,
+            #[cfg(not(lite))]
             algos::start_algo,
+            #[cfg(not(lite))]
             algos::algos,
+            #[cfg(not(lite))]
             algos::algo_history,
+            #[cfg(not(lite))]
             algos::pause_algo,
+            #[cfg(not(lite))]
             algos::resume_algo,
+            #[cfg(not(lite))]
             algos::stop_algo,
+            #[cfg(not(lite))]
             algos::halt_algos,
+            #[cfg(not(lite))]
             bots::bots,
+            #[cfg(not(lite))]
             bots::bot_create,
+            #[cfg(not(lite))]
             bots::bot_backtest,
+            #[cfg(not(lite))]
             bots::bot_asked,
+            #[cfg(not(lite))]
             bots::bot_limits,
+            #[cfg(not(lite))]
             bots::set_bot_limits,
+            #[cfg(not(lite))]
             bots::bot_start,
+            #[cfg(not(lite))]
             bots::bot_go_live,
+            #[cfg(not(lite))]
             bots::bot_pause,
+            #[cfg(not(lite))]
             bots::bot_resume,
+            #[cfg(not(lite))]
             bots::bot_stop,
+            #[cfg(not(lite))]
             bots::bot_delete,
+            #[cfg(not(lite))]
             backtest::backtest_run,
+            #[cfg(not(lite))]
             backtest::backtest_optimize,
             dictation::dictation_start,
             dictation::dictation_stop,
@@ -351,18 +396,31 @@ pub fn run() {
             news_wire::news_keys,
             news_wire::clear_news_key,
             news_wire::open_wire_link,
+            #[cfg(not(lite))]
             ai_assistant::ai_ask,
+            #[cfg(not(lite))]
             ai_assistant::set_ai_key,
+            #[cfg(not(lite))]
             ai_assistant::ai_key_status,
+            #[cfg(not(lite))]
             ai_assistant::clear_ai_key,
+            #[cfg(not(lite))]
             ai_assistant::ai_models,
+            #[cfg(not(lite))]
             ai_assistant::ai_account_access,
+            #[cfg(not(lite))]
             ai_assistant::set_ai_account_access,
+            #[cfg(not(lite))]
             ai_assistant::ai_gemini_paid,
+            #[cfg(not(lite))]
             ai_assistant::set_ai_gemini_paid,
+            #[cfg(not(lite))]
             ai_assistant::load_ai_chats,
+            #[cfg(not(lite))]
             ai_assistant::forget_ai_chats,
+            #[cfg(not(lite))]
             ai_assistant::open_ai_source,
+            #[cfg(not(lite))]
             ai_assistant::find_ai_source,
             coin_info::open_coin_link,
             coin_info::set_coingecko_key,

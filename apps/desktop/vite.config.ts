@@ -1,11 +1,21 @@
 /// <reference types="vitest/config" />
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+
+// The lite edition (`src/lib/edition.ts`) is built without the features it
+// locks: the app imports them only through `@pd/locked`, which is their real
+// code in a full build and stand-ins that hold none of it in a lite one.
+const lite = process.env.VITE_PEWTERDESK_EDITION === "lite";
+const locked = fileURLToPath(
+  new URL(lite ? "./src/edition/lite.ts" : "./src/edition/full.ts", import.meta.url),
+);
 
 // Tauri expects a fixed dev port (see devUrl in src-tauri/tauri.conf.json)
 // and should own the terminal output.
 export default defineConfig({
   plugins: [react()],
+  resolve: { alias: { "@pd/locked": locked } },
   clearScreen: false,
   server: {
     port: 1420,

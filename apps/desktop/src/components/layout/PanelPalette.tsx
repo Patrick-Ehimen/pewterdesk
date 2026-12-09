@@ -1,4 +1,6 @@
 import { t } from "@pewterdesk/ui";
+import { LuLock } from "react-icons/lu";
+import { panelLocked } from "../../lib/edition";
 import { PANEL_KINDS, type PanelKind, panelTitle } from "../../lib/panels";
 
 interface PanelPaletteProps {
@@ -19,28 +21,37 @@ export function PanelPalette({ placed, onDragStart, onDragEnd, onAdd }: PanelPal
         {PANEL_KINDS.map((kind) => {
           // A panel goes in once: one that's placed can't be dragged or clicked in again.
           const there = placed.has(kind);
+          // Locked in this edition: listed, so it's known to be there, but never added.
+          const locked = panelLocked(kind);
+          const off = there || locked;
           return (
             <li key={kind}>
               <button
                 type="button"
                 className="ws-palette-item"
-                aria-disabled={there || undefined}
-                title={there ? t("palette.already") : undefined}
-                draggable={!there}
+                aria-disabled={off || undefined}
+                title={locked ? t("edition.lockedHint") : there ? t("palette.already") : undefined}
+                draggable={!off}
                 onDragStart={(e) => {
-                  if (there) return e.preventDefault();
+                  if (off) return e.preventDefault();
                   // Firefox won't start a drag without data.
                   e.dataTransfer.setData("text/plain", kind);
                   onDragStart(kind);
                 }}
                 onDragEnd={onDragEnd}
-                onClick={() => !there && onAdd(kind)}
+                onClick={() => !off && onAdd(kind)}
               >
                 <span className="ws-grip" aria-hidden>
                   ⠿
                 </span>
                 {panelTitle(kind)}
-                {there && <span className="ws-palette-tag">{t("palette.inLayout")}</span>}
+                {locked ? (
+                  <span className="ws-palette-tag">
+                    <LuLock size={11} aria-hidden /> {t("edition.locked")}
+                  </span>
+                ) : (
+                  there && <span className="ws-palette-tag">{t("palette.inLayout")}</span>
+                )}
               </button>
             </li>
           );

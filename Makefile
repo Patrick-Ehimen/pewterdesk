@@ -65,6 +65,10 @@ dev: ## Run the desktop app in a native window (Tauri; needs Rust)
 	CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER=$(DEV_RUNNER) \
 	$(PNPM) --filter $(DESKTOP_PKG) run tauri dev
 
+.PHONY: dev-lite
+dev-lite: ## Run the lite edition (some pages locked; lib/edition.ts) in a native window
+	VITE_PEWTERDESK_EDITION=lite $(MAKE) dev
+
 .PHONY: daemon
 daemon: ## Build pd and pdd (release), signed with the dev certificate when there is one
 	$(CARGO) build --release -p pewterdesk-daemon -p pewterdesk-cli
@@ -166,6 +170,10 @@ rust-bindings: ## Regenerate packages/core/src/generated from crates/core, proto
 .PHONY: bundle
 bundle: ## Build a distributable desktop app (.app/.dmg on macOS) - slow, release profile
 	$(PNPM) --filter $(DESKTOP_PKG) run tauri build
+
+.PHONY: bundle-lite
+bundle-lite: ## Build the lite edition to share (some pages locked, never updates itself)
+	VITE_PEWTERDESK_EDITION=lite $(PNPM) --filter $(DESKTOP_PKG) run tauri build
 
 .PHONY: icons
 icons: ## Regenerate every icon size from the source PNG

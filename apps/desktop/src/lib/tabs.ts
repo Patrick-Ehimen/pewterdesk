@@ -1,3 +1,4 @@
+import { pageLocked } from "./edition";
 import { MENU_PAGES, PAGES, type Page } from "./pages";
 
 const STORAGE_KEY = "pd.tabs";
@@ -22,7 +23,8 @@ export interface TabsState {
   active: number;
 }
 
-const isPage = (v: unknown): v is Page => PAGES.some((p) => p === v);
+/** A page this build opens: one of the pages, and not locked in this edition. */
+const isPage = (v: unknown): v is Page => PAGES.some((p) => p === v && !pageLocked(p));
 
 export const initialTabs = (page: Page = "trade"): TabsState => ({
   tabs: [{ id: 1, page }],
@@ -35,7 +37,8 @@ export const activePage = (state: TabsState): Page =>
 
 /** `state` with the tab on screen showing `page`. */
 export function withPage(state: TabsState, page: Page): TabsState {
-  if (activePage(state) === page) return state;
+  // A page locked in this edition never opens, however it was asked for.
+  if (activePage(state) === page || pageLocked(page)) return state;
   return {
     ...state,
     tabs: state.tabs.map((tab) => (tab.id === state.active ? { ...tab, page } : tab)),
@@ -57,7 +60,7 @@ export function selected(state: TabsState, id: number): TabsState {
 export function opened(state: TabsState): TabsState {
   if (state.tabs.length >= MAX_TABS) return state;
   const shown = new Set(state.tabs.map((tab) => tab.page));
-  const page = MENU_PAGES.find((p) => !shown.has(p)) ?? "trade";
+  const page = MENU_PAGES.find((p) => !shown.has(p) && !pageLocked(p)) ?? "trade";
   const id = Math.max(0, ...state.tabs.map((tab) => tab.id)) + 1;
   return { tabs: [...state.tabs, { id, page }], active: id };
 }

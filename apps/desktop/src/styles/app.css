@@ -398,6 +398,18 @@ body {
   background: color-mix(in srgb, var(--pd-brass) 12%, transparent);
   color: var(--pd-brass-text);
 }
+/* Locked in this edition (`lib/edition.ts`): there, but dimmed, and it doesn't open. */
+.pl-item[data-locked] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.pl-item[data-locked] .pl-glyph {
+  transform: none;
+}
+.pl-lock {
+  flex: none;
+  color: var(--pd-pewter);
+}
 .pl-none {
   padding: 6px 8px;
   color: var(--pd-pewter-dim);
@@ -2027,6 +2039,36 @@ button.coin-chip:hover {
 .maps-view:focus-visible {
   outline: none;
   box-shadow: var(--pd-focus);
+}
+/* A view locked in this edition: shown with a lock, not opened. */
+.maps-view[aria-disabled="true"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.maps-view[aria-disabled="true"]:hover {
+  color: var(--pd-pewter);
+}
+.maps-locked {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 48px 16px;
+  color: var(--pd-pewter);
+  text-align: center;
+}
+.maps-locked h2 {
+  margin: 0;
+  color: var(--pd-text);
+  font-size: 15px;
+}
+.maps-locked p {
+  margin: 0;
+  font-size: 13px;
 }
 /* Saved views: a menu at the end of the header */
 .maps-saved {

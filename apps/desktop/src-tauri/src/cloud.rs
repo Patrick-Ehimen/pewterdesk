@@ -462,6 +462,15 @@ pub enum Collection {
 }
 
 impl Collection {
+    /// Whether this build keeps it: the lite edition (`build.rs`) has none of
+    /// the pages these belong to, so it keeps the notes panel's notes only.
+    fn in_edition(self) -> Result<Self, CloudError> {
+        if cfg!(lite) && !matches!(self, Self::Notes) {
+            return Err(CloudError::Invalid("collection"));
+        }
+        Ok(self)
+    }
+
     fn table(self) -> &'static str {
         match self {
             Self::Plans => "plans",
@@ -678,6 +687,7 @@ pub async fn cloud_list(
     collection: Collection,
     query: Option<CloudQuery>,
 ) -> Result<Vec<CloudRecord>, CloudError> {
+    let collection = collection.in_edition()?;
     let params = list_params(collection, &query.unwrap_or_default())?;
     let path = format!("/rest/v1/{}", collection.table());
     let (status, bytes) = send(
@@ -704,6 +714,7 @@ pub async fn cloud_put(
     collection: Collection,
     record: CloudRecord,
 ) -> Result<CloudRecord, CloudError> {
+    let collection = collection.in_edition()?;
     let body = row(collection, &record)?;
     let path = format!("/rest/v1/{}", collection.table());
     let conflict = [("on_conflict", collection.conflict())];
@@ -737,6 +748,7 @@ pub async fn cloud_delete(
     collection: Collection,
     id: String,
 ) -> Result<(), CloudError> {
+    let collection = collection.in_edition()?;
     if !is_uuid(&id) {
         return Err(CloudError::Invalid("id"));
     }
@@ -841,6 +853,7 @@ fn ai_chat_row(key: &str, parts: &AiChatParts) -> Result<Value, CloudError> {
 }
 
 /// The signed-in user's chats, newest first: each one's `meta` only.
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_ai_chats(
     state: State<'_, CloudState>,
@@ -868,6 +881,7 @@ pub async fn cloud_ai_chats(
 }
 
 /// One chat whole, for opening it or asking in it; `None` if it's gone.
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_ai_chat(
     state: State<'_, CloudState>,
@@ -899,6 +913,7 @@ pub async fn cloud_ai_chat(
 }
 
 /// Writes a chat: a new one, or the parts given of one already stored.
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_put_ai_chat(
     state: State<'_, CloudState>,
@@ -926,6 +941,7 @@ pub async fn cloud_put_ai_chat(
     }
 }
 
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_delete_ai_chat(
     state: State<'_, CloudState>,
@@ -995,6 +1011,7 @@ fn backtest_run_row(key: &str, run: &BacktestRunRecord) -> Result<Value, CloudEr
 }
 
 /// A strategy's last run; `None` if none is kept.
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_backtest_run(
     state: State<'_, CloudState>,
@@ -1027,6 +1044,7 @@ pub async fn cloud_backtest_run(
 }
 
 /// Keeps a strategy's run, replacing the one before.
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_put_backtest_run(
     state: State<'_, CloudState>,
@@ -1054,6 +1072,7 @@ pub async fn cloud_put_backtest_run(
     }
 }
 
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_delete_backtest_run(
     state: State<'_, CloudState>,
@@ -1245,6 +1264,7 @@ fn own_path(path: &str, user_id: &str) -> bool {
 
 /// Stores the image in the request body; returns its path, for a record's
 /// `data` to name.
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_upload(
     state: State<'_, CloudState>,
@@ -1280,6 +1300,7 @@ pub async fn cloud_upload(
 }
 
 /// An attachment's bytes, for the page to show.
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_attachment(
     state: State<'_, CloudState>,
@@ -1305,6 +1326,7 @@ pub async fn cloud_attachment(
     Ok(Response::new(bytes))
 }
 
+#[cfg(not(lite))]
 #[tauri::command]
 pub async fn cloud_remove_attachment(
     state: State<'_, CloudState>,
