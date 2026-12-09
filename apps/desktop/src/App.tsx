@@ -1,3 +1,21 @@
+// What the lite edition leaves out of its build (`edition/`, `lib/edition.ts`).
+import {
+  AiPage,
+  AlgoChartChips,
+  AlgosPanel,
+  BacktestPage,
+  IdeaChartChip,
+  IdeasPage,
+  IdeasPanel,
+  ideaAnalysis,
+  ideaPreset,
+  PlanPage,
+  type PlanTarget,
+  useAlgos,
+  useBotNotices,
+  useIdeaAlerts,
+  useIdeas,
+} from "@pd/locked";
 import { logo, venueLogos } from "@pewterdesk/assets";
 import type {
   AccountSnapshot,
@@ -80,11 +98,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { LuPlus, LuWallet, LuX } from "react-icons/lu";
+import { LuLock, LuPlus, LuWallet, LuX } from "react-icons/lu";
 import { appClient } from "./api/appClient";
 import { blockText, venueClient } from "./api/venueClient";
 import { AboutDialog } from "./components/about/AboutDialog";
-import { BacktestPage } from "./components/backtest/BacktestPage";
 import { CommandMenu } from "./components/CommandMenu";
 import { ConnectionBanner } from "./components/ConnectionBanner";
 import { ago } from "./components/ConnectionPanel";
@@ -93,9 +110,6 @@ import { FeedView } from "./components/FeedView";
 import { AppLogo } from "./components/header/AppLogo";
 import { HeaderActions } from "./components/header/HeaderActions";
 import { VenueSwitcher } from "./components/header/VenueSwitcher";
-import { IdeaChartChip } from "./components/ideas/IdeaChartChip";
-import { IdeasPage } from "./components/ideas/IdeasPage";
-import { ideaAnalysis, ideaPreset } from "./components/ideas/parts";
 import { KeepAlive } from "./components/KeepAlive";
 import { LayoutBar } from "./components/layout/LayoutBar";
 import { PanelPalette } from "./components/layout/PanelPalette";
@@ -103,7 +117,6 @@ import { WorkspaceGrid } from "./components/layout/WorkspaceGrid";
 import { NotesPanel } from "./components/notes/NotesPanel";
 import { Onboarding } from "./components/onboarding/Onboarding";
 import { PageLauncher } from "./components/PageLauncher";
-import { AiPage } from "./components/pages/AiPage";
 import { MapsPage } from "./components/pages/MapsPage";
 import { MultiChartPage } from "./components/pages/MultiChartPage";
 import { NewsPage } from "./components/pages/NewsPage";
@@ -112,10 +125,8 @@ import { ScreenerPage } from "./components/pages/ScreenerPage";
 import { TradingRulesPage } from "./components/pages/TradingRulesPage";
 import { VenuesPage } from "./components/pages/VenuesPage";
 import { AccountPanel, AccountViewSwitch } from "./components/panels/AccountPanel";
-import { AlgoChartChips, AlgosPanel } from "./components/panels/AlgosPanel";
 import { CalendarPanel } from "./components/panels/CalendarPanel";
 import { CliPanel } from "./components/panels/CliPanel";
-import { IdeasPanel } from "./components/panels/IdeasPanel";
 import { MarketsPanel } from "./components/panels/MarketsPanel";
 import { MultiVenuePanel } from "./components/panels/MultiVenuePanel";
 import { NewsWirePanel } from "./components/panels/NewsWirePanel";
@@ -125,7 +136,6 @@ import { type PaperDialogMode, PaperFundsDialog } from "./components/paper/Paper
 import { PaperSwitch } from "./components/paper/PaperSwitch";
 import { ReplayBanner } from "./components/paper/ReplayBanner";
 import { ReplaySummary } from "./components/paper/ReplaySummary";
-import { PlanPage, type PlanTarget } from "./components/plan/PlanPage";
 import { PageIcon, pageLabel, ROW_MODES, themeOptions, VIEW_KEYS } from "./components/preferences";
 import { clockTime } from "./components/rules/parts";
 import { RulesBanner } from "./components/rules/RulesBanner";
@@ -140,15 +150,11 @@ import { accountName } from "./components/wallet/AccountList";
 import { ApiKeyDialog } from "./components/wallet/ApiKeyDialog";
 import { ConnectWalletDialog } from "./components/wallet/ConnectWalletDialog";
 import { useAlerts } from "./hooks/useAlerts";
-import { useAlgos } from "./hooks/useAlgos";
 import { isLightTheme, THEMES, useAppearance } from "./hooks/useAppearance";
-import { useBotNotices } from "./hooks/useBotNotices";
 import { useClosedLeverage } from "./hooks/useClosedLeverage";
 import { useConnection } from "./hooks/useConnection";
 import { useDictation } from "./hooks/useDictation";
 import { useFeedAge } from "./hooks/useFeedAge";
-import { useIdeaAlerts } from "./hooks/useIdeaAlerts";
-import { useIdeas } from "./hooks/useIdeas";
 import { useCloudAuth } from "./hooks/useJournal";
 import { useMapAlertWatch } from "./hooks/useMapAlerts";
 import { useOiRecorder } from "./hooks/useMapData";
@@ -195,6 +201,7 @@ import {
 import { accountEvents } from "./lib/accountEvents";
 import type { AlgoTarget } from "./lib/algos";
 import { startAppCurrency } from "./lib/appCurrency";
+import { panelLocked } from "./lib/edition";
 import { FEED_TIMEOUT_MS } from "./lib/feedActivity";
 import {
   liquidationDistance,
@@ -1674,6 +1681,15 @@ export function App() {
   };
 
   const renderPanel = (kind: PanelKind, id: string): ReactNode => {
+    // Locked in this edition (a layout brought from a full build may hold one).
+    if (panelLocked(kind))
+      return (
+        <div className="maps-locked">
+          <LuLock size={18} aria-hidden />
+          <h2>{t("edition.lockedTitle")}</h2>
+          <p>{t("edition.lockedHint")}</p>
+        </div>
+      );
     switch (kind) {
       case "markets":
         return (
@@ -2498,6 +2514,7 @@ export function App() {
                 onChange={(layout) => setWorkspace((w) => withLayout(w, layout))}
                 onDrop={(kind, at) => {
                   setDragging(undefined);
+                  if (panelLocked(kind)) return;
                   setWorkspace((w) => withLayout(w, addPanel(w.layout, kind, at)));
                 }}
                 onRemove={(id) =>

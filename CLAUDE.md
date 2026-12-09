@@ -1523,6 +1523,20 @@ UI colors come only from the `--pd-*` variables in `.claude/brand/pewterdesk-tok
 never hardcode hex. Brass is the sole accent and never means buy/sell/PnL; green and red
 are market data only. Full rules and palette: `.claude/brand/BRAND.md`. Logos: `assets/`.
 
+## Lite edition
+
+A build to share with others (`make dev-lite`, `make bundle-lite`;
+`VITE_PEWTERDESK_EDITION=lite`, fixed at build time). `lib/edition.ts` lists
+what it locks: Backtest & Bots, PewterDesk AI, Plan & journal and Ideas (pages),
+Algos and Ideas (panels), and every Maps view but five. Locked ones still show,
+with a lock, and never open (`withPage` refuses them). Their code isn't in the
+build: the app imports those features only through `@pd/locked`, which Vite
+points at `edition/full.ts` or at `edition/lite.ts`'s stand-ins, and Rust
+leaves their modules and commands out under `#[cfg(not(lite))]` (`build.rs`),
+the cloud keeping only Notes there. A lite build never updates itself
+(`updater.rs`): this repository's releases are the full app. A new feature
+the lite edition shouldn't have goes behind both.
+
 ## Repo
 
 Everything lives in this one repo (`Patrick-Ehimen/pewterdesk`); there are no

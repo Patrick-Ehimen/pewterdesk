@@ -3,7 +3,10 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // `@pd/locked` is the full edition's features to the typechecker; a lite
+    // build points it at stand-ins of the same types (`vite.config.ts`).
+    "paths": { "@pd/locked": ["./src/edition/full.ts"] }
   },
   "include": ["src", "tests", "vite.config.ts"]
 }

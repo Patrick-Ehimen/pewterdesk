@@ -10,7 +10,8 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { LuChevronDown, LuCornerDownLeft, LuSearch } from "react-icons/lu";
+import { LuChevronDown, LuCornerDownLeft, LuLock, LuSearch } from "react-icons/lu";
+import { pageLocked } from "../lib/edition";
 import { keyLabel, onMac } from "../lib/hotkeys";
 import { MENU_PAGES, type Page, SHORTCUT_PAGES } from "../lib/pages";
 import { PageIcon, pageLabel } from "./preferences";
@@ -70,6 +71,8 @@ export function PageLauncher({ page, onChange }: { page: Page; onChange: (p: Pag
   }, []);
 
   const go = (p: Page) => {
+    // Locked in this edition: shown, so it's known to be there, but it doesn't open.
+    if (pageLocked(p)) return;
     onChange(p);
     close();
   };
@@ -204,6 +207,7 @@ export function PageLauncher({ page, onChange }: { page: Page; onChange: (p: Pag
                   </span>
                   {g.pages.map((p) => {
                     const key = shortcut(p);
+                    const locked = pageLocked(p);
                     return (
                       <div
                         key={p}
@@ -211,7 +215,10 @@ export function PageLauncher({ page, onChange }: { page: Page; onChange: (p: Pag
                         role="option"
                         tabIndex={-1}
                         aria-selected={p === page}
+                        aria-disabled={locked || undefined}
+                        title={locked ? t("edition.lockedHint") : undefined}
                         className="pl-item"
+                        data-locked={locked || undefined}
                         data-lit={p === litPage || undefined}
                         data-current={p === page || undefined}
                         onPointerMove={() => setLit(p)}
@@ -222,7 +229,11 @@ export function PageLauncher({ page, onChange }: { page: Page; onChange: (p: Pag
                           <PageIcon page={p} size={15} />
                         </span>
                         <span className="pl-name">{pageLabel(p)}</span>
-                        {key && <kbd className="pl-key">{key}</kbd>}
+                        {locked ? (
+                          <LuLock className="pl-lock" size={12} aria-label={t("edition.locked")} />
+                        ) : (
+                          key && <kbd className="pl-key">{key}</kbd>
+                        )}
                       </div>
                     );
                   })}
@@ -239,10 +250,18 @@ export function PageLauncher({ page, onChange }: { page: Page; onChange: (p: Pag
                   </span>
                   <span className="pl-foot-text">
                     <b>{pageLabel(litPage)}</b>
-                    <small>{t(`nav.${litPage as Exclude<Page, "settings">}Desc`)}</small>
+                    <small>
+                      {pageLocked(litPage)
+                        ? t("edition.lockedHint")
+                        : t(`nav.${litPage as Exclude<Page, "settings">}Desc`)}
+                    </small>
                   </span>
                   <span className="pl-foot-go">
-                    {litPage === page ? (
+                    {pageLocked(litPage) ? (
+                      <>
+                        <LuLock size={12} aria-hidden /> {t("edition.locked")}
+                      </>
+                    ) : litPage === page ? (
                       t("nav.here")
                     ) : (
                       <>

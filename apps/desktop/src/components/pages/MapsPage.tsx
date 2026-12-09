@@ -191,6 +191,7 @@ import {
   WATCH_FILTERS,
 } from "@pewterdesk/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LuLock } from "react-icons/lu";
 import { type NoticeExchange, venueClient } from "../../api/venueClient";
 import { useCoinSectors } from "../../hooks/useCoinSectors";
 import { liveLiquidationSource, useLiquidations } from "../../hooks/useLiquidations";
@@ -215,6 +216,7 @@ import type { useScanAlerts } from "../../hooks/useScanAlerts";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
 import { useMarketSummaries } from "../../hooks/useVenueFeeds";
 import { useWatchlist, watchKey } from "../../hooks/useWatchlist";
+import { mapViewLocked } from "../../lib/edition";
 import { isTyping, plainKey } from "../../lib/hotkeys";
 import { BAND_ALERTS, SQUEEZE_ALERTS, setMapAlert, useMapAlerts } from "../../lib/mapAlerts";
 import {
@@ -322,6 +324,8 @@ const GROUP_VIEWS: Record<Group, readonly View[]> = {
   time: ["season", "sessions"],
   mine: ["edge", "exposure"],
 };
+/** The views this edition opens (`lib/edition.ts`); the rest show locked. */
+const OPEN_VIEWS: readonly View[] = VIEWS.filter((v) => !mapViewLocked(v));
 const groupOf = (view: View) => GROUPS.find((g) => GROUP_VIEWS[g].includes(view)) ?? "momentum";
 const VIEW_LABEL: Record<View, MessageKey> = {
   rsi: "maps.rsi",
@@ -594,7 +598,7 @@ export function MapsPage({
   onShowLevels,
   onTrade,
 }: MapsPageProps) {
-  const [view, setView] = useStoredChoice<View>("pd.maps.view", VIEWS, "rsi");
+  const [view, setView] = useStoredChoice<View>("pd.maps.view", OPEN_VIEWS, OPEN_VIEWS[0] ?? "rsi");
   const [frame, setFrame] = useStoredChoice("pd.maps.rsiFrame", RSI_FRAMES, "4h");
   const [scope, setScope] = useStoredChoice("pd.maps.rsiScope", RSI_SCOPES, "all");
   const [rsiView, setRsiView] = useStoredChoice("pd.maps.rsiView", RSI_VIEWS, "chart");
@@ -703,8 +707,14 @@ export function MapsPage({
   );
   const [scanFunding, setScanFunding] = useStoredChoice("pd.maps.scanFunding", SCAN_FUNDING, "any");
   const [groupViews, setGroupViews] = useState(loadGroupViews);
-  const group = groupOf(view);
+  // A group with no view this edition opens, picked: its chips show locked,
+  // and the page says so in place of a view.
+  const [lockedGroup, setLockedGroup] = useState<Group>();
+  const group = lockedGroup ?? groupOf(view);
   const openView = (next: View) => {
+    // Locked in this edition: never opened, whatever asked (a chip, a saved view).
+    if (mapViewLocked(next)) return;
+    setLockedGroup(undefined);
     setView(next);
     const saved = { ...groupViews, [groupOf(next)]: next };
     setGroupViews(saved);
@@ -1591,22 +1601,34 @@ export function MapsPage({
           label={t("nav.maps")}
           tabs={GROUPS.map((g) => ({ id: g, label: t(`maps.group.${g}`) }))}
           active={group}
-          onChange={(g) => openView(groupViews[g] ?? GROUP_VIEWS[g][0] ?? "rsi")}
+          onChange={(g) => {
+            const open = GROUP_VIEWS[g].filter((v) => !mapViewLocked(v));
+            const last = groupViews[g];
+            const next = last && open.includes(last) ? last : open[0];
+            if (next) openView(next);
+            else setLockedGroup(g);
+          }}
         />
         <div className="maps-views" role="radiogroup" aria-label={t(`maps.group.${group}`)}>
-          {GROUP_VIEWS[group].map((v) => (
-            // biome-ignore lint/a11y/useSemanticElements: compact segmented control
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={v === view}
-              className="maps-view"
-              onClick={() => openView(v)}
-            >
-              {t(VIEW_LABEL[v])}
-            </button>
-          ))}
+          {GROUP_VIEWS[group].map((v) => {
+            const locked = mapViewLocked(v);
+            return (
+              // biome-ignore lint/a11y/useSemanticElements: compact segmented control
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={!lockedGroup && v === view}
+                aria-disabled={locked || undefined}
+                title={locked ? t("edition.lockedHint") : undefined}
+                className="maps-view"
+                onClick={() => openView(v)}
+              >
+                {locked && <LuLock size={11} aria-label={t("edition.locked")} />}
+                {t(VIEW_LABEL[v])}
+              </button>
+            );
+          })}
         </div>
         <SavedViews
           views={saved}
@@ -1619,7 +1641,13 @@ export function MapsPage({
       </header>
       <section className="maps-body">
         <ScanActionsContext.Provider value={scanActions}>
-          {view === "scanner" ? (
+          {lockedGroup ? (
+            <div className="maps-locked">
+              <LuLock size={18} aria-hidden />
+              <h2>{t("edition.lockedTitle")}</h2>
+              <p>{t("edition.lockedView")}</p>
+            </div>
+          ) : view === "scanner" ? (
             <ScannerMap
               rows={scannerRows}
               filters={scanFilters}

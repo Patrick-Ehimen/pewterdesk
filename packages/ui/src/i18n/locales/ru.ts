@@ -4,6 +4,7 @@ import { backtestGraphEn } from "./backtest/graph";
 import { botsEn } from "./bots/en";
 import { chartToolsEn } from "./chartTools/en";
 import { dictationEn } from "./dictation/en";
+import { editionEn } from "./edition/en";
 import type { Messages } from "./en";
 import { ideasEn } from "./ideas/en";
 import { journalEn } from "./journal/en";
@@ -24,6 +25,8 @@ export const messages: Messages = {
   ...multiEn,
   // The Ideas page (`ideas/en.ts`).
   ...ideasEn,
+  // The lite edition's locks (`edition/en.ts`).
+  ...editionEn,
   // The notes panel (`notes/en.ts`).
   ...notesEn,
   // The drawing rail's tool menus (`chartTools/en.ts`).

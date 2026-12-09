@@ -223,9 +223,18 @@ async fn run_check(app: &AppHandle) {
     }
 }
 
-/// Starts checking: soon after start, then every few hours. Release builds only.
+/// A lite build (`VITE_PEWTERDESK_EDITION=lite`, `make bundle-lite`), shared
+/// with others with some pages locked. It never updates itself: this
+/// repository's releases are the full app, which would undo the locks.
+const LITE: bool = match option_env!("VITE_PEWTERDESK_EDITION") {
+    Some(edition) => matches!(edition.as_bytes(), b"lite"),
+    None => false,
+};
+
+/// Starts checking: soon after start, then every few hours. Release builds
+/// only, and never a lite one.
 pub fn install(app: &AppHandle) {
-    let enabled = !cfg!(debug_assertions);
+    let enabled = !cfg!(debug_assertions) && !LITE;
     app.manage(Updates::default());
     set(app, |s| s.enabled = enabled);
     if !enabled {
@@ -252,6 +261,9 @@ pub fn update_status(updates: tauri::State<'_, Updates>) -> UpdateStatus {
 pub async fn check_for_update(app: AppHandle) -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err("updates are for release builds".into());
+    }
+    if LITE {
+        return Err("this edition doesn't update itself".into());
     }
     check(&app).await;
     Ok(())

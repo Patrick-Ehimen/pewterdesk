@@ -61,6 +61,7 @@ import {
   searchMarkets,
   withRecent,
 } from "../lib/commands";
+import { pageLocked } from "../lib/edition";
 import { closeRequest } from "../lib/float";
 import { PAGES, type Page } from "../lib/pages";
 
@@ -472,7 +473,9 @@ export function CommandMenu({
     id: `page:${p}`,
     ...PAGE_ICON[p],
     label: t(PAGE_LABEL[p]),
-    meta: t("cmd.go"),
+    meta: pageLocked(p) ? t("edition.locked") : t("cmd.go"),
+    // Locked in this edition: listed, but skipped and not run.
+    disabled: pageLocked(p) ? t("edition.lockedHint") : undefined,
     onRun: () => {
       onPage(p);
       return undefined;
