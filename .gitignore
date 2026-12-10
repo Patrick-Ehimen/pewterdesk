@@ -158,3 +158,5 @@ docs/
 
 # Python bytecode (scripts/token-logos.py)
 __pycache__/
+.vercel
+.env.local

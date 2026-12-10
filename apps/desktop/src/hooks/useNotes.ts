@@ -1,6 +1,17 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { CloudError, cloudClient } from "../api/cloudClient";
-import { byRecent, mergeNotes, type Note, restoreNote } from "../lib/notes";
+import { dataUrl, forgetImage, keepImage, readImage, urlBytes } from "../lib/noteImages";
+import {
+  byRecent,
+  imageType,
+  isEmptyNote,
+  MAX_NOTE_IMAGES,
+  mergeNotes,
+  type Note,
+  type NoteImage,
+  newNoteId,
+  restoreNote,
+} from "../lib/notes";
 
 /** How long a note waits after a change before it's written to the cloud. */
 const SAVE_MS = 800;
@@ -28,6 +39,10 @@ interface NotesState {
 let state: NotesState = { notes: [], sync: { state: "local" } };
 /** Ids deleted here and not yet deleted in the cloud. */
 let deleted = new Set<string>();
+/** Pictures' cloud paths removed here and not yet deleted there. */
+let deletedImages = new Set<string>();
+/** Pictures going up now, by id. */
+const uploading = new Set<string>();
 let signedIn = false;
 let onSignedOut: (() => void) | undefined;
 const listeners = new Set<() => void>();
@@ -43,6 +58,7 @@ function load() {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as {
       notes?: unknown[];
       deleted?: unknown[];
+      deletedImages?: unknown[];
     };
     const notes = (raw.notes ?? []).flatMap((n) => {
       const id = (n as { id?: unknown })?.id;
@@ -50,6 +66,9 @@ function load() {
       return note ? [note] : [];
     });
     deleted = new Set((raw.deleted ?? []).filter((x): x is string => typeof x === "string"));
+    deletedImages = new Set(
+      (raw.deletedImages ?? []).filter((x): x is string => typeof x === "string"),
+    );
     state = { ...state, notes: notes.sort(byRecent) };
   } catch {
     // Unreadable: no notes yet.
@@ -58,7 +77,14 @@ function load() {
 
 function keep() {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ notes: state.notes, deleted: [...deleted] }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        notes: state.notes,
+        deleted: [...deleted],
+        deletedImages: [...deletedImages],
+      }),
+    );
   } catch {
     // Full or off: kept for this session.
   }
@@ -84,12 +110,67 @@ const upload = (n: Note) => {
 function write(n: Note) {
   if (!signedIn) return;
   // An empty note isn't worth a row; it's dropped when the panel moves on.
-  if (n.text.trim() === "") return;
+  if (isEmptyNote(n)) return;
   set({ sync: { state: "syncing" } });
   upload(n).then(
-    () => set({ sync: { state: "synced" } }),
+    () => {
+      set({ sync: { state: "synced" } });
+      void pushImages();
+    },
     (e) => set({ sync: { state: "error", error: failed(e) } }),
   );
+}
+
+/**
+ * Signed in, every picture not in the cloud yet goes up (from this
+ * machine's copy), and its note is saved again with the path Rust gave it.
+ */
+async function pushImages() {
+  for (const n of state.notes) {
+    for (const img of n.images) {
+      if (!signedIn) return;
+      if (img.path || uploading.has(img.id)) continue;
+      const url = await readImage(img.id);
+      if (!url) continue;
+      uploading.add(img.id);
+      try {
+        const path = await cloudClient.upload(urlBytes(url));
+        // The note as it is now: it may have changed, or lost the picture, meanwhile.
+        const now = state.notes.find((x) => x.id === n.id);
+        if (!now?.images.some((i) => i.id === img.id)) {
+          deletedImages.add(path);
+          keep();
+          continue;
+        }
+        saveNote({
+          ...now,
+          images: now.images.map((i) => (i.id === img.id ? { ...i, path } : i)),
+          updatedAt: Date.now(),
+        });
+      } catch (e) {
+        set({ sync: { state: "error", error: failed(e) } });
+        return;
+      } finally {
+        uploading.delete(img.id);
+      }
+    }
+  }
+}
+
+/** Signed in, pictures removed here are deleted from the cloud too. */
+async function flushDeletedImages() {
+  for (const path of [...deletedImages]) {
+    if (!signedIn) return;
+    try {
+      await cloudClient.removeAttachment(path);
+    } catch (e) {
+      // Signed out: tried again next time. Anything else (already gone,
+      // another account's): nothing more to do.
+      if (e instanceof CloudError && e.signedOut) return void failed(e);
+    }
+    deletedImages.delete(path);
+    keep();
+  }
 }
 
 async function signIn() {
@@ -108,9 +189,11 @@ async function signIn() {
       if (cloud.some((n) => n.id === id)) await cloudClient.remove("notes", id);
       deleted.delete(id);
     }
-    for (const n of toPush) if (n.text.trim() !== "") await upload(n);
+    for (const n of toPush) if (!isEmptyNote(n)) await upload(n);
     keep();
     set({ sync: { state: "synced" } });
+    void flushDeletedImages();
+    void pushImages();
   } catch (e) {
     set({ sync: { state: "error", error: failed(e) } });
   }
@@ -137,8 +220,9 @@ export function removeNote(id: string) {
   timers.delete(id);
   const had = state.notes.find((n) => n.id === id);
   set({ notes: state.notes.filter((n) => n.id !== id) });
+  for (const img of had?.images ?? []) dropImage(img);
   // An empty note never went up: nothing to delete there.
-  if (!had || had.text.trim() === "") {
+  if (!had || isEmptyNote(had)) {
     keep();
     return;
   }
@@ -153,6 +237,79 @@ export function removeNote(id: string) {
     (e) => set({ sync: { state: "error", error: failed(e) } }),
   );
 }
+
+/** A picture gone from its note: off this machine, and (when it went up) the cloud. */
+function dropImage(img: NoteImage) {
+  void forgetImage(img.id);
+  if (!img.path) return;
+  deletedImages.add(img.path);
+  keep();
+  if (signedIn) void flushDeletedImages();
+}
+
+/**
+ * Pictures from files (picked, pasted or dropped), kept on this machine,
+ * for a note to take: PNG or JPEG, up to 5 MB, checked by their bytes, not
+ * their names. `room` is how many more the note can hold. What was taken,
+ * and how many files weren't.
+ */
+export async function takeImages(
+  files: Iterable<File>,
+  room: number,
+): Promise<{ images: NoteImage[]; refused: number }> {
+  const images: NoteImage[] = [];
+  let refused = 0;
+  for (const file of files) {
+    if (images.length >= room) {
+      refused++;
+      continue;
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const type = imageType(bytes);
+    if (!type) {
+      refused++;
+      continue;
+    }
+    const id = newNoteId();
+    await keepImage(id, await dataUrl(bytes, type));
+    images.push({ id, type });
+  }
+  return { images, refused };
+}
+
+/** `note` with `added` after its pictures, as many as fit. */
+export const withImages = (note: Note, added: readonly NoteImage[]): Note => ({
+  ...note,
+  images: [...note.images, ...added].slice(0, MAX_NOTE_IMAGES),
+  updatedAt: Date.now(),
+});
+
+/** Takes a picture out of `note` and saves it. */
+export function removeNoteImage(note: Note, id: string) {
+  const img = note.images.find((i) => i.id === id);
+  if (!img) return;
+  saveNote({ ...note, images: note.images.filter((i) => i.id !== id), updatedAt: Date.now() });
+  dropImage(img);
+}
+
+/**
+ * A picture to show, as a `data:` URL: this machine's copy, or (signed in)
+ * the cloud's, then kept here. Nothing when neither has it.
+ */
+export async function noteImageUrl(img: NoteImage): Promise<string | undefined> {
+  const held = await readImage(img.id);
+  if (held || !img.path || !signedIn) return held;
+  try {
+    const url = await cloudClient.attachment(img.path);
+    await keepImage(img.id, url);
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether notes are in the cloud now (a picture on another machine can be fetched). */
+export const notesSignedIn = () => signedIn;
 
 // Writes still waiting go out at once if the window is closing.
 if (typeof window !== "undefined") {
@@ -171,6 +328,9 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 const snapshot = () => state;
+
+/** Every note's text as it stands, for what reads them outside the panel (the quotes). */
+export const currentNoteTexts = (): string[] => state.notes.map((n) => n.text);
 
 /**
  * The notes, and whether they're in the cloud. `cloud` is whether the

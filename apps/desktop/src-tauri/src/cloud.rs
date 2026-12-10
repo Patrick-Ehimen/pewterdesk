@@ -36,7 +36,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 use zeroize::Zeroizing;
 
-use pewterdesk_core::KeySource;
+use pewterdesk_core::{CandleInterval, KeySource, VenueId};
 
 use crate::keychain::{self, KeychainKeySource};
 
@@ -1328,9 +1328,337 @@ pub async fn cloud_remove_attachment(
     }
 }
 
+// ---- shared charts --------------------------------------------------------------
+//
+// A picture of a chart, with its drawings, that anyone with the link can see
+// (`supabase/migrations/20261209000000_shares.sql`). Rust picks the id, checks
+// the picture is a PNG and every label it's given, writes the row, then the
+// image; the page names nothing else. The link is on the landing site, which
+// reads the share by its id alone.
+
+const SHARES: &str = "/rest/v1/shares";
+const SHARE_BUCKET: &str = "shares";
+/// Where a share's page is: the landing site serves `/x/<id>`.
+const SHARE_SITE: &str = "https://pewterdesk.vercel.app";
+const SHARE_ID_LEN: usize = 10;
+/// The newest kept in the list the app reads.
+const MAX_SHARES: usize = 200;
+const SYMBOL_MAX: usize = 40;
+/// A picture this size or larger on a side isn't a chart.
+const MAX_SIDE: u32 = 10_000;
+
+const BASE62: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/// A share's id: ten random letters and digits (about 59 bits), so a link
+/// can't be guessed from another.
+fn share_id() -> Result<String, CloudError> {
+    let mut out = String::with_capacity(SHARE_ID_LEN);
+    while out.len() < SHARE_ID_LEN {
+        let mut random = [0u8; 16];
+        getrandom::getrandom(&mut random).map_err(|_| CloudError::Invalid("random"))?;
+        // 248 = 62 * 4: anything above it would favour the first letters.
+        for b in random.into_iter().filter(|&b| b < 248) {
+            if out.len() == SHARE_ID_LEN {
+                break;
+            }
+            out.push(char::from(BASE62[usize::from(b % 62)]));
+        }
+    }
+    Ok(out)
+}
+
+fn is_share_id(s: &str) -> bool {
+    s.len() == SHARE_ID_LEN && s.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// A PNG's width and height, from its header; nothing if it isn't a PNG of
+/// a sensible size.
+fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() < 24 || bytes.len() > MAX_IMAGE || !bytes.starts_with(&PNG_SIGNATURE) {
+        return None;
+    }
+    if &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let side =
+        |at: usize| u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+    let (w, h) = (side(16), side(20));
+    ((1..MAX_SIDE).contains(&w) && (1..MAX_SIDE).contains(&h)).then_some((w, h))
+}
+
+/// What a share's page says about it, each label checked: the venue and
+/// interval as the domain's own types, the market id as a chart window's
+/// is, the symbol as plain letters, digits and a few marks.
+fn share_data(
+    get: impl Fn(&str) -> Option<String>,
+    (width, height): (u32, u32),
+) -> Result<Value, CloudError> {
+    let venue: VenueId = get("x-pd-venue")
+        .and_then(|v| serde_json::from_value(Value::String(v)).ok())
+        .ok_or(CloudError::Invalid("venue"))?;
+    let interval: CandleInterval = get("x-pd-interval")
+        .and_then(|v| serde_json::from_value(Value::String(v)).ok())
+        .ok_or(CloudError::Invalid("interval"))?;
+    let market = get("x-pd-market")
+        .filter(|m| crate::chart_window::market_ok(m))
+        .ok_or(CloudError::Invalid("market"))?;
+    let symbol = get("x-pd-symbol")
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= SYMBOL_MAX
+                && s.chars().all(|c| {
+                    c.is_ascii_alphanumeric()
+                        || matches!(c, '-' | '/' | '_' | '.' | ':' | ' ' | '@')
+                })
+        })
+        .ok_or(CloudError::Invalid("symbol"))?;
+    Ok(serde_json::json!({
+        "venue": venue,
+        "interval": interval,
+        "market": market,
+        "symbol": symbol,
+        "width": width,
+        "height": height,
+    }))
+}
+
+/// A share as the app lists it: its id, its link, its labels, when.
+#[derive(Clone, Debug, Serialize)]
+pub struct SharedChart {
+    id: String,
+    url: String,
+    data: Value,
+    #[serde(rename = "createdAt")]
+    created_at: String,
+}
+
+#[derive(Deserialize)]
+struct ShareRow {
+    id: String,
+    data: Value,
+    created_at: String,
+}
+
+impl From<ShareRow> for SharedChart {
+    fn from(row: ShareRow) -> Self {
+        Self {
+            url: format!("{SHARE_SITE}/x/{}", row.id),
+            id: row.id,
+            data: row.data,
+            created_at: row.created_at,
+        }
+    }
+}
+
+/// Shares the PNG in the request body: the labels come in its headers
+/// (`x-pd-venue`, `-market`, `-symbol`, `-interval`). The row goes first,
+/// as the bucket takes an image only under a share of the uploader's own;
+/// if the image fails, the row is taken back.
+#[tauri::command]
+pub async fn cloud_share_chart(
+    state: State<'_, CloudState>,
+    request: Request<'_>,
+) -> Result<SharedChart, CloudError> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(CloudError::Invalid("image"));
+    };
+    let size = png_size(bytes).ok_or(CloudError::Invalid("image"))?;
+    let headers = request.headers();
+    let data = share_data(
+        |name| {
+            headers
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned)
+        },
+        size,
+    )?;
+    let id = share_id()?;
+    let body = serde_json::json!({ "id": id, "data": data });
+    let (status, answer) = send(
+        &state,
+        |access| {
+            Ok(state
+                .request(reqwest::Method::POST, SHARES, access)?
+                .header("Prefer", "return=representation")
+                .json(&body))
+        },
+        64 * 1024,
+    )
+    .await?;
+    if !(200..300).contains(&status) {
+        return Err(rejected(status, &answer));
+    }
+    let row: ShareRow = serde_json::from_slice::<Vec<ShareRow>>(&answer)
+        .ok()
+        .and_then(|rows| rows.into_iter().next())
+        .ok_or_else(|| CloudError::Rejected("the share wasn't stored".into()))?;
+
+    let url = format!("/storage/v1/object/{SHARE_BUCKET}/{id}.png");
+    let image = bytes.clone();
+    let uploaded = send(
+        &state,
+        |access| {
+            Ok(state
+                .request(reqwest::Method::POST, &url, access)?
+                .header("Content-Type", "image/png")
+                .header("cache-control", "max-age=31536000")
+                .body(image.clone()))
+        },
+        64 * 1024,
+    )
+    .await;
+    let failed = match uploaded {
+        Ok((status, _)) if (200..300).contains(&status) => None,
+        Ok((status, answer)) => Some(rejected(status, &answer)),
+        Err(e) => Some(e),
+    };
+    if let Some(e) = failed {
+        let _ = delete_share_row(&state, &id).await;
+        return Err(e);
+    }
+    Ok(row.into())
+}
+
+/// The signed-in user's shares, newest first.
+#[tauri::command]
+pub async fn cloud_shares(state: State<'_, CloudState>) -> Result<Vec<SharedChart>, CloudError> {
+    let params = [
+        ("select", "id,data,created_at".to_owned()),
+        ("order", "created_at.desc".to_owned()),
+        ("limit", MAX_SHARES.to_string()),
+    ];
+    let (status, bytes) = send(
+        &state,
+        |access| {
+            Ok(state
+                .request(reqwest::Method::GET, SHARES, access)?
+                .query(&params))
+        },
+        MAX_SHARES * 8 * 1024,
+    )
+    .await?;
+    if status != 200 {
+        return Err(rejected(status, &bytes));
+    }
+    let rows: Vec<ShareRow> = serde_json::from_slice(&bytes)
+        .map_err(|_| CloudError::Rejected("the cloud's answer couldn't be read".into()))?;
+    Ok(rows
+        .into_iter()
+        .filter(|r| is_share_id(&r.id))
+        .map(SharedChart::from)
+        .collect())
+}
+
+/// Takes a share down: its image (while the row still says whose it is),
+/// then the row, so the link shows nothing.
+#[tauri::command]
+pub async fn cloud_delete_share(
+    state: State<'_, CloudState>,
+    id: String,
+) -> Result<(), CloudError> {
+    if !is_share_id(&id) {
+        return Err(CloudError::Invalid("share"));
+    }
+    let url = format!("/storage/v1/object/{SHARE_BUCKET}/{id}.png");
+    let (status, bytes) = send(
+        &state,
+        |access| state.request(reqwest::Method::DELETE, &url, access),
+        64 * 1024,
+    )
+    .await?;
+    // Already gone (an upload that never finished) is fine.
+    if !(200..300).contains(&status) && status != 400 && status != 404 {
+        return Err(rejected(status, &bytes));
+    }
+    delete_share_row(&state, &id).await
+}
+
+async fn delete_share_row(state: &CloudState, id: &str) -> Result<(), CloudError> {
+    let filter = [("id", format!("eq.{id}"))];
+    let (status, bytes) = send(
+        state,
+        |access| {
+            Ok(state
+                .request(reqwest::Method::DELETE, SHARES, access)?
+                .query(&filter))
+        },
+        64 * 1024,
+    )
+    .await?;
+    if (200..300).contains(&status) {
+        Ok(())
+    } else {
+        Err(rejected(status, &bytes))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_share_id_is_ten_letters_and_digits_and_each_is_new() {
+        let a = share_id().unwrap();
+        let b = share_id().unwrap();
+        assert!(is_share_id(&a) && is_share_id(&b));
+        assert_ne!(a, b);
+        assert!(!is_share_id("short"));
+        assert!(!is_share_id("abc/../xyz"));
+        assert!(!is_share_id("abcdefghi_"));
+    }
+
+    #[test]
+    fn reads_a_pngs_size_and_refuses_anything_else() {
+        let mut png = PNG_SIGNATURE.to_vec();
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&1200u32.to_be_bytes());
+        png.extend_from_slice(&700u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        assert_eq!(png_size(&png), Some((1200, 700)));
+        let mut jpeg = png.clone();
+        jpeg[..3].copy_from_slice(&JPEG_SIGNATURE);
+        assert_eq!(png_size(&jpeg), None);
+        let mut huge = png.clone();
+        huge[16..20].copy_from_slice(&20_000u32.to_be_bytes());
+        assert_eq!(png_size(&huge), None);
+        assert_eq!(png_size(&png[..20]), None);
+    }
+
+    #[test]
+    fn a_shares_labels_are_checked() {
+        let headers = |market: &str, symbol: &str, venue: &str, interval: &str| {
+            let m = [
+                ("x-pd-venue", venue.to_owned()),
+                ("x-pd-interval", interval.to_owned()),
+                ("x-pd-market", market.to_owned()),
+                ("x-pd-symbol", symbol.to_owned()),
+            ];
+            move |name: &str| m.iter().find(|(k, _)| *k == name).map(|(_, v)| v.clone())
+        };
+        let ok = share_data(headers("BTCUSDT", "BTC-USDT", "bybit", "15m"), (1200, 700)).unwrap();
+        assert_eq!(
+            ok,
+            serde_json::json!({
+                "venue": "bybit", "interval": "15m", "market": "BTCUSDT",
+                "symbol": "BTC-USDT", "width": 1200, "height": 700,
+            })
+        );
+        assert!(share_data(headers("xyz:TSLA", "TSLA", "hyperliquid", "1d"), (1, 1)).is_ok());
+        for (market, symbol, venue, interval) in [
+            ("BTCUSDT", "BTC-USDT", "nasdaq", "15m"),
+            ("BTCUSDT", "BTC-USDT", "bybit", "7m"),
+            ("<script>", "BTC-USDT", "bybit", "15m"),
+            ("BTCUSDT", "<b>BTC</b>", "bybit", "15m"),
+            ("BTCUSDT", "", "bybit", "15m"),
+        ] {
+            assert!(
+                share_data(headers(market, symbol, venue, interval), (1, 1)).is_err(),
+                "{market} {symbol} {venue} {interval}"
+            );
+        }
+    }
 
     #[test]
     fn checks_a_notification_before_it_goes() {
@@ -1571,7 +1899,10 @@ mod tests {
             row(Collection::Playbooks, &base).is_err(),
             "a playbook needs an id"
         );
-        assert!(row(Collection::Ideas, &base).is_err(), "an idea needs an id");
+        assert!(
+            row(Collection::Ideas, &base).is_err(),
+            "an idea needs an id"
+        );
         assert!(row(Collection::Notes, &base).is_err(), "a note needs an id");
         let mut not_object = base.clone();
         not_object.data = serde_json::json!([1, 2]);

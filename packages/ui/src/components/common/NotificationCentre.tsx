@@ -15,6 +15,7 @@ export type CentreNoteType =
   | "trader"
   | "scan"
   | "idea"
+  | "quote"
   | "risk";
 const TYPES: readonly CentreNoteType[] = [
   "order",
@@ -24,6 +25,7 @@ const TYPES: readonly CentreNoteType[] = [
   "trader",
   "scan",
   "idea",
+  "quote",
   "risk",
 ];
 const TYPE_LABEL: Record<CentreNoteType, MessageKey> = {
@@ -34,6 +36,7 @@ const TYPE_LABEL: Record<CentreNoteType, MessageKey> = {
   trader: "notes.type.trader",
   scan: "notes.type.scan",
   idea: "notes.type.idea",
+  quote: "notes.type.quote",
   risk: "notes.type.risk",
 };
 

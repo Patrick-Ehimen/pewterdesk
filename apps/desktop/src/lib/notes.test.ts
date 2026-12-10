@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   continueList,
+  imageType,
+  isEmptyNote,
+  MAX_NOTE_IMAGES,
   mergeNotes,
   type Note,
   noteTitle,
@@ -16,6 +19,7 @@ const ID2 = "1e5c1f0a-3b4d-4c6e-9f10-2a3b4c5d6e7f";
 const note = (id: string, text: string, updatedAt: number): Note => ({
   id,
   text,
+  images: [],
   createdAt: 0,
   updatedAt,
 });
@@ -32,6 +36,7 @@ describe("notes", () => {
     expect(restoreNote(ID, { text: "hi", updatedAt: 5 })).toEqual({
       id: ID,
       text: "hi",
+      images: [],
       createdAt: 5,
       updatedAt: 5,
     });
@@ -88,5 +93,50 @@ describe("notes", () => {
     expect(mergeNotes([], cloud, new Set([ID2])).notes.map((n) => n.id)).toEqual([ID]);
     // The cloud's later copy wins, and nothing goes up.
     expect(mergeNotes([note(ID, "old", 1)], cloud, new Set()).toPush).toEqual([]);
+  });
+});
+
+describe("pictures in notes", () => {
+  const PATH = `${ID}/${"a".repeat(32)}.png`;
+
+  it("keeps only pictures that are well formed, once each, and a path only if it's one the cloud gave", () => {
+    const n = restoreNote(ID, {
+      text: "Goals",
+      images: [
+        { id: ID2, type: "png", path: PATH },
+        { id: ID2, type: "png" },
+        { id: ID, type: "jpeg", path: "../../etc/passwd" },
+        { id: "nope", type: "png" },
+        { id: ID, type: "gif" },
+        "junk",
+      ],
+    });
+    expect(n?.images).toEqual([
+      { id: ID2, type: "png", path: PATH },
+      { id: ID, type: "jpeg" },
+    ]);
+  });
+
+  it("caps a note's pictures", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      id: `${String(i).padStart(8, "0")}-3b4d-4c6e-9f10-2a3b4c5d6e7f`,
+      type: "png",
+    }));
+    expect(restoreNote(ID, { text: "", images: many })?.images).toHaveLength(MAX_NOTE_IMAGES);
+  });
+
+  it("knows a PNG or JPEG by its bytes, and nothing else", () => {
+    const pad = new Array(20).fill(0);
+    expect(
+      imageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...pad])),
+    ).toBe("png");
+    expect(imageType(new Uint8Array([0xff, 0xd8, 0xff, ...pad]))).toBe("jpeg");
+    expect(imageType(new Uint8Array([0x47, 0x49, 0x46, 0x38, ...pad]))).toBeUndefined();
+    expect(imageType(new Uint8Array([0xff, 0xd8, 0xff]))).toBeUndefined();
+  });
+
+  it("a note with only pictures isn't empty", () => {
+    expect(isEmptyNote({ text: "  ", images: [] })).toBe(true);
+    expect(isEmptyNote({ text: "", images: [{ id: ID, type: "png" }] })).toBe(false);
   });
 });

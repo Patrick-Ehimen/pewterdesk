@@ -343,3 +343,168 @@
   background: var(--pd-surface-raised);
   color: var(--pd-text);
 }
+
+/* Pictures in a note: a strip under the text, a drop target, a full-size viewer. */
+.notes-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.notes-pics {
+  margin: 0;
+  list-style: none;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  max-height: 42%;
+  overflow-y: auto;
+  padding: 10px 22px 12px;
+  border-top: 1px solid var(--pd-border);
+}
+.notes-thumb {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 1;
+  border: 1px solid var(--pd-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--pd-surface-raised);
+}
+.notes-thumb .pd-skel {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.notes-thumb-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.notes-thumb-open img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.notes-thumb-gone {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--pd-pewter-dim);
+}
+.notes-thumb-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 50%;
+  background: var(--pd-surface);
+  color: var(--pd-text);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.notes-thumb:hover .notes-thumb-del,
+.notes-thumb-del:focus-visible {
+  opacity: 1;
+}
+.notes-img-note {
+  flex: none;
+  margin: 0;
+  padding: 6px 22px 8px;
+  color: var(--pd-warning);
+  font-size: 12px;
+}
+.notes-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 3;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 1.5px dashed var(--pd-brass);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pd-surface) 88%, transparent);
+  color: var(--pd-text);
+  font-size: 13px;
+  pointer-events: none;
+}
+.notes-viewer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--pd-surface);
+}
+.notes-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px 6px 22px;
+  color: var(--pd-pewter);
+  font-size: 12px;
+}
+.notes-viewer-pic {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--pd-pewter-dim);
+}
+/* Pinned to the box, so a tall photo scales down to fit instead of running
+   past the panel: a percentage max-height doesn't resolve in a grid cell. */
+.notes-viewer-pic img {
+  position: absolute;
+  inset: 0 14px 14px;
+  width: calc(100% - 28px);
+  height: calc(100% - 14px);
+  object-fit: contain;
+}
+.notes-viewer-step {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 50%;
+  background: var(--pd-surface);
+  color: var(--pd-text);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.notes-viewer-step.prev {
+  left: 20px;
+}
+.notes-viewer-step.next {
+  right: 20px;
+}
+.notes-item span.notes-item-pics {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 6px;
+  color: var(--pd-pewter-dim);
+  vertical-align: -1px;
+}

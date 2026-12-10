@@ -30,4 +30,18 @@ export const notesEn = {
   "notepad.sync.synced": "Saved to Cloud",
   "notepad.sync.error": "Not saved to Cloud: {error}",
   "notepad.count": "{n} notes",
+  "notepad.img.add": "Add pictures (or paste or drop them)",
+  "notepad.img.alt": "A picture in this note",
+  "notepad.img.open": "View full size",
+  "notepad.img.remove": "Remove this picture",
+  "notepad.img.loading": "Loading the picture",
+  "notepad.img.missing":
+    "Not on this machine. Sign in to PewterDesk Cloud on the Plan page to bring it over.",
+  "notepad.img.count": "{n} pictures",
+  "notepad.img.of": "{n} of {total}",
+  "notepad.img.prev": "Previous picture",
+  "notepad.img.next": "Next picture",
+  "notepad.img.drop": "Drop pictures to add them to this note",
+  "notepad.img.full": "A note holds {n} pictures at most.",
+  "notepad.img.refused": "{n} not added: only PNG or JPEG pictures up to 5 MB, 20 to a note.",
 };

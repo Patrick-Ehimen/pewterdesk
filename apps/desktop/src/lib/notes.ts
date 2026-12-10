@@ -7,9 +7,53 @@ export interface Note {
   /** A uuid, so the cloud can keep it under the same id. */
   id: string;
   text: string;
+  /** Pictures kept with the note (a goal, a chart), in the order added. */
+  images: NoteImage[];
   createdAt: number;
   updatedAt: number;
 }
+
+/**
+ * A picture in a note. Its bytes are kept on this machine under `id`
+ * (`noteImages.ts`) and, signed in, in PewterDesk Cloud's private bucket
+ * under `path`, which Rust picked; until it's uploaded there's no path.
+ */
+export interface NoteImage {
+  /** A uuid. */
+  id: string;
+  type: "png" | "jpeg";
+  path?: string;
+}
+
+/** The most pictures one note keeps. */
+export const MAX_NOTE_IMAGES = 20;
+/** The largest picture taken, as the cloud allows one. */
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** A path the cloud gave: the owner's id, then 32 hex digits and the type. */
+const IMAGE_PATH = /^[0-9a-f-]{36}\/[0-9a-f]{32}\.(png|jpg)$/i;
+
+function restoreImage(v: unknown): NoteImage | undefined {
+  if (typeof v !== "object" || v === null) return undefined;
+  const d = v as Record<string, unknown>;
+  if (typeof d.id !== "string" || !UUID.test(d.id)) return undefined;
+  if (d.type !== "png" && d.type !== "jpeg") return undefined;
+  const path = typeof d.path === "string" && IMAGE_PATH.test(d.path) ? d.path : undefined;
+  return { id: d.id, type: d.type, ...(path ? { path } : {}) };
+}
+
+/** What kind of picture `bytes` is, by its first bytes: PNG, JPEG, or neither. */
+export function imageType(bytes: Uint8Array): NoteImage["type"] | undefined {
+  if (bytes.length <= 16 || bytes.length > MAX_IMAGE_BYTES) return undefined;
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (png.every((b, i) => bytes[i] === b)) return "png";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
+  return undefined;
+}
+
+/** A note with no words and no pictures: not worth keeping. */
+export const isEmptyNote = (n: Pick<Note, "text" | "images">): boolean =>
+  n.text.trim() === "" && n.images.length === 0;
 
 /** The most a note holds: well inside the cloud's 256 KB a row. */
 export const MAX_NOTE = 100_000;
@@ -24,7 +68,7 @@ export const newNoteId = (): string =>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function newNote(now = Date.now()): Note {
-  return { id: newNoteId(), text: "", createdAt: now, updatedAt: now };
+  return { id: newNoteId(), text: "", images: [], createdAt: now, updatedAt: now };
 }
 
 /** A note from storage or the cloud, or nothing if it isn't one. */
@@ -35,9 +79,19 @@ export function restoreNote(id: unknown, data: unknown): Note | undefined {
   if (typeof d.text !== "string") return undefined;
   const num = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
   const updatedAt = num(d.updatedAt, 0);
+  const seen = new Set<string>();
+  const images = (Array.isArray(d.images) ? d.images : [])
+    .flatMap((v) => {
+      const img = restoreImage(v);
+      if (!img || seen.has(img.id)) return [];
+      seen.add(img.id);
+      return [img];
+    })
+    .slice(0, MAX_NOTE_IMAGES);
   return {
     id,
     text: d.text.slice(0, MAX_NOTE),
+    images,
     createdAt: num(d.createdAt, updatedAt),
     updatedAt,
   };

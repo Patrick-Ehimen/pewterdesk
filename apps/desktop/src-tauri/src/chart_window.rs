@@ -31,7 +31,7 @@ static NEXT: AtomicU32 = AtomicU32::new(1);
 /// A market id as venues write them (`BTCUSDT`, `kPEPE`, `xyz:TSLA`, `@107`):
 /// letters, digits and a few marks, none of which mean anything in a URL's
 /// fragment.
-fn market_ok(market: &str) -> bool {
+pub(crate) fn market_ok(market: &str) -> bool {
     !market.is_empty()
         && market.len() <= MARKET_MAX
         && market

@@ -19,7 +19,9 @@ only (`apps/desktop/src-tauri/src/cloud.rs`).
    or by pasting `migrations/*.sql`, in order, into the SQL editor. This
    creates the seven tables with Row Level Security (`ai_chats`,
    `notifications` and `ideas` among them),
-   and the private `journal` storage bucket.
+   and the private `journal` storage bucket, and `shares` with its public
+   `shares` bucket (shared charts: readable by anyone with a link, one at
+   a time, through `shared_chart`).
 3. **Authentication → Providers → Email**: on. Turn "Confirm email" on.
 4. **Authentication → Email Templates → Magic Link** (and **Confirm
    signup**): the app signs in with a code, not a link, so the template must
@@ -58,3 +60,13 @@ Security, with each user's own session.
 Add a new file under `migrations/` (never edit an applied one). If the page
 gets a new collection or column, `cloud.rs`'s `Collection` and `row` must
 allow it explicitly - and that is a security-relevant change (CLAUDE.md).
+
+## Shared charts' page (Vercel)
+
+A shared chart's link is `https://pewterdesk.vercel.app/x/<id>`, served by
+the landing site's function (`apps/web/api/x.ts`; `apps/web/vercel.json`
+rewrites `/x/<id>` to it). On the Vercel project (its root directory
+`apps/web`), set **Environment Variables** `PEWTERDESK_CLOUD_URL` and
+`PEWTERDESK_CLOUD_KEY` to the same project URL and `anon` key as
+`.env.cloud`, then redeploy. Without them every link says the chart isn't
+shared.

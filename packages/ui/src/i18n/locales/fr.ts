@@ -9,7 +9,9 @@ import { ideasEn } from "./ideas/en";
 import { journalEn } from "./journal/en";
 import { multiEn } from "./multi/en";
 import { notesEn } from "./notes/en";
+import { quotesEn } from "./quotes/en";
 import { rulesEn } from "./rules/en";
+import { shareEn } from "./share/en";
 import { tradersEn } from "./traders/en";
 
 // French.
@@ -32,6 +34,10 @@ export const messages: Messages = {
   ...dictationEn,
   // Notifications' newer kinds and their sounds (`alerts/en.ts`).
   ...alertsEn,
+  // Trading quotes (`quotes/en.ts`), English until translated.
+  ...quotesEn,
+  // Sharing a chart by link (`share/en.ts`), English until translated.
+  ...shareEn,
   // The Bots page (`bots/en.ts`).
   ...botsEn,
   // The Backtest page (`backtest/en.ts`).

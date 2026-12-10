@@ -50,6 +50,7 @@ import {
   LuEyeOff,
   LuHistory,
   LuLayers,
+  LuLink,
   LuMaximize2,
   LuMinimize2,
   LuPencilRuler,
@@ -466,6 +467,7 @@ function Toolbar({
   onToggleFavoriteType,
   replay,
   onScreenshot,
+  onShare,
   compact,
   tools,
   drawn,
@@ -480,6 +482,8 @@ function Toolbar({
   onToggleFavoriteType?: (type: string) => void;
   replay?: ChartReplay;
   onScreenshot?: (shot: HTMLCanvasElement | undefined) => Promise<ShotResult>;
+  /** Shares the chart's picture by link; no button without it. */
+  onShare?: () => void;
   compact?: boolean;
   tools?: ReactNode;
   drawn?: DrawnChartsNav;
@@ -656,6 +660,17 @@ function Toolbar({
           ) : (
             <LuCamera size={17} aria-hidden />
           )}
+        </button>
+      )}
+      {onShare && (
+        <button
+          type="button"
+          className="pd-chart-tool pd-chart-icon"
+          aria-label={tr("chart.share")}
+          title={tr("chart.share")}
+          onClick={onShare}
+        >
+          <LuLink size={17} aria-hidden />
         </button>
       )}
       <span className="pd-visually-hidden" role="status">
@@ -1016,6 +1031,12 @@ interface OpenAlgoChartProps {
   onToggleFavoriteType?: (type: string) => void;
   /** Takes the chart's picture; resolves to what happened to it. No button without it. */
   onScreenshot?: (shot: HTMLCanvasElement | undefined) => Promise<ShotResult>;
+  /**
+   * Given the chart's picture to share by link: taken with the account's
+   * position, orders and fills left off, so a shared picture never shows
+   * them. No button without it.
+   */
+  onShare?: (shot: HTMLCanvasElement | undefined) => void;
   /** The account's position and open orders in this market, drawn as lines. */
   position?: Position;
   orders?: readonly Order[];
@@ -1080,6 +1101,7 @@ export function OpenAlgoChart({
   favoriteTypes,
   onToggleFavoriteType,
   onScreenshot,
+  onShare,
   position: heldPosition,
   orders: openOrders = NO_ORDERS,
   fills: ownFills,
@@ -1107,9 +1129,32 @@ export function OpenAlgoChart({
     onLayout || !fx ? undefined : savedCurrency(fx),
   );
   const converted = currency !== undefined;
-  const position = converted ? undefined : heldPosition;
-  const orders = converted ? NO_ORDERS : openOrders;
-  const fills = converted ? undefined : ownFills;
+  // Set for the frame a picture to share is taken in: the account's lines
+  // and fills are off it, as on a converted chart.
+  const [sharing, setSharing] = useState(false);
+  const hidden = converted || sharing;
+  const position = hidden ? undefined : heldPosition;
+  const orders = hidden ? NO_ORDERS : openOrders;
+  const fills = hidden ? undefined : ownFills;
+  const shareTo = useRef(onShare);
+  shareTo.current = onShare;
+  useEffect(() => {
+    if (!sharing) return;
+    // Two frames: the effects below take the lines off, then the chart
+    // paints without them; the picture is taken after that.
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        const shot = widget && !widget.isDestroyed ? widget.chart.takeScreenshot() : undefined;
+        setSharing(false);
+        shareTo.current?.(shot);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [sharing, widget]);
   const analysis = converted ? undefined : ownAnalysis;
   // The studies, chart style and their settings live in the widget: this
   // redraws the toolbar and readout when they change.
@@ -1774,6 +1819,7 @@ export function OpenAlgoChart({
         onToggleFavoriteType={onToggleFavoriteType}
         replay={converted ? undefined : replay}
         onScreenshot={onScreenshot}
+        onShare={onShare && (() => setSharing(true))}
         compact={compact}
         tools={tools}
         drawn={drawn}

@@ -14,7 +14,8 @@ import { FIXED_SOUNDS, playSound, SOUNDS, type SoundId, type SoundKind } from ".
  * What a notification is about; each has its own settings and sound. Alerts
  * are split by where they come from, so each can sound different: the
  * trader's own market alerts, followed traders, the scans and watches, and
- * the Ideas page's levels.
+ * the Ideas page's levels. Quotes are a trading quote now and then
+ * (`useTradingQuotes`).
  */
 export const NOTE_TYPES = [
   "order",
@@ -24,6 +25,7 @@ export const NOTE_TYPES = [
   "trader",
   "scan",
   "idea",
+  "quote",
   "risk",
 ] as const;
 export type NoteType = (typeof NOTE_TYPES)[number];
@@ -65,6 +67,7 @@ export const DEFAULT_NOTE_SETTINGS: NoteSettings = {
     trader: { toast: true, desktop: true, sound: true },
     scan: { toast: true, desktop: true, sound: true },
     idea: { toast: true, desktop: true, sound: true },
+    quote: { toast: true, desktop: true, sound: false },
     risk: { toast: true, desktop: true, sound: true },
   },
   sounds: {
@@ -75,6 +78,7 @@ export const DEFAULT_NOTE_SETTINGS: NoteSettings = {
     trader: "marimba",
     scan: "pulse",
     idea: "chime",
+    quote: "bell",
     risk: "siren",
   },
 };

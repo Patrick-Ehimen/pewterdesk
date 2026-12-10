@@ -77,16 +77,57 @@ function describe(raw: unknown): CloudError {
   }
 }
 
-async function call<T>(command: string, args?: Record<string, unknown> | Uint8Array): Promise<T> {
+async function call<T>(
+  command: string,
+  args?: Record<string, unknown> | Uint8Array,
+  headers?: Record<string, string>,
+): Promise<T> {
   if (!isTauri()) throw new CloudError(t("error.noTauri"));
   try {
-    return await invoke<T>(command, args);
+    return await invoke<T>(command, args, headers ? { headers } : undefined);
   } catch (e) {
     throw describe(e);
   }
 }
 
+/** What a shared chart's page says about it, as Rust checked and stored it. */
+export interface ShareData {
+  venue: string;
+  market: string;
+  symbol: string;
+  interval: string;
+  width: number;
+  height: number;
+}
+
+/** A chart shared by link: anyone with `url` sees its picture. */
+export interface SharedChart {
+  id: string;
+  url: string;
+  data: ShareData;
+  /** When it was shared, as the store wrote it (ISO 8601). */
+  createdAt: string;
+}
+
 export const cloudClient = {
+  /**
+   * Shares a chart's picture (a PNG) by link, public to anyone who has it.
+   * The labels go as headers; Rust checks each and picks the id.
+   */
+  shareChart: (
+    png: Uint8Array,
+    label: { venue: string; market: string; symbol: string; interval: string },
+  ) =>
+    call<SharedChart>("cloud_share_chart", png, {
+      "x-pd-venue": label.venue,
+      "x-pd-market": label.market,
+      "x-pd-symbol": label.symbol,
+      "x-pd-interval": label.interval,
+    }),
+  /** The signed-in trader's shared charts, newest first. */
+  shares: () => call<SharedChart[]>("cloud_shares"),
+  /** Takes a shared chart down: its link shows nothing after. */
+  deleteShare: (id: string) => call<void>("cloud_delete_share", { id }),
   status: () => call<CloudStatus>("cloud_status"),
   sendCode: (email: string) => call<void>("cloud_send_code", { email }),
   verify: (email: string, code: string) => call<string>("cloud_verify", { email, code }),

@@ -10,9 +10,14 @@ import {
 } from "react";
 import {
   LuCheck,
+  LuChevronLeft,
+  LuChevronRight,
   LuCloud,
   LuCloudOff,
   LuHeading,
+  LuImage,
+  LuImageOff,
+  LuImagePlus,
   LuList,
   LuListChecks,
   LuListOrdered,
@@ -24,14 +29,23 @@ import {
   LuType,
   LuX,
 } from "react-icons/lu";
-import type { NotesSync } from "../../hooks/useNotes";
+import {
+  type NotesSync,
+  noteImageUrl,
+  removeNoteImage,
+  takeImages,
+  withImages,
+} from "../../hooks/useNotes";
 import {
   continueList,
   type Edit,
   type Format,
+  isEmptyNote,
   lineMark,
   MAX_NOTE,
+  MAX_NOTE_IMAGES,
   type Note,
+  type NoteImage,
   newNote,
   notePreview,
   noteTitle,
@@ -109,6 +123,125 @@ const FORMAT_KEYS: Record<string, Format> = {
   Digit7: "number",
   Digit9: "check",
 };
+
+/** A picture's `data:` URL once read; `null` when neither this machine nor the cloud has it. */
+function useImageUrl(img: NoteImage): string | null | undefined {
+  const [url, setUrl] = useState<string | null>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a path arriving (uploaded elsewhere) reads again
+  useEffect(() => {
+    let live = true;
+    setUrl(undefined);
+    noteImageUrl(img).then((u) => live && setUrl(u ?? null));
+    return () => {
+      live = false;
+    };
+  }, [img.id, img.path]);
+  return url;
+}
+
+function Thumb({
+  img,
+  onOpen,
+  onRemove,
+}: {
+  img: NoteImage;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
+  const url = useImageUrl(img);
+  return (
+    <li className="notes-thumb">
+      {url ? (
+        <button
+          type="button"
+          className="notes-thumb-open"
+          onClick={onOpen}
+          title={t("notepad.img.open")}
+        >
+          <img src={url} alt={t("notepad.img.alt")} />
+        </button>
+      ) : url === null ? (
+        <span className="notes-thumb-gone" title={t("notepad.img.missing")}>
+          <LuImageOff size={18} aria-hidden />
+        </span>
+      ) : (
+        <span className="pd-skel" role="status" aria-label={t("notepad.img.loading")} />
+      )}
+      <button
+        type="button"
+        className="notes-thumb-del"
+        aria-label={t("notepad.img.remove")}
+        title={t("notepad.img.remove")}
+        onClick={onRemove}
+      >
+        <LuX size={12} aria-hidden />
+      </button>
+    </li>
+  );
+}
+
+/** A note's picture full size, over the panel; arrows step through the others. */
+function Viewer({
+  images,
+  at,
+  onMove,
+  onClose,
+}: {
+  images: readonly NoteImage[];
+  at: number;
+  onMove: (at: number) => void;
+  onClose: () => void;
+}) {
+  const img = images[at];
+  const url = useImageUrl(img ?? { id: "", type: "png" });
+  const many = images.length > 1;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+      if (e.key === "ArrowLeft" && many) onMove((at - 1 + images.length) % images.length);
+      if (e.key === "ArrowRight" && many) onMove((at + 1) % images.length);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [at, images.length, many, onClose, onMove]);
+  if (!img) return null;
+  return (
+    <div className="notes-viewer" role="dialog" aria-modal="true" aria-label={t("notepad.img.alt")}>
+      <div className="notes-viewer-bar">
+        <span>{t("notepad.img.of", { n: at + 1, total: images.length })}</span>
+        <IconButton label={t("notepad.close")} onClick={onClose}>
+          <LuX size={ICON} aria-hidden />
+        </IconButton>
+      </div>
+      <div className="notes-viewer-pic">
+        {url ? <img src={url} alt={t("notepad.img.alt")} /> : <LuImageOff size={28} aria-hidden />}
+        {many && (
+          <>
+            <button
+              type="button"
+              className="notes-viewer-step prev"
+              aria-label={t("notepad.img.prev")}
+              onClick={() => onMove((at - 1 + images.length) % images.length)}
+            >
+              <LuChevronLeft size={18} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="notes-viewer-step next"
+              aria-label={t("notepad.img.next")}
+              onClick={() => onMove((at + 1) % images.length)}
+            >
+              <LuChevronRight size={18} aria-hidden />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function SyncState({ sync }: { sync: NotesSync }) {
   switch (sync.state) {
@@ -257,6 +390,14 @@ export function NotesPanel({
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
   const pendingCaret = useRef<number>(undefined);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [viewing, setViewing] = useState<number>();
+  const [imgNote, setImgNote] = useState<string>();
+  const [adding, setAdding] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  // The notes as they are now, for what finishes after an await.
+  const notesNow = useRef(notes);
+  notesNow.current = notes;
 
   const open = notes.find((n) => n.id === openId);
   // The note on screen; a fresh one until the first character is typed.
@@ -265,7 +406,9 @@ export function NotesPanel({
 
   // A note left empty is dropped when the panel moves on from it.
   const leave = () => {
-    if (open && open.text.trim() === "") onRemove(open.id);
+    if (open && isEmptyNote(open)) onRemove(open.id);
+    setViewing(undefined);
+    setImgNote(undefined);
   };
   const startNew = () => {
     leave();
@@ -345,6 +488,30 @@ export function NotesPanel({
     }
   };
 
+  /** Pictures from files, added to the note on screen. */
+  const addFiles = async (files: readonly File[]) => {
+    if (files.length === 0) return;
+    const target = note;
+    const room = MAX_NOTE_IMAGES - target.images.length;
+    if (room <= 0) return setImgNote(t("notepad.img.full", { n: MAX_NOTE_IMAGES }));
+    setAdding(true);
+    try {
+      const { images, refused } = await takeImages(files, room);
+      setImgNote(refused ? t("notepad.img.refused", { n: refused }) : undefined);
+      if (images.length === 0) return;
+      // The note as it is now: words may have been typed while the files were read.
+      const now = notesNow.current.find((n) => n.id === target.id) ?? target;
+      const next = withImages(now, images);
+      setDraft(next);
+      onSave(next);
+      setOpenId(next.id);
+    } finally {
+      setAdding(false);
+    }
+  };
+  const imageFiles = (list: FileList | null | undefined) =>
+    [...(list ?? [])].filter((f) => f.type.startsWith("image/"));
+
   const shown = useMemo(() => searchNotes(notes, query), [notes, query]);
   const chars = note.text.length;
 
@@ -404,7 +571,15 @@ export function NotesPanel({
               <li key={n.id} className={n.id === note.id ? "on" : undefined}>
                 <button type="button" className="notes-item" onClick={() => pick(n.id)}>
                   <b>{noteTitle(n.text) || t("notepad.untitled")}</b>
-                  <span>{notePreview(n.text) || " "}</span>
+                  <span>
+                    {n.images.length > 0 && (
+                      <span className="notes-item-pics">
+                        <LuImage size={11} aria-hidden />
+                        {n.images.length}
+                      </span>
+                    )}
+                    {notePreview(n.text) || " "}
+                  </span>
                   <small>{when(n.updatedAt)}</small>
                 </button>
                 <button
@@ -430,35 +605,99 @@ export function NotesPanel({
           )}
         </div>
       ) : (
-        <div className="notes-editor">
-          <div className="notes-shade" ref={shadeRef} aria-hidden="true">
-            <Highlight text={note.text} />
+        <section
+          className={`notes-body${dropping ? " dropping" : ""}`}
+          aria-label={t("notepad.title")}
+          onDragOver={(e) => {
+            if (![...e.dataTransfer.items].some((i) => i.kind === "file")) return;
+            e.preventDefault();
+            setDropping(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+          }}
+          onDrop={(e) => {
+            const files = imageFiles(e.dataTransfer.files);
+            setDropping(false);
+            if (files.length === 0) return;
+            e.preventDefault();
+            void addFiles(files);
+          }}
+        >
+          <div className="notes-editor">
+            <div className="notes-shade" ref={shadeRef} aria-hidden="true">
+              <Highlight text={note.text} />
+            </div>
+            <textarea
+              ref={areaRef}
+              className="notes-area"
+              value={note.text}
+              placeholder={t("notepad.placeholder")}
+              aria-label={t("notepad.title")}
+              spellCheck
+              onChange={(e) => write(e.target.value)}
+              onKeyDown={onKeyDown}
+              onPaste={(e) => {
+                // A pasted picture joins the note's pictures; text pastes as text.
+                const files = imageFiles(e.clipboardData.files);
+                if (files.length === 0) return;
+                e.preventDefault();
+                void addFiles(files);
+              }}
+              onScroll={(e) => {
+                if (shadeRef.current) shadeRef.current.scrollTop = e.currentTarget.scrollTop;
+              }}
+              onMouseUp={(e) => {
+                // A click on a checklist's box ticks it.
+                const area = e.currentTarget;
+                const at = area.selectionStart;
+                if (at !== area.selectionEnd) return;
+                const start = area.value.lastIndexOf("\n", at - 1) + 1;
+                const m = /^(\s*[-*]\s)\[[ xX]\]/.exec(area.value.slice(start));
+                if (!m) return;
+                const box = start + (m[1] ?? "").length;
+                if (at >= box && at <= box + 3) apply(toggleCheck(area.value, at));
+              }}
+            />
           </div>
-          <textarea
-            ref={areaRef}
-            className="notes-area"
-            value={note.text}
-            placeholder={t("notepad.placeholder")}
-            aria-label={t("notepad.title")}
-            spellCheck
-            onChange={(e) => write(e.target.value)}
-            onKeyDown={onKeyDown}
-            onScroll={(e) => {
-              if (shadeRef.current) shadeRef.current.scrollTop = e.currentTarget.scrollTop;
-            }}
-            onMouseUp={(e) => {
-              // A click on a checklist's box ticks it.
-              const area = e.currentTarget;
-              const at = area.selectionStart;
-              if (at !== area.selectionEnd) return;
-              const start = area.value.lastIndexOf("\n", at - 1) + 1;
-              const m = /^(\s*[-*]\s)\[[ xX]\]/.exec(area.value.slice(start));
-              if (!m) return;
-              const box = start + (m[1] ?? "").length;
-              if (at >= box && at <= box + 3) apply(toggleCheck(area.value, at));
-            }}
-          />
-        </div>
+          {note.images.length > 0 && (
+            <ul
+              className="notes-pics"
+              aria-label={t("notepad.img.count", { n: note.images.length })}
+            >
+              {note.images.map((img, i) => (
+                <Thumb
+                  key={img.id}
+                  img={img}
+                  onOpen={() => setViewing(i)}
+                  onRemove={() => {
+                    setViewing(undefined);
+                    if (open) removeNoteImage(open, img.id);
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+          {imgNote && (
+            <p className="notes-img-note" role="status">
+              {imgNote}
+            </p>
+          )}
+          {dropping && (
+            <div className="notes-drop" aria-hidden="true">
+              <LuImagePlus size={22} />
+              {t("notepad.img.drop")}
+            </div>
+          )}
+          {viewing !== undefined && (
+            <Viewer
+              images={note.images}
+              at={Math.min(viewing, note.images.length - 1)}
+              onMove={setViewing}
+              onClose={() => setViewing(undefined)}
+            />
+          )}
+        </section>
       )}
 
       <footer className="notes-foot">
@@ -501,6 +740,29 @@ export function NotesPanel({
                 ))}
               </span>
             )}
+            <IconButton
+              label={t("notepad.img.add")}
+              disabled={adding || note.images.length >= MAX_NOTE_IMAGES}
+              onClick={() => fileRef.current?.click()}
+            >
+              {adding ? (
+                <LuLoaderCircle size={15} aria-hidden className="notes-spin" />
+              ) : (
+                <LuImagePlus size={15} aria-hidden />
+              )}
+            </IconButton>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                void addFiles(files);
+              }}
+            />
             <IconButton
               label={t("notepad.format")}
               pressed={formatOpen}

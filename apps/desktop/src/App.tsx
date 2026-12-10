@@ -163,6 +163,7 @@ import { useThemeTransition } from "./hooks/useThemeTransition";
 import { realizedToday, useRealizedToday } from "./hooks/useTodayPnl";
 import { useTraderWatch } from "./hooks/useTraderWatch";
 import { useTradeSettings } from "./hooks/useTradeSettings";
+import { useTradingQuotes } from "./hooks/useTradingQuotes";
 import { useTradingRules } from "./hooks/useTradingRules";
 import { useTraySync } from "./hooks/useTraySync";
 import { useUpdates } from "./hooks/useUpdates";
@@ -1154,6 +1155,8 @@ export function App() {
   // Hold the right Option key, speak, let go: typed where the cursor is.
   const dictation = useDictation();
   useIdeaAlerts(ideas);
+  // A trading quote at least every 6 hours while the app runs.
+  useTradingQuotes();
   const ideasHere = useMemo(
     () =>
       selected

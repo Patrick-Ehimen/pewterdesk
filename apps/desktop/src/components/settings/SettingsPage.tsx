@@ -51,6 +51,7 @@ import {
   SectionHead,
   SettingRow,
 } from "./parts";
+import { QuotesDialog } from "./QuotesDialog";
 
 export type SettingsSection = SectionId;
 
@@ -316,6 +317,7 @@ function GeneralSection({ soundOn, onSound, confirmOrders, onConfirmOrders }: Se
  */
 function NotificationsSection({ onTestNotification }: SettingsPageProps) {
   const settings = useSyncExternalStore(subscribeNotes, currentNoteSettings);
+  const [quotesOpen, setQuotesOpen] = useState(false);
   return (
     <>
       <SectionHead
@@ -399,6 +401,12 @@ function NotificationsSection({ onTestNotification }: SettingsPageProps) {
           ))}
         </tbody>
       </table>
+      <SettingRow title={t("quotes.setting")} help={t("quotes.settingHelp")}>
+        <button type="button" className="settings-button" onClick={() => setQuotesOpen(true)}>
+          {t("quotes.seeAll")}
+        </button>
+      </SettingRow>
+      {quotesOpen && <QuotesDialog onClose={() => setQuotesOpen(false)} />}
       <SettingRow
         title={t("settings.notificationsTest")}
         help={t("settings.notificationsTestHelp")}

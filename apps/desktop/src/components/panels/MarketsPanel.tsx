@@ -50,6 +50,7 @@ import { loadViewPrefs, saveViewPrefs, spanFraction, type ViewPrefs } from "../.
 import type { ExpandMode } from "../../lib/workspace";
 import { FeedView } from "../FeedView";
 import { LoadingMark } from "../Splash";
+import { type ChartToShare, ShareChartDialog } from "../share/ShareChartDialog";
 import { type BoardAlerts, WatchlistBoard } from "../watchlist/WatchlistBoard";
 import { CoinOverview } from "./CoinOverview";
 import { HaltedChart } from "./HaltedChart";
@@ -177,6 +178,7 @@ export function MarketsPanel({
     });
   // Each tab's own settings (the settings button), remembered the same way.
   const [views, setViews] = useState(loadViewPrefs);
+  const [sharing, setSharing] = useState<ChartToShare>();
   const updateViews = (change: (v: ViewPrefs) => ViewPrefs) =>
     setViews((v) => {
       const next = change(v);
@@ -361,6 +363,15 @@ export function MarketsPanel({
                     favoriteTypes={prefs.favoriteChartTypes}
                     onToggleFavoriteType={toggleFavoriteType}
                     onScreenshot={(shot) => exportChartImage(shot, shotName)}
+                    onShare={(shot) =>
+                      setSharing({
+                        shot,
+                        venue,
+                        market: shown.id,
+                        symbol: shown.symbol,
+                        interval,
+                      })
+                    }
                     position={views.chart.levels ? position : undefined}
                     orders={views.chart.levels ? orders : undefined}
                     fills={views.chart.fills ? marketFills : undefined}
@@ -465,6 +476,7 @@ export function MarketsPanel({
           expanded={expanded !== undefined}
         />
       )}
+      {sharing && <ShareChartDialog chart={sharing} onClose={() => setSharing(undefined)} />}
     </>
   );
 }

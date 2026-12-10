@@ -597,8 +597,9 @@ discover it on their own. The reasoning behind the rules is in
   signing surface: nothing in it reaches the router, an account or a key. It
   holds what the trader writes (plan, playbooks, journal days, trade notes,
   the Ideas page's ideas - `ideas`, an id and its data, like a playbook -
-  PNG or JPEG screenshots), the notes panel's notes (`notes`, an id and
-  its text and times, like an idea), PewterDesk AI's chats (`ai_chats`: each one's
+  PNG or JPEG screenshots), the notes panel's notes (`notes`, an id and its text, pictures and times,
+  like an idea; the pictures in the `journal` bucket through the same
+  `cloud_upload`), PewterDesk AI's chats (`ai_chats`: each one's
   summary, messages, cited sources and the provider's transcript - which,
   with account access on, holds what the analyst read of the account; their
   own commands, `cloud_ai_chats` and the rest, the key checked, each part
@@ -627,6 +628,21 @@ discover it on their own. The reasoning behind the rules is in
   collection or a column the page can set, changing the host, or sending
   anything key-related or an account's access to it is a security-relevant
   change.
+  Shared charts (`shares`, the public `shares` bucket;
+  `cloud_share_chart`, `cloud_shares`, `cloud_delete_share`) are the one
+  thing in it anyone can read: a chart's picture and plain labels (venue,
+  market, symbol, interval, size - each checked in Rust; the PNG checked by
+  its header), under an id of ten random letters and digits Rust picks.
+  The chart takes the picture with the account's position, orders and
+  fills left off (`onShare` on `OpenAlgoChart`), and nothing goes up until
+  the trader presses Create link in `ShareChartDialog`, which says it's
+  public; Unshare deletes the image, then the row. The landing site's
+  `/x/<id>` (`apps/web/api/x.ts`, `_page.ts`, on Vercel with the project's
+  anon key) reads one share by its exact id through `shared_chart`, so
+  shares can't be listed, and serves plain HTML with no script, labels
+  escaped. Letting a share carry anything of the account's, listing shares
+  to anyone but their owner, or making anything else readable without
+  signing in is a security-relevant change.
 - `apps/desktop/src-tauri/src/updater.rs` - updates (`tauri-plugin-updater`,
   used from Rust only: the page holds none of its permissions). A release
   build checks this repository's latest GitHub release (`latest.json`, the
@@ -1434,7 +1450,14 @@ machine at once (`pd.notes`), signed in or not; signed in to PewterDesk
 Cloud (`notes`, behind the Plan page's sign-in) each is written there a
 moment later, and on sign-in the two copies merge (`mergeNotes`: the later
 change wins, a note deleted here stays deleted). An empty note is never
-written. Its strings are `notepad.*` (`locales/notes/en.ts`; `notes.*` is
+written. A note also keeps pictures (a goal, a chart; up to 20, PNG or
+JPEG up to 5 MB, checked by their bytes), shown in a strip under the text
+and full size on a click, added by the footer's button, a paste or a drop.
+Each is kept on this machine in IndexedDB (`lib/noteImages.ts`, as a `data:`
+URL, which the CSP allows), signed in or not; signed in, it goes up to the
+`journal` bucket and the note keeps the path Rust picked (`images` in the
+note's data), so another machine fetches it (`hooks/useNotes.ts`); a picture
+removed while signed out is deleted there on the next sign-in. Its strings are `notepad.*` (`locales/notes/en.ts`; `notes.*` is
 the notification centre's), English in every language until translated.
 It writes notes and nothing else: it places nothing and reads no account.
 
@@ -1494,10 +1517,16 @@ alert, a liquidation warning) goes through `notifyEvent` in
 event in the notification centre and delivers it where Settings >
 Notifications says (toast, desktop, sound; do not disturb holds back all but
 liquidation risk). Each kind (orders, fills, positions, alerts, followed
-traders, scans & watches, ideas, liquidation risk) has its own sound, picked
+traders, scans & watches, ideas, trading quotes, liquidation risk) has its own sound, picked
 in Settings from `SOUNDS` in `lib/sound.ts` (made on the spot, no files),
 with a volume for all of them (`pd.sound.volume`); a refusal, a cancel or a
-save keeps its own sound whatever its kind's is (`soundFor`). An alert set to show in the menu bar takes the tray
+save keeps its own sound whatever its kind's is (`soundFor`). Trading quotes (`quote`; `lib/tradingQuotes.ts`, `hooks/useTradingQuotes.ts`,
+words in `locales/quotes/en.ts`) show one at least every 6 hours while the
+app runs - on opening if 6 hours have gone since the last (`pd.quotes`), then
+every 6 hours - from a built-in set and the trader's own `> ` lines in their
+notes; never with the app quit. Sound off to start. Settings ›
+Notifications lists them all (`settings/QuotesDialog.tsx`): built-in ones
+can be hidden (`hidden` in `pd.quotes`), and one sent at once. An alert set to show in the menu bar takes the tray
 item's title for 20 seconds (`lib/trayFlash.ts`). Market alerts live in `packages/ui/src/lib/alerts.ts` and
 `hooks/useAlerts.ts`; they are checked in the app while it runs. With
 Settings > Advanced > Always on, `pdd` takes over the market-data ones once

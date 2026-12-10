@@ -1,0 +1,16 @@
+# What `vercel deploy` leaves out of the upload. Vercel builds only the
+# landing site (root directory apps/web) and installs dependencies itself, so
+# the Rust side, build output and local design files stay here.
+/target
+node_modules
+dist
+/design
+/crates
+/docs
+/tests
+/scripts
+/apps/desktop/src-tauri
+/apps/daemon/src
+/apps/cli/src
+.env*
+!.env.cloud.example
