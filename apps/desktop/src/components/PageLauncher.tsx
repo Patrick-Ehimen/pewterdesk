@@ -1,4 +1,4 @@
-import { t } from "@pewterdesk/ui";
+import { onWidthChange, t, touchFirst } from "@pewterdesk/ui";
 import {
   type KeyboardEvent,
   useCallback,
@@ -82,7 +82,9 @@ export function PageLauncher({ page, onChange }: { page: Page; onChange: (p: Pag
     const left = Math.max(GAP, Math.min(button.left, window.innerWidth - panel.width - GAP));
     setPosition({ top: button.bottom + GAP, left });
     setLit(page);
-    searchRef.current?.focus();
+    // On a touch screen focusing the search would bring up the keyboard over
+    // the menu: it's there to tap into.
+    if (!touchFirst()) searchRef.current?.focus();
   }, [open, page]);
 
   useEffect(() => {
@@ -91,12 +93,12 @@ export function PageLauncher({ page, onChange }: { page: Page; onChange: (p: Pag
       const target = e.target as Node;
       if (!panelRef.current?.contains(target) && !buttonRef.current?.contains(target)) close(false);
     };
-    const gone = () => close(false);
     document.addEventListener("pointerdown", away);
-    window.addEventListener("resize", gone);
+    // The keyboard only changes the height: the menu stays open to type in.
+    const stop = onWidthChange(() => close(false));
     return () => {
       document.removeEventListener("pointerdown", away);
-      window.removeEventListener("resize", gone);
+      stop();
     };
   }, [open, close]);
 

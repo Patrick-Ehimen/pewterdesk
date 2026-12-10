@@ -118,10 +118,32 @@ export const PRESETS: readonly SavedLayout[] = [
       place("positions", 0, 24, 24, 10),
     ],
   },
+  {
+    // A tablet's (design/screens/111): the chart takes the screen, the
+    // ticket keeps a column with the account under it, and the positions
+    // sit under the chart. No order book: the chart has a depth tab. The
+    // chart's full view (112) is one tap away, with buy and sell over it.
+    name: "Tablet",
+    // The chart runs nearly to the foot of the window, the top of the
+    // positions showing below it; the workspace scrolls to the rest, as
+    // panels can't be dragged or resized by touch.
+    layout: [
+      bar(19),
+      place("markets", 0, 2, 19, 20),
+      place("positions", 0, 22, 19, 10),
+      place("trade", 19, 0, 5, 22),
+      place("account", 19, 22, 5, 10),
+    ],
+  },
 ];
 
 // biome-ignore lint/style/noNonNullAssertion: PRESETS is a non-empty literal
 export const DEFAULT_PRESET = PRESETS[0]!;
+// biome-ignore lint/style/noNonNullAssertion: it's in the list above
+export const TABLET_PRESET = PRESETS.find((p) => p.name === "Tablet")!;
+
+/** The layout a fresh workspace starts on: the Tablet one on a tablet. */
+export const defaultPreset = (tablet: boolean) => (tablet ? TABLET_PRESET : DEFAULT_PRESET);
 
 /**
  * Earlier versions of the Default preset. A stored layout that still matches
@@ -194,8 +216,37 @@ export function upgradeDefault(layout: Layout): Layout {
   return PREVIOUS_DEFAULTS.some((old) => sameLayout(old, layout)) ? DEFAULT_PRESET.layout : layout;
 }
 
-export function initialWorkspace(): WorkspaceState {
-  return { layout: DEFAULT_PRESET.layout, active: DEFAULT_PRESET.name, saved: [] };
+export function initialWorkspace(tablet = false): WorkspaceState {
+  const preset = defaultPreset(tablet);
+  return { layout: preset.layout, active: preset.name, saved: [] };
+}
+
+/** Earlier versions of the Tablet preset, upgraded the same way as Default's. */
+const PREVIOUS_TABLETS: readonly Layout[] = [
+  [
+    bar(19),
+    place("markets", 0, 2, 19, 16),
+    place("positions", 0, 18, 19, 6),
+    place("trade", 19, 0, 5, 16),
+    place("account", 19, 16, 5, 8),
+  ],
+];
+
+/**
+ * On a tablet, a workspace still on an untouched Default (or an earlier
+ * Tablet layout) moves to the current Tablet one; a changed or other
+ * layout is left as it is.
+ */
+function toTablet(state: WorkspaceState): WorkspaceState {
+  const untouched =
+    state.active === DEFAULT_PRESET.name &&
+    sameLayout(state.layout, fillGaps(DEFAULT_PRESET.layout));
+  const oldTablet =
+    state.active === TABLET_PRESET.name &&
+    PREVIOUS_TABLETS.some((old) => sameLayout(state.layout, fillGaps(old)));
+  return untouched || oldTablet
+    ? { ...state, layout: TABLET_PRESET.layout, active: TABLET_PRESET.name }
+    : state;
 }
 
 /** Whether a panel of `kind` is in `layout`. */
@@ -335,8 +386,8 @@ export function sanitizeLayout(raw: unknown): Layout {
   return layout;
 }
 
-export function sanitizeWorkspace(raw: unknown): WorkspaceState {
-  const fallback = initialWorkspace();
+export function sanitizeWorkspace(raw: unknown, tablet = false): WorkspaceState {
+  const fallback = initialWorkspace(tablet);
   if (typeof raw !== "object" || raw === null) return fallback;
   const { layout, active, saved } = raw as Record<string, unknown>;
   const savedLayouts: SavedLayout[] = Array.isArray(saved)
@@ -347,11 +398,12 @@ export function sanitizeWorkspace(raw: unknown): WorkspaceState {
       )
     : [];
   const current = sanitizeLayout(layout);
-  return {
+  const state = {
     layout: current.length > 0 ? upgradeDefault(fillGaps(withStatsBar(current))) : fallback.layout,
     active: typeof active === "string" ? active : fallback.active,
     saved: savedLayouts,
   };
+  return tablet ? toTablet(state) : state;
 }
 
 /** Whether `name` is one of the user's own layouts (not a built-in one). */

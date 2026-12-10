@@ -1706,6 +1706,9 @@ export const messages: Messages = {
   "preset.Developer": "Desarrollador",
   "preset.Swing": "Swing",
   "preset.Fundamental": "Fundamental",
+  "preset.Tablet": "Tableta",
+  "preset.Tablet.desc":
+    "El gráfico ocupa la pantalla, el ticket una columna y las posiciones van bajo el gráfico.",
   "preset.Default.desc":
     "Gráfico y libro uno junto al otro, la boleta a la derecha, posiciones y cuenta debajo.",
   "preset.Scalping.desc":

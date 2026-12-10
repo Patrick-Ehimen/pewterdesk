@@ -1626,6 +1626,8 @@ export const messages: Messages = {
   "preset.Developer": "开发者",
   "preset.Swing": "波段",
   "preset.Fundamental": "基本面",
+  "preset.Tablet": "平板",
+  "preset.Tablet.desc": "图表占满屏幕，下单面板在右侧一列，持仓在图表下方。",
   "preset.Default.desc": "图表与盘口并排，右侧下单面板，下方为持仓和账户。",
   "preset.Scalping.desc": "左侧盘口便于快速下单，旁边是图表，账户和持仓就在附近。",
   "preset.Developer.desc": "图表旁的命令行：下单、平仓和撤单都靠输入。",

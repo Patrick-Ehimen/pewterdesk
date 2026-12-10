@@ -473,3 +473,4 @@ export {
   toastError,
 } from "./lib/toasts";
 export { type ExitKind, exitMove } from "./lib/tradeMarks";
+export { onWidthChange, touchFirst } from "./lib/viewport";

@@ -1677,6 +1677,8 @@ export const messages: Messages = {
   "preset.Developer": "開発者",
   "preset.Swing": "スイング",
   "preset.Fundamental": "ファンダメンタル",
+  "preset.Tablet": "タブレット",
+  "preset.Tablet.desc": "チャートが画面を占め、注文パネルは右の列に、ポジションはチャートの下に。",
   "preset.Default.desc": "チャートと板を並べ、右に注文パネル、その下にポジションと口座。",
   "preset.Scalping.desc": "左に板を置いて素早く発注、隣にチャート、口座とポジションも近くに。",
   "preset.Developer.desc": "チャートの横にコマンドライン：注文・決済・取消は入力で。",

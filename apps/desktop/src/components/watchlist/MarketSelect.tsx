@@ -1,5 +1,5 @@
 import type { Market } from "@pewterdesk/core";
-import { TokenIcon, t } from "@pewterdesk/ui";
+import { onWidthChange, TokenIcon, t, touchFirst } from "@pewterdesk/ui";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LuCheck, LuChevronDown, LuSearch } from "react-icons/lu";
 
@@ -107,11 +107,12 @@ export function MarketSelect({
       if (!listRef.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("resize", onMove);
+    // Not the keyboard, which changes only the height.
+    const stop = onWidthChange(() => setOpen(false));
     document.addEventListener("scroll", onMove, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("resize", onMove);
+      stop();
       document.removeEventListener("scroll", onMove, true);
     };
   }, [open]);
@@ -177,7 +178,7 @@ export function MarketSelect({
               placeholder={t("wl.searchMarkets")}
               value={query}
               // biome-ignore lint/a11y/noAutofocus: the menu opens to type into it
-              autoFocus
+              autoFocus={!touchFirst()}
               aria-controls={listId}
               aria-activedescendant={found[active] ? `${listId}-${active}` : undefined}
               onChange={(e) => {

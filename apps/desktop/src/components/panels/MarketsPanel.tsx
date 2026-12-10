@@ -26,9 +26,10 @@ import {
   type ReplayProgress,
   Tabs,
   t,
+  touchFirst,
 } from "@pewterdesk/ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { LuFullscreen, LuMaximize2, LuMinimize2, LuShrink } from "react-icons/lu";
+import { LuFullscreen, LuMaximize2, LuMinimize2, LuPercent, LuShrink } from "react-icons/lu";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
 import {
   type Feed,
@@ -271,9 +272,22 @@ export function MarketsPanel({
   // Filling the workspace, the price chart takes all of it: the tab rows
   // (and the panel's title) give way, their buttons going to its toolbar.
   const filling = expanded === "full" && tab === "chart" && chartKind === "standard";
+  // On a touch screen the chart keeps its height: the Standard / Funding
+  // row folds into one button among the tools.
+  const [compact] = useState(touchFirst);
   const panelTools = (
     <div className="pd-panel-tools">
       {fundingChart && resolutionPicker}
+      {compact && tab === "chart" && (
+        <IconButton
+          className="pd-kebab"
+          label={t("chart.funding")}
+          pressed={chartKind === "funding"}
+          onClick={() => setChartKind(chartKind === "funding" ? "standard" : "funding")}
+        >
+          <LuPercent size={15} aria-hidden />
+        </IconButton>
+      )}
       <ViewSettings view={tab} prefs={views} onChange={updateViews} />
       <IconButton
         className="pd-kebab"
@@ -321,7 +335,7 @@ export function MarketsPanel({
       {tab === "chart" ? (
         // The quick trade bar is kept inside this (see App).
         <div className="app-fill" data-quick-trade-area data-chart-fill={filling || undefined}>
-          {!filling && (
+          {!filling && !compact && (
             <Tabs
               variant="sub"
               label={t("chart.kind")}

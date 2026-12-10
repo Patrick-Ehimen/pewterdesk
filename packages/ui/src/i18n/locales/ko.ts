@@ -1668,6 +1668,8 @@ export const messages: Messages = {
   "preset.Developer": "개발자",
   "preset.Swing": "스윙",
   "preset.Fundamental": "펀더멘털",
+  "preset.Tablet": "태블릿",
+  "preset.Tablet.desc": "차트가 화면을 채우고, 주문 패널은 오른쪽 열에, 포지션은 차트 아래에.",
   "preset.Default.desc": "차트와 호가창을 나란히, 오른쪽에 주문 패널, 아래에 포지션과 계정.",
   "preset.Scalping.desc": "빠른 진입을 위해 왼쪽에 호가창, 옆에 차트, 계정과 포지션은 가까이.",
   "preset.Developer.desc": "차트 옆에 명령줄: 주문, 청산, 취소를 입력으로.",

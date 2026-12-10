@@ -344,6 +344,14 @@
   display: none;
 }
 
+/* A touch screen can't drag panels by their titles, so outside editing the
+   chart's title row gives its room to the chart: its tabs say what it is. */
+@media (pointer: coarse) {
+  .ws:not([data-editing]) .ws-panel[data-kind="markets"] > .ws-panel-frame > .ws-panel-head {
+    display: none;
+  }
+}
+
 /* Editing on an upright tablet: the layout is stacked to fit (narrowLayout),
    so it can't be moved there; this says to turn the screen. */
 .ws-narrow-note {

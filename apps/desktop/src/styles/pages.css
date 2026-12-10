@@ -318,6 +318,17 @@
   gap: 10px;
   overflow: hidden;
 }
+/* An upright tablet: the feed and the headline side by side, the sources
+   in a row under both. NARROW_WIDTH in lib/workspace.ts. */
+@media (max-width: 959px) {
+  .news {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 30%);
+  }
+  .news > .news-side {
+    grid-column: 1 / -1;
+  }
+}
 .news-panel {
   display: flex;
   flex-direction: column;

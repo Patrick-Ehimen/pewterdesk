@@ -81,7 +81,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { LuPlus, LuWallet, LuX } from "react-icons/lu";
-import { appClient } from "./api/appClient";
+import { appClient, isTablet } from "./api/appClient";
 import { blockText, venueClient } from "./api/venueClient";
 import { AboutDialog } from "./components/about/AboutDialog";
 import { BacktestPage } from "./components/backtest/BacktestPage";
@@ -266,7 +266,7 @@ import { flashTray } from "./lib/trayFlash";
 import { isVenue, loadVenue, saveVenue, VENUE_IDS, VENUES } from "./lib/venues";
 import {
   addPanel,
-  DEFAULT_PRESET,
+  defaultPreset,
   type ExpandMode,
   fillGaps,
   isChanged,
@@ -2422,8 +2422,8 @@ export function App() {
             onResetLayout={() =>
               setWorkspace((w) => ({
                 ...w,
-                layout: DEFAULT_PRESET.layout,
-                active: DEFAULT_PRESET.name,
+                layout: defaultPreset(isTablet).layout,
+                active: defaultPreset(isTablet).name,
               }))
             }
             activeLayout={workspace.active}

@@ -1692,6 +1692,8 @@ export const messages: Messages = {
   "preset.Developer": "Разработчик",
   "preset.Swing": "Свинг",
   "preset.Fundamental": "Фундаментальная",
+  "preset.Tablet": "Планшет",
+  "preset.Tablet.desc": "График занимает экран, тикет — колонку справа, позиции — под графиком.",
   "preset.Default.desc": "График и стакан рядом, тикет справа, позиции и счёт под ними.",
   "preset.Scalping.desc":
     "Стакан слева для быстрых входов, график рядом, счёт и позиции под рукой.",

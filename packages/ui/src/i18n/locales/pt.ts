@@ -1695,6 +1695,9 @@ export const messages: Messages = {
   "preset.Developer": "Desenvolvedor",
   "preset.Swing": "Swing",
   "preset.Fundamental": "Fundamental",
+  "preset.Tablet": "Tablet",
+  "preset.Tablet.desc":
+    "O gráfico ocupa a tela, o boleto fica numa coluna e as posições sob o gráfico.",
   "preset.Default.desc":
     "Gráfico e livro lado a lado, o boleto à direita, posições e conta embaixo.",
   "preset.Scalping.desc":

@@ -966,18 +966,29 @@ first way to connect a wallet there. Always on (`pdd`) says it isn't
 available. `android_tls.rs` sets up the certificate checks before anything
 connects: Android's own verifier for reqwest (its Kotlin half is in the
 Gradle project) and the system's root store for the websockets - changing
-it is a security-relevant change. Below 960px wide (a tablet held upright)
+it is a security-relevant change. A tablet starts on the Tablet layout (`TABLET_PRESET` in `lib/workspace.ts`,
+after `design/screens/111`: the chart wide and nearly the window's
+height, the ticket and account in a column, positions just below the chart,
+scrolled to - panels can't be dragged by touch), and an untouched Default
+(or earlier Tablet layout) moves to it. On a touch screen the chart keeps
+its height: its panel title hides outside editing, Standard / Funding is one
+button among its tools, and openalgo-charts' phone controls (a Draw row, no
+rail), which it would turn on for a short chart, stay off (`mobile: "never"`).
+A touch screen's Screener keeps most of a screen's height for its table,
+the page scrolling to it. Below 960px wide (a tablet held upright)
 the workspace shows `narrowLayout` (`lib/workspace.ts`): the layout stacked
-to fit, never saved, with editing off; the header takes two rows.
+to fit, never saved, with editing off; the header takes two rows (tabs and
+actions, then the venues and the market), and News puts its sources under
+the feed and the headline.
 Android draws apps edge to edge, so `MainActivity.kt` pads the page by the
 system bars, the display cutout and the keyboard, and paints the strips
 behind the bars in the theme's `--pd-bg`, which the page passes to its one
 JavaScript hook (`PewterDeskBars.set`, a `#rrggbb` colour and nothing else;
-`syncWindowBackground` in `hooks/useAppearance.ts`). A touch drag on a chart
-with auto-fit on pans time only: openalgo-charts would pan the price axis on
-any vertical wobble and switch auto-fit off, so `vite.config.ts` changes that
-one condition as the library loads, and stops the build if a new version
-moves it. The launcher icon is the brand icon (`mipmap-*`, adaptive on
+`syncWindowBackground` in `hooks/useAppearance.ts`). A touch drag or pinch
+on a chart with auto-fit on moves time only: openalgo-charts would pan the
+price axis on any vertical wobble (a pinch's midpoint always wobbles) and
+switch auto-fit off, so `vite.config.ts` changes those two conditions as
+the library loads, and stops the build if a new version moves them. The launcher icon is the brand icon (`mipmap-*`, adaptive on
 `#111110`, the icon's own fill): `tauri icon` makes Android's on white, so
 after regenerating them put `values/ic_launcher_background.xml` back.
 

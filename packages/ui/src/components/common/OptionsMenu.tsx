@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { LuChevronDown } from "react-icons/lu";
+import { onWidthChange } from "../../lib/viewport";
 import { IconButton } from "./IconButton";
 
 export interface MenuOption<V extends string> {
@@ -130,11 +131,12 @@ export function OptionsMenu<V extends string>({
     };
     const onMove = () => close(false);
     document.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("resize", onMove);
+    // Not the on-screen keyboard, which changes only the height.
+    const stop = onWidthChange(onMove);
     window.addEventListener("scroll", onMove, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("resize", onMove);
+      stop();
       window.removeEventListener("scroll", onMove, true);
     };
   }, [open, close]);

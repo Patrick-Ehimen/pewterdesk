@@ -162,6 +162,7 @@ export function WorkspaceGrid({
               <section
                 key={p.i}
                 className="ws-panel"
+                data-kind={kind}
                 data-expanded={(area && p.i === expanded?.id) || undefined}
                 data-covered={area?.hidden.includes(p.i) || undefined}
                 aria-label={panelTitle(kind)}

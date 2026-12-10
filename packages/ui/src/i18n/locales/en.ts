@@ -1637,6 +1637,9 @@ export const en = {
   "preset.Developer": "Developer",
   "preset.Swing": "Swing",
   "preset.Fundamental": "Fundamental",
+  "preset.Tablet": "Tablet",
+  "preset.Tablet.desc":
+    "The chart takes the screen, the ticket keeps a column, positions sit under the chart.",
   "preset.Default.desc":
     "Chart and book side by side, the ticket on the right, positions and account under them.",
   "preset.Scalping.desc":

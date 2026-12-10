@@ -17,6 +17,7 @@ import {
   sanitizeLayout,
   sanitizeWorkspace,
   saveAs,
+  TABLET_PRESET,
   upgradeDefault,
   withLayout,
   withStatsBar,
@@ -397,5 +398,48 @@ describe("expandedArea", () => {
       hidden: [],
     });
     expect(expandedArea(alone, "nope", "wide")).toBeUndefined();
+  });
+});
+
+describe("the tablet's default", () => {
+  const stored = (layout: typeof DEFAULT_PRESET.layout, active: string) =>
+    JSON.parse(JSON.stringify({ layout, active, saved: [] }));
+
+  it("starts a fresh tablet on the Tablet layout, and a desktop on Default", () => {
+    expect(initialWorkspace(true).active).toBe("Tablet");
+    expect(initialWorkspace(true).layout).toEqual(TABLET_PRESET.layout);
+    expect(initialWorkspace().active).toBe(DEFAULT_PRESET.name);
+  });
+
+  it("moves an untouched Default to the Tablet layout, on a tablet only", () => {
+    const raw = stored(DEFAULT_PRESET.layout, DEFAULT_PRESET.name);
+    expect(sanitizeWorkspace(raw, true).active).toBe("Tablet");
+    expect(sanitizeWorkspace(raw, true).layout).toEqual(TABLET_PRESET.layout);
+    expect(sanitizeWorkspace(raw).active).toBe(DEFAULT_PRESET.name);
+  });
+
+  it("moves the first Tablet layout, untouched, to the current one", () => {
+    const first = [
+      { i: STATS_BAR_ID, x: 0, y: 0, w: 19, h: STATS_BAR_ROWS },
+      { i: "markets:markets", x: 0, y: 2, w: 19, h: 16 },
+      { i: "positions:positions", x: 0, y: 18, w: 19, h: 6 },
+      { i: "trade:trade", x: 19, y: 0, w: 5, h: 16 },
+      { i: "account:account", x: 19, y: 16, w: 5, h: 8 },
+    ];
+    expect(sanitizeWorkspace(stored(first, "Tablet"), true).layout).toEqual(TABLET_PRESET.layout);
+  });
+
+  it("gives the chart nearly the whole window, positions just below", () => {
+    const chart = TABLET_PRESET.layout.find((p) => panelKindOf(p.i) === "markets");
+    const positions = TABLET_PRESET.layout.find((p) => panelKindOf(p.i) === "positions");
+    expect((chart?.y ?? 0) + (chart?.h ?? 0)).toBeGreaterThanOrEqual(GRID.rows - 2);
+    expect(positions?.y ?? GRID.rows).toBeLessThan(GRID.rows);
+  });
+
+  it("leaves a changed Default, or another layout, as it is", () => {
+    const changed = DEFAULT_PRESET.layout.filter((p) => panelKindOf(p.i) !== "orderBook");
+    expect(sanitizeWorkspace(stored(changed, DEFAULT_PRESET.name), true).active).toBe("Default");
+    const scalping = PRESETS.find((p) => p.name === "Scalping")?.layout ?? [];
+    expect(sanitizeWorkspace(stored(scalping, "Scalping"), true).active).toBe("Scalping");
   });
 });

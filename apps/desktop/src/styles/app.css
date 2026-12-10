@@ -128,25 +128,42 @@ body {
   border: 1px solid var(--pd-border);
   border-radius: 8px;
 }
-/* An upright tablet: the venues and the Live / Paper switch drop to a
-   second row (after the line the ::after breaks), so the tabs, the market
-   and the actions keep the first. NARROW_WIDTH in lib/workspace.ts. */
+/* An upright tablet (design/screens/113): two rows, broken by the
+   ::after. The first has the logo, the tabs (which give way, scrolling) and
+   the actions at its end; the second the venue and Live / Paper switch,
+   with the market at its end. NARROW_WIDTH in lib/workspace.ts. */
 @media (max-width: 959px) {
   .app-header {
     flex-wrap: wrap;
     row-gap: 6px;
+    column-gap: 8px;
   }
   .app-header::after {
     content: "";
     order: 1;
     flex-basis: 100%;
   }
-  .app-header .venue-switch,
-  .app-header .paper-switch {
+  .app-header > .app-tabs {
+    flex: 1 1 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .app-header > .app-actions {
+    flex: none;
+    margin-left: auto;
+  }
+  .app-header > .venue-switch,
+  .app-header > .paper-switch,
+  .app-header > .app-spacer,
+  .app-header > .app-market-pill {
     order: 2;
   }
   .app-logo-button {
     margin-right: 0;
+    padding: 4px 2px;
+  }
+  .app-logo {
+    height: 26px;
   }
 }
 .app-logo-button {
@@ -4694,6 +4711,15 @@ button.coin-chip:hover {
   flex-direction: column;
   gap: 8px;
   min-height: 0;
+}
+/* A touch screen is short beside a desktop's: the cards and chips would
+   leave the table no height. It keeps most of a screen's, and the page
+   scrolls down to it. */
+@media (pointer: coarse) {
+  .screener-body {
+    flex: none;
+    min-height: 82vh;
+  }
 }
 .screener-meta {
   font-size: 12.5px;

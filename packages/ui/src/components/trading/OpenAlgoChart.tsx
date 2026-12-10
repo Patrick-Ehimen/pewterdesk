@@ -93,6 +93,7 @@ import {
   levelLabel,
   tradeLevels,
 } from "../../lib/tradeMarks";
+import { touchFirst } from "../../lib/viewport";
 import type { ProfileRow } from "../../lib/volumeProfile";
 import { ChartColors } from "./ChartColors";
 import { ChartCurrency } from "./ChartCurrency";
@@ -1252,6 +1253,10 @@ export function OpenAlgoChart({
       locale: "en-US",
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       axisChrome: { barCountdown: true },
+      // The library's phone controls (a Draw row under the chart, no rail)
+      // also switch on for a short chart on a touch screen: a tablet on its
+      // side, which has room for the desktop's.
+      mobile: touchFirst() ? "never" : "auto",
       branding: false,
       // Bare letters stay the app's own hotkeys, not the chart's symbol entry.
       typingNavigation: false,

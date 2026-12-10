@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isTablet } from "../api/appClient";
 import { initialWorkspace, sanitizeWorkspace, type WorkspaceState } from "../lib/workspace";
 
 const STORAGE_KEY = "pd.workspace.v1";
@@ -8,9 +9,9 @@ const STORAGE_KEY = "pd.workspace.v1";
 function load(): WorkspaceState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? sanitizeWorkspace(JSON.parse(raw)) : initialWorkspace();
+    return raw ? sanitizeWorkspace(JSON.parse(raw), isTablet) : initialWorkspace(isTablet);
   } catch {
-    return initialWorkspace();
+    return initialWorkspace(isTablet);
   }
 }
 
