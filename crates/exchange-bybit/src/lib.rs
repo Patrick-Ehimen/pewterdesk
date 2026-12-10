@@ -113,7 +113,7 @@ impl Rest {
             .query(query)
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
         // 403 is how Bybit answers a client over its IP rate limit.
         if matches!(status.as_u16(), 403 | 429) {
@@ -241,7 +241,7 @@ impl Rest {
                         "the connection dropped after sending; check your open orders before trying again".into(),
                     )
                 } else {
-                    VenueError::Network(e.without_url().to_string())
+                    VenueError::Network(pewterdesk_core::error_chain(&e.without_url()))
                 }
             })?;
         let status = response.status();
@@ -622,7 +622,7 @@ impl BybitAdapter {
             .get(url)
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
         if status.is_server_error() || status.as_u16() == 429 {
             return Err(VenueError::Network(format!(
@@ -644,7 +644,7 @@ impl BybitAdapter {
         let body = response
             .bytes()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         Ok(icons::as_svg(content_type.as_deref(), &body))
     }
 

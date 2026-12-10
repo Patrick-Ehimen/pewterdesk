@@ -70,10 +70,16 @@ export function ConnectionBanner({ venue, connection }: { venue: string; connect
       <p className="app-banner-text">
         <strong>{t(copy.title, { venue })}</strong>
         {/* A venue's refusal is said in its own words: "couldn't load" tells
-            nobody what to do about it. The rest keep theirs on hover. */}
+            nobody what to do about it. The rest say what failed after their
+            plain words, in sight: a touch screen has no hover to read it. */}
         <span title={messages[0]}>
           {kind === "venue" && messages[0] ? messages[0] : t(copy.body, { venue })}
         </span>
+        {kind !== "venue" && kind !== "offline" && messages[0] && (
+          <span className="app-banner-detail" title={messages[0]}>
+            {messages[0]}
+          </span>
+        )}
       </p>
       <button
         type="button"

@@ -168,7 +168,7 @@ async fn answer(response: reqwest::Response) -> Result<Value, VenueError> {
     let body = response
         .text()
         .await
-        .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+        .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
     let envelope: wire::Envelope = serde_json::from_str(&body)
         .map_err(|_| VenueError::Network(format!("BloFin API returned {status}")))?;
     if envelope.code != "0" {
@@ -197,7 +197,7 @@ impl Rest {
             .get(url)
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         answer(response).await
     }
 
@@ -245,7 +245,7 @@ impl Rest {
             if writes && !e.is_connect() {
                 VenueError::Network(UNKNOWN_FATE.into())
             } else {
-                VenueError::Network(e.without_url().to_string())
+                VenueError::Network(pewterdesk_core::error_chain(&e.without_url()))
             }
         })?;
         answer(response).await

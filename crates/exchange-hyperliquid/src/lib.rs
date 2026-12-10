@@ -182,7 +182,7 @@ async fn post_info<T: DeserializeOwned>(
         .json(&request)
         .send()
         .await
-        .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+        .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
 
     let status = response.status();
     if status.is_client_error() && status.as_u16() != 429 {
@@ -286,7 +286,7 @@ impl HyperliquidAdapter {
             }))
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
         response
             .json()
@@ -305,7 +305,7 @@ impl HyperliquidAdapter {
             .get(format!("{}/coins/{name}.svg", self.endpoints.assets))
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
         if status.is_server_error() || status.as_u16() == 429 {
             return Err(VenueError::Network(format!(
@@ -327,7 +327,7 @@ impl HyperliquidAdapter {
         let body = response
             .bytes()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         Ok(icons::as_svg(content_type.as_deref(), &body))
     }
 
@@ -384,7 +384,7 @@ impl HyperliquidAdapter {
             }))
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
         let body: Value = response
             .json()

@@ -159,7 +159,7 @@ impl Rest {
             .query(query)
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
 
         let status = response.status();
         // 429 is a rate limit; 418 is Aster's ban for ignoring one.
@@ -205,7 +205,7 @@ impl Rest {
             .request(method, format!("{}{path}?{query}", self.base))
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
         if matches!(status.as_u16(), 418 | 429) {
             return Err(VenueError::Network(format!("rate limited ({status})")));
@@ -487,7 +487,7 @@ impl AsterAdapter {
             .form(&approval.form(signature))
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
         if status.is_client_error() {
@@ -562,7 +562,7 @@ impl AsterAdapter {
             .json(&serde_json::json!({}))
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         if !response.status().is_success() {
             return Err(VenueError::Network(format!(
                 "logo list returned {}",
@@ -589,7 +589,7 @@ impl AsterAdapter {
             .get(url)
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
         if status.is_server_error() || status.as_u16() == 429 {
             return Err(VenueError::Network(format!(
@@ -606,7 +606,7 @@ impl AsterAdapter {
         let body = response
             .bytes()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         Ok(icons::as_svg(&body))
     }
 }

@@ -8,10 +8,12 @@ mod adapter;
 mod algo;
 mod candles;
 mod domain;
+mod error_text;
 mod keys;
 
 pub use adapter::{ExchangeAdapter, VenueError};
 pub use algo::*;
 pub use candles::{group_months, MonthGroups};
 pub use domain::*;
+pub use error_text::error_chain;
 pub use keys::{KeyError, KeySource};

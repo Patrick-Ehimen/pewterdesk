@@ -158,7 +158,7 @@ async fn answer<T: DeserializeOwned>(
     let body = response
         .text()
         .await
-        .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+        .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
     if !status.is_success() {
         if let Ok(e) = serde_json::from_str::<auth::ApiError>(&body) {
             if e.code == -1007 {
@@ -212,7 +212,7 @@ impl Rest {
             .query(query)
             .send()
             .await
-            .map_err(|e| VenueError::Network(e.without_url().to_string()))?;
+            .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         answer(response, false).await
     }
 
@@ -278,7 +278,7 @@ impl Rest {
                 if writes && !e.is_connect() {
                     VenueError::Network(UNKNOWN_FATE.into())
                 } else {
-                    VenueError::Network(e.without_url().to_string())
+                    VenueError::Network(pewterdesk_core::error_chain(&e.without_url()))
                 }
             })?;
         answer(response, writes).await
