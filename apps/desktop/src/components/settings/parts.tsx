@@ -1,5 +1,5 @@
 import { type MenuOption, t } from "@pewterdesk/ui";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 /** A section's heading and one-line intro. */
 export function SectionHead({ title, description }: { title: string; description: string }) {
@@ -53,7 +53,7 @@ export function ChoiceCards<V extends string>({
 }) {
   const name = useId();
   return (
-    <fieldset className="settings-cards" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+    <fieldset className="settings-cards" style={{ "--cols": columns } as CSSProperties}>
       <legend className="pd-visually-hidden">{legend}</legend>
       {options.map((option) => (
         <label

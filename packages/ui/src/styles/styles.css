@@ -2323,6 +2323,11 @@ input {
 .pd-oachart-legend:hover .pd-oachart-fold-all {
   opacity: 1;
 }
+@media (hover: none) {
+  .pd-oachart-fold-all {
+    opacity: 1;
+  }
+}
 /* The indicator rows sit straight on the chart, as TradingView's do */
 .pd-oachart-studies > li,
 .pd-oachart-fold {
@@ -4459,6 +4464,12 @@ fieldset.pd-alerts-chips {
 .pd-alerts-row:hover .pd-alerts-delete,
 .pd-alerts-delete:focus-visible {
   opacity: 1;
+}
+/* A touch screen has no hover to bring it out: it stays in sight. */
+@media (hover: none) {
+  .pd-alerts-delete {
+    opacity: 1;
+  }
 }
 .pd-alerts-link {
   padding: 0;

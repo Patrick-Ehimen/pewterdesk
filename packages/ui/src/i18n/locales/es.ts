@@ -1689,6 +1689,8 @@ export const messages: Messages = {
   "layout.editor": "Editor de diseño",
   "layout.editing": "Editando el diseño",
   "layout.hint": "Arrastra los títulos para mover · arrastra los bordes para redimensionar",
+  "layout.narrow":
+    "Gira la pantalla en horizontal para mover y redimensionar los paneles: en vertical se apilan para caber.",
   "layout.saveAs": "Guardar como…",
   "layout.save": "Guardar",
   "layout.done": "Listo",

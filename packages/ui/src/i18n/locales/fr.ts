@@ -1695,6 +1695,8 @@ export const messages: Messages = {
   "layout.editor": "Éditeur de disposition",
   "layout.editing": "Modification de la disposition",
   "layout.hint": "Faites glisser les titres pour déplacer · les bords pour redimensionner",
+  "layout.narrow":
+    "Tournez l'écran à l'horizontale pour déplacer et redimensionner les panneaux : à la verticale, ils sont empilés pour tenir.",
   "layout.saveAs": "Enregistrer sous…",
   "layout.save": "Enregistrer",
   "layout.done": "Terminé",

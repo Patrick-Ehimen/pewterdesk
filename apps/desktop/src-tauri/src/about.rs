@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 
 const REPOSITORY: &str = "https://github.com/Patrick-Ehimen/pewterdesk";
 
-/// What the page listens for to open its About dialog.
+/// What the page listens for to open its About dialog (from the menu bar).
+#[cfg(desktop)]
 pub const OPEN_ABOUT_EVENT: &str = "open-about";
 /// The menu item that sends it.
+#[cfg(desktop)]
 pub const ABOUT_MENU_ID: &str = "about";
 
 #[derive(Debug, Serialize)]

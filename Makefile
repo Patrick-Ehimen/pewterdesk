@@ -167,6 +167,30 @@ rust-bindings: ## Regenerate packages/core/src/generated from crates/core, proto
 bundle: ## Build a distributable desktop app (.app/.dmg on macOS) - slow, release profile
 	$(PNPM) --filter $(DESKTOP_PKG) run tauri build
 
+##@ Android (tablet)
+
+# Where the Android SDK, its NDK and a JDK 17 are; set any of them to override.
+ANDROID_HOME ?= $(HOME)/Library/Android/sdk
+NDK_HOME     ?= $(lastword $(sort $(wildcard $(ANDROID_HOME)/ndk/*)))
+JAVA_HOME    ?= $(or $(shell /usr/libexec/java_home -v 17 2>/dev/null),$(lastword $(wildcard $(HOME)/.local/jdk/jdk-17*/Contents/Home)))
+ANDROID_ENV  := ANDROID_HOME="$(ANDROID_HOME)" NDK_HOME="$(NDK_HOME)" JAVA_HOME="$(JAVA_HOME)"
+
+.PHONY: android-init
+android-init: ## Android: generate the Gradle project (once; src-tauri/gen/android)
+	$(ANDROID_ENV) $(PNPM) --filter $(DESKTOP_PKG) run tauri android init
+
+.PHONY: android-dev
+android-dev: ## Android: run on the tablet plugged in over USB (debugging on), live-reloading
+	$(ANDROID_ENV) $(PNPM) --filter $(DESKTOP_PKG) run tauri android dev
+
+.PHONY: android-apk
+android-apk: ## Android: a debug-signed APK for the tablet (arm64), to install with adb
+	$(ANDROID_ENV) $(PNPM) --filter $(DESKTOP_PKG) run tauri android build --debug --apk --target aarch64
+
+.PHONY: android-release
+android-release: ## Android: a release APK for the tablet (arm64), signed by gen/android/keystore.properties
+	$(ANDROID_ENV) $(PNPM) --filter $(DESKTOP_PKG) run tauri android build --apk --target aarch64
+
 .PHONY: icons
 icons: ## Regenerate every icon size from the source PNG
 	$(PNPM) --filter $(DESKTOP_PKG) run tauri icon $(ICON_SRC)

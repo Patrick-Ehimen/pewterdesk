@@ -59,6 +59,8 @@ export function HoldButton({
       onPointerUp={stop}
       onPointerLeave={stop}
       onPointerCancel={stop}
+      // A long press on a touch screen would open the context menu.
+      onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !e.repeat && start()}
       onKeyUp={stop}
       onBlur={stop}

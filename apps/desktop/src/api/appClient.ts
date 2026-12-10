@@ -3,6 +3,16 @@ import type { ShareTarget } from "@pewterdesk/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 
+/**
+ * The Android build (a tablet): one window, no menu bar item, no floating or
+ * chart windows, no browser extension wallet and no updater of its own -
+ * the Rust shell has none of those commands there.
+ */
+export const isTablet = /\bAndroid\b/.test(navigator.userAgent);
+
+/** In the desktop app: the shell has the desktop's own commands. */
+const isDesktop = () => isTauri() && !isTablet;
+
 /** About this build, from the Rust shell (see src-tauri/src/about.rs). */
 export interface AppInfo {
   version: string;
@@ -87,7 +97,7 @@ export const appClient = {
 
   /** Redraws the menu-bar (tray) item; a no-op outside the desktop app. */
   updateTray: async (update: TrayUpdate): Promise<void> => {
-    if (isTauri()) await invoke("update_tray", { update });
+    if (isDesktop()) await invoke("update_tray", { update });
   },
 
   /** Main window: calls `handler` with the display mode picked in the tray panel. */
@@ -101,39 +111,39 @@ export const appClient = {
 
   /** Tray panel and floating window: puts a market on screen in the main window, and opens it. */
   selectMarketFromTray: async (pick: TrayPick) => {
-    if (!isTauri()) return;
+    if (!isDesktop()) return;
     await emit(TRAY_SELECT_EVENT, pick);
     await invoke("tray_open_main");
   },
 
   /** Tray panel: opens the main window. */
   openMainFromTray: async () => {
-    if (isTauri()) await invoke("tray_open_main");
+    if (isDesktop()) await invoke("tray_open_main");
   },
 
   /** Tray panel: quits the app. */
   quitFromTray: async () => {
-    if (isTauri()) await invoke("tray_quit");
+    if (isDesktop()) await invoke("tray_quit");
   },
 
   /** Tray panel: fits its window to its content. */
   resizeTrayPanel: async (height: number) => {
-    if (isTauri()) await invoke("resize_tray_panel", { height });
+    if (isDesktop()) await invoke("resize_tray_panel", { height });
   },
 
   /** Opens one chart in a window of its own. */
   openChartWindow: async (venue: VenueId, market: string, interval: CandleInterval) => {
-    if (isTauri()) await invoke("open_chart_window", { venue, market, interval });
+    if (isDesktop()) await invoke("open_chart_window", { venue, market, interval });
   },
 
   /** Shows the floating window, or hides it if it's showing. */
   toggleFloat: async () => {
-    if (isTauri()) await invoke("toggle_float");
+    if (isDesktop()) await invoke("toggle_float");
   },
 
   /** Floating window: brings itself up (a risk alert). */
   showFloat: async () => {
-    if (isTauri()) await invoke("show_float");
+    if (isDesktop()) await invoke("show_float");
   },
 
   /**
@@ -141,30 +151,30 @@ export const appClient = {
    * on screen. Resolves to whether that brought it up.
    */
   showFloatNotice: async (): Promise<boolean> =>
-    isTauri() ? await invoke<boolean>("show_float_notice") : false,
+    isDesktop() ? await invoke<boolean>("show_float_notice") : false,
 
   /** Floating window: hides itself. */
   hideFloat: async () => {
-    if (isTauri()) await invoke("hide_float");
+    if (isDesktop()) await invoke("hide_float");
   },
 
   /** Floating window: fits its window to its content, in points. */
   resizeFloat: async (width: number, height: number) => {
-    if (isTauri()) await invoke("resize_float", { width, height });
+    if (isDesktop()) await invoke("resize_float", { width, height });
   },
 
   /** Floating window: snaps to a nearby edge; resolves to where it settled. */
   snapFloat: async (): Promise<[number, number] | undefined> =>
-    isTauri() ? ((await invoke<[number, number] | null>("snap_float")) ?? undefined) : undefined,
+    isDesktop() ? ((await invoke<[number, number] | null>("snap_float")) ?? undefined) : undefined,
 
   /** Floating window: goes back to where it was last left. */
   placeFloat: async (x: number, y: number) => {
-    if (isTauri()) await invoke("place_float", { x, y });
+    if (isDesktop()) await invoke("place_float", { x, y });
   },
 
   /** Floating window: whether screen shares and recordings can't see it. */
   setFloatProtected: async (hidden: boolean) => {
-    if (isTauri()) await invoke("set_float_protected", { protected: hidden });
+    if (isDesktop()) await invoke("set_float_protected", { protected: hidden });
   },
 
   /** Main window: it's loaded, so the launch splash can give way to it. */
@@ -227,19 +237,19 @@ export const appClient = {
 
   /** Where updates stand; undefined outside the desktop app. */
   updateStatus: async (): Promise<UpdateStatus | undefined> =>
-    isTauri() ? invoke<UpdateStatus>("update_status") : undefined,
+    isDesktop() ? invoke<UpdateStatus>("update_status") : undefined,
 
   /** Calls `handler` each time where updates stand changes. */
   onUpdateStatus: (handler: (status: UpdateStatus) => void) => onEvent(UPDATE_EVENT, handler),
 
   /** Looks for a newer release now (and downloads it, if there is one). */
   checkForUpdate: async () => {
-    if (isTauri()) await invoke("check_for_update");
+    if (isDesktop()) await invoke("check_for_update");
   },
 
   /** Installs the downloaded update and restarts into it. */
   installUpdate: async () => {
-    if (isTauri()) await invoke("install_update");
+    if (isDesktop()) await invoke("install_update");
   },
 
   /** Opens one of the fixed links in the system browser. */

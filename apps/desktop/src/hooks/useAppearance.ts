@@ -59,11 +59,18 @@ function syncWindowBackground() {
   // The tray panel's window stays see-through, for its rounded corners.
   if (!isTauri() || location.hash === "#tray") return;
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--pd-bg").trim();
+  // On Android, the strips the status and navigation bars sit on
+  // (`MainActivity.kt`), so they read as part of the page.
+  if (bg) androidBars()?.set(bg);
   if (bg)
     getCurrentWindow()
       .setBackgroundColor(bg)
       .catch(() => {});
 }
+
+/** The Android activity's one hook for the page: the bars' background. */
+const androidBars = () =>
+  (window as { PewterDeskBars?: { set(color: string): void } }).PewterDeskBars;
 
 /**
  * Applies the saved theme and market colors straight away, before React

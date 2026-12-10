@@ -1,7 +1,8 @@
 //! OS keychain bridge - the only place key material is stored.
 //!
 //! Secrets live in the platform credential store (macOS Keychain, Windows
-//! Credential Manager, Secret Service on Linux) under one service name.
+//! Credential Manager, Secret Service on Linux, the Keystore on Android)
+//! under one service name.
 //! Nothing reads a secret back to JS: Rust gets at a stored key only through
 //! [`KeychainKeySource`], the app's `KeySource`. A crate of its own so the
 //! desktop app and, later, the daemon (`pdd`) share one implementation; the
@@ -30,7 +31,10 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
 use async_trait::async_trait;
+#[cfg(not(target_os = "android"))]
 use keyring::{Entry, Error as KeyringError};
+#[cfg(target_os = "android")]
+use keyring_core::{Entry, Error as KeyringError};
 use pewterdesk_core::{KeyError, KeySource};
 use serde::Serialize;
 use zeroize::Zeroizing;
@@ -88,9 +92,37 @@ fn map_keyring_error(err: KeyringError) -> KeychainError {
     }
 }
 
+/// keyring's own `Entry` picks the desktop platforms' stores and refuses
+/// Android, so there keyring-core's is used, over the Keystore-backed store,
+/// set as the default once. A store that can't be made is said each time.
+#[cfg(target_os = "android")]
+fn android_store() -> Result<(), KeychainError> {
+    static STORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let ready = *STORE.get_or_init(|| match android_native_keyring_store::Store::new() {
+        Ok(store) => {
+            keyring_core::set_default_store(store);
+            true
+        }
+        Err(_) => false,
+    });
+    if ready {
+        Ok(())
+    } else {
+        Err(KeychainError::Backend(
+            "no keychain is available on this platform",
+        ))
+    }
+}
+
+fn new_entry(service: &str, account: &str) -> Result<Entry, KeychainError> {
+    #[cfg(target_os = "android")]
+    android_store()?;
+    Entry::new(service, account).map_err(map_keyring_error)
+}
+
 fn entry(service: &str, account: &str) -> Result<Entry, KeychainError> {
     validate_account(account)?;
-    Entry::new(service, account).map_err(map_keyring_error)
+    new_entry(service, account)
 }
 
 /// A key's own item, written.
@@ -130,7 +162,7 @@ fn encode(secrets: &Secrets) -> Zeroizing<String> {
 }
 
 fn vault_entry(service: &str) -> Result<Entry, KeychainError> {
-    Entry::new(service, VAULT).map_err(map_keyring_error)
+    new_entry(service, VAULT)
 }
 
 /// The vault's keys; none yet before it's first written.

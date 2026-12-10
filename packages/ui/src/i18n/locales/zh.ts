@@ -1610,6 +1610,7 @@ export const messages: Messages = {
   "layout.editor": "布局编辑器",
   "layout.editing": "正在编辑布局",
   "layout.hint": "拖动标题移动 · 拖动边缘调整大小",
+  "layout.narrow": "将屏幕横过来即可移动和调整面板大小：竖屏时面板会堆叠以适应屏幕。",
   "layout.saveAs": "另存为…",
   "layout.save": "保存",
   "layout.done": "完成",

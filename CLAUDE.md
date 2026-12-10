@@ -139,7 +139,10 @@ discover it on their own. The reasoning behind the rules is in
   exists, so a deleted key is gone whatever the vault holds. Writes change
   both, the vault under a lock the app, `pdd` and `pd` share (an empty
   `flock` file in the user's temp folder). Nothing is cached in memory.
-  Other platforms keep one item per key. Whether a key is stored
+  Other platforms keep one item per key; on Android the store is the
+  Keystore's (`android-native-keyring-store`: a SharedPreferences file
+  encrypted under a Keystore key, set as keyring-core's default store, since
+  keyring's own `Entry` refuses Android). Whether a key is stored
   (`has_secret`, and the AI page's and news wire's key status) is a search by
   service and account that loads attributes only, never the secret, so on
   macOS it asks for no password (a store that can't search that way falls
@@ -946,6 +949,37 @@ via `tauri-plugin-notification`, called from Rust only). The floating window (`f
 tray panel, the Window menu, the header, or Control+Option+Space (a global
 shortcut, via `tauri-plugin-global-shortcut`). `.claude/prd-rust-desktop-features.md` has the rest of the
 Rust-side backlog (notifications, deep links, local persistence), not started.
+
+## Android (tablet)
+
+The same app, built for Android with Tauri's mobile target
+(`make android-init` once, then `make android-dev` on a tablet over USB, or
+`make android-apk`), from the same tree as the desktop (the Gradle project is
+`src-tauri/gen/android`). The Rust shell leaves out
+what a tablet has no use for, behind `cfg(desktop)` in `lib.rs`: the menu bar
+item, the floating and chart windows (`chart_window.rs` is compiled for its
+market id check only), the global shortcut, single-instance,
+the updater and the browser extension wallet's page (`browser_connect.rs`);
+`tauri.android.conf.json` has one window and no splash. The page knows by
+`isTablet` (`api/appClient.ts`) and hides their buttons; WalletConnect is the
+first way to connect a wallet there. Always on (`pdd`) says it isn't
+available. `android_tls.rs` sets up the certificate checks before anything
+connects: Android's own verifier for reqwest (its Kotlin half is in the
+Gradle project) and the system's root store for the websockets - changing
+it is a security-relevant change. Below 960px wide (a tablet held upright)
+the workspace shows `narrowLayout` (`lib/workspace.ts`): the layout stacked
+to fit, never saved, with editing off; the header takes two rows.
+Android draws apps edge to edge, so `MainActivity.kt` pads the page by the
+system bars, the display cutout and the keyboard, and paints the strips
+behind the bars in the theme's `--pd-bg`, which the page passes to its one
+JavaScript hook (`PewterDeskBars.set`, a `#rrggbb` colour and nothing else;
+`syncWindowBackground` in `hooks/useAppearance.ts`). A touch drag on a chart
+with auto-fit on pans time only: openalgo-charts would pan the price axis on
+any vertical wobble and switch auto-fit off, so `vite.config.ts` changes that
+one condition as the library loads, and stops the build if a new version
+moves it. The launcher icon is the brand icon (`mipmap-*`, adaptive on
+`#111110`, the icon's own fill): `tauri icon` makes Android's on white, so
+after regenerating them put `values/ic_launcher_background.xml` back.
 
 ## Live trading
 

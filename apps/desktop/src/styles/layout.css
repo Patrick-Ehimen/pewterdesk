@@ -343,3 +343,33 @@
 .ws-panel[data-expanded] .ws-panel-frame:has([data-chart-fill]) > .ws-panel-head {
   display: none;
 }
+
+/* Editing on an upright tablet: the layout is stacked to fit (narrowLayout),
+   so it can't be moved there; this says to turn the screen. */
+.ws-narrow-note {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  background: var(--pd-surface-raised);
+  border: 1px solid var(--pd-border);
+  border-radius: 8px;
+  color: var(--pd-pewter);
+  font-size: 12.5px;
+}
+
+/* A touch screen: panel edges big enough for a finger while editing. */
+@media (pointer: coarse) {
+  .ws[data-editing] .react-grid-item > .react-resizable-handle-se {
+    width: 28px;
+    height: 28px;
+  }
+  .ws[data-editing] .react-grid-item > .react-resizable-handle-e {
+    right: -10px;
+    bottom: 28px;
+    width: 20px;
+  }
+  .ws[data-editing] .react-grid-item > .react-resizable-handle-s {
+    right: 28px;
+    bottom: -10px;
+    height: 20px;
+  }
+}

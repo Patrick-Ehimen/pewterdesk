@@ -230,9 +230,11 @@
   border-bottom: 0;
 }
 
-/* Choice cards (language, theme, colors, views) */
+/* Choice cards (language, theme, colors, views): as many columns as the
+   page asks for (--cols), fewer where they wouldn't fit. */
 .settings-cards {
   display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -398,6 +400,16 @@
   min-width: 38px;
   color: var(--pd-pewter);
   text-align: right;
+}
+
+/* An upright tablet: a narrower nav, and the choice cards wrap to fit. */
+@media (max-width: 959px) {
+  .settings {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .settings-cards {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  }
 }
 
 /* Settings › Notifications › Trading quotes: every quote, the built-in ones hideable. */

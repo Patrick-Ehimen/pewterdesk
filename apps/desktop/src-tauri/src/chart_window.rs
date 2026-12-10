@@ -7,6 +7,9 @@
 //! opening itself, holds no key, and its page draws a chart only - no order
 //! buttons. The address it loads is built here: the venue and interval are
 //! the domain's own types, and the market id is checked before it goes in.
+//!
+//! A tablet has one window: there only `market_ok` is used (by `cloud.rs`).
+#![cfg_attr(mobile, allow(dead_code, unused_imports))]
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -59,6 +62,7 @@ fn address(venue: VenueId, market: &str, interval: CandleInterval) -> Option<Str
     ))
 }
 
+#[cfg(desktop)]
 fn open<R: Runtime>(
     app: &AppHandle<R>,
     venue: VenueId,
@@ -84,6 +88,7 @@ fn open<R: Runtime>(
     Ok(())
 }
 
+#[cfg(desktop)]
 /// From the Multi-chart page: opens `market` on `venue` in a window of its own.
 #[tauri::command]
 pub fn open_chart_window(

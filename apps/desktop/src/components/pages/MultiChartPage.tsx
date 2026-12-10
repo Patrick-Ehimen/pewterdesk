@@ -36,7 +36,7 @@ import {
   LuSave,
   LuTrash2,
 } from "react-icons/lu";
-import { appClient } from "../../api/appClient";
+import { appClient, isTablet } from "../../api/appClient";
 import { useChartNews, useMarketSummaries, useMarkets } from "../../hooks/useVenueFeeds";
 import { venueBarSource } from "../../lib/barSource";
 import { exportChartImage } from "../../lib/chartPrefs";
@@ -833,10 +833,15 @@ export function MultiChartPage({
                 onPick={
                   calculator !== undefined && calculator !== i ? () => setCalculator(i) : undefined
                 }
-                onPopOut={() => {
-                  leavePopout(cell);
-                  void appClient.openChartWindow(cell.venue, cell.market, cell.interval);
-                }}
+                // A tablet has one window: a chart can't pop out of it.
+                onPopOut={
+                  isTablet
+                    ? undefined
+                    : () => {
+                        leavePopout(cell);
+                        void appClient.openChartWindow(cell.venue, cell.market, cell.interval);
+                      }
+                }
                 onProtect={here && mine ? onProtect : undefined}
                 trade={
                   state.tradeBar

@@ -459,3 +459,77 @@ export function expandedArea(
   }
   return { ...box, hidden: layout.filter((p) => p.i !== id && overlaps(p, box)).map((p) => p.i) };
 }
+
+/**
+ * Below this width the workspace shows `narrowLayout` instead of the layout
+ * itself: a tablet held upright, where 24 columns side by side don't fit.
+ */
+export const NARROW_WIDTH = 960;
+
+/** Panels that read well at half an upright tablet's width: two to a row. */
+const HALF_WIDTH: ReadonlySet<PanelKind> = new Set([
+  "orderBook",
+  "trade",
+  "account",
+  "calendar",
+  "wire",
+]);
+
+/** Heights on a narrow screen, in rows; the rest keep their palette size. */
+const NARROW_ROWS: Partial<Record<PanelKind, number>> = {
+  markets: 12,
+  orderBook: 17,
+  trade: 17,
+  positions: 10,
+  account: 10,
+};
+
+/**
+ * `layout` stacked for a narrow screen: the stats bar, then each panel in
+ * the order it sits (top to bottom, left to right; the chart first), the
+ * wide ones across the screen and the narrow ones two to a row, each paired
+ * with the next narrow one, keeping their left-to-right order. A narrow
+ * panel with no partner takes the row. For showing only: it's never saved,
+ * so turning the tablet back gives the layout as it was.
+ */
+export function narrowLayout(layout: Layout): Layout {
+  const { cols } = GRID;
+  const half = cols / 2;
+  const out: Layout = [];
+  let y = 0;
+  const bar = layout.find((p) => isStatsBar(p.i));
+  if (bar) {
+    out.push({ i: bar.i, x: 0, y: 0, w: cols, h: STATS_BAR_ROWS });
+    y = STATS_BAR_ROWS;
+  }
+  const rows = (kind: PanelKind) =>
+    NARROW_ROWS[kind] ?? Math.max(PANELS[kind].h, PANELS[kind].minH);
+  const queue = layout
+    .filter((p) => !isStatsBar(p.i) && panelKindOf(p.i) !== undefined)
+    .sort((a, b) => {
+      const chart = Number(panelKindOf(b.i) === "markets") - Number(panelKindOf(a.i) === "markets");
+      return chart || a.y - b.y || a.x - b.x;
+    });
+  while (queue.length > 0) {
+    // biome-ignore lint/style/noNonNullAssertion: the queue isn't empty
+    const p = queue.shift()!;
+    // biome-ignore lint/style/noNonNullAssertion: filtered to known kinds above
+    const kind = panelKindOf(p.i)!;
+    const at = HALF_WIDTH.has(kind)
+      ? queue.findIndex((q) => HALF_WIDTH.has(panelKindOf(q.i) as PanelKind))
+      : -1;
+    if (at < 0) {
+      out.push({ i: p.i, x: 0, y, w: cols, h: rows(kind) });
+      y += rows(kind);
+      continue;
+    }
+    // biome-ignore lint/style/noNonNullAssertion: `at` is an index in the queue
+    const partner = queue.splice(at, 1)[0]!;
+    const [left, right] = p.x <= partner.x ? [p, partner] : [partner, p];
+    // biome-ignore lint/style/noNonNullAssertion: both are known kinds
+    const h = Math.max(rows(panelKindOf(left.i)!), rows(panelKindOf(right.i)!));
+    out.push({ i: left.i, x: 0, y, w: half, h }, { i: right.i, x: half, y, w: half, h });
+    y += h;
+  }
+  return out;
+}

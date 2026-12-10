@@ -1651,6 +1651,8 @@ export const messages: Messages = {
   "layout.editor": "레이아웃 편집기",
   "layout.editing": "레이아웃 편집 중",
   "layout.hint": "제목을 끌어 이동 · 가장자리를 끌어 크기 조절",
+  "layout.narrow":
+    "패널을 이동하거나 크기를 바꾸려면 화면을 가로로 돌리세요. 세로에서는 화면에 맞게 쌓입니다.",
   "layout.saveAs": "다른 이름으로 저장…",
   "layout.save": "저장",
   "layout.done": "완료",

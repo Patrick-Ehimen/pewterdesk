@@ -124,6 +124,11 @@
 .wl-list-items li:hover .wl-list-remove {
   display: grid;
 }
+@media (hover: none) {
+  .wl-list-remove {
+    display: grid;
+  }
+}
 .wl-list-remove:hover {
   color: var(--pd-warning);
 }

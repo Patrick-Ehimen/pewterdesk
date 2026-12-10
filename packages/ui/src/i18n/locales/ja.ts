@@ -1660,6 +1660,8 @@ export const messages: Messages = {
   "layout.editor": "レイアウトエディター",
   "layout.editing": "レイアウトを編集中",
   "layout.hint": "タイトルをドラッグで移動 · 端をドラッグでサイズ変更",
+  "layout.narrow":
+    "パネルの移動やサイズ変更は画面を横向きにしてください。縦向きでは収まるように縦に並びます。",
   "layout.saveAs": "名前を付けて保存…",
   "layout.save": "保存",
   "layout.done": "完了",

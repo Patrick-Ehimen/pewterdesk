@@ -23,7 +23,7 @@ import {
   LuWallet,
   LuZap,
 } from "react-icons/lu";
-import { appClient } from "../../api/appClient";
+import { appClient, isTablet } from "../../api/appClient";
 import type { Theme } from "../../hooks/useAppearance";
 import type { VenueAccount } from "../../lib/account";
 import { switchLanguage } from "../../lib/language";
@@ -189,9 +189,12 @@ export function HeaderActions({
       >
         <LuZap size={ICON_SIZE} aria-hidden />
       </IconButton>
-      <IconButton label={t("float.open")} onClick={() => void appClient.toggleFloat()}>
-        <LuPictureInPicture2 size={ICON_SIZE} aria-hidden />
-      </IconButton>
+      {/* A tablet has one window: no floating one to open. */}
+      {!isTablet && (
+        <IconButton label={t("float.open")} onClick={() => void appClient.toggleFloat()}>
+          <LuPictureInPicture2 size={ICON_SIZE} aria-hidden />
+        </IconButton>
+      )}
       <IconButton label={t("notepad.open")} pressed={notesOpen} onClick={onToggleNotes}>
         <LuNotebookPen size={ICON_SIZE} aria-hidden />
       </IconButton>

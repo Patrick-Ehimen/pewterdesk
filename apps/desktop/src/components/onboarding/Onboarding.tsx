@@ -19,7 +19,7 @@ import { tauriSecretStore } from "../../secrets/tauriSecretStore";
 import { AppLogo } from "../header/AppLogo";
 import { ThemeSwatch } from "../header/ThemeSwatch";
 import { ApiKeyBody } from "../wallet/ApiKeyDialog";
-import { ConnectWalletBody, type MethodId } from "../wallet/ConnectWalletDialog";
+import { ConnectWalletBody, FIRST_METHOD, type MethodId } from "../wallet/ConnectWalletDialog";
 
 type StepId = "welcome" | "keys" | "venues" | "connect" | "workspace" | "ready";
 const STEPS: readonly StepId[] = ["welcome", "keys", "venues", "connect", "workspace", "ready"];
@@ -293,7 +293,7 @@ function keyLead(venues: readonly VenueId[]): string {
 }
 
 function Connect({ venues }: { venues: readonly VenueId[] }) {
-  const [method, setMethod] = useState<MethodId>("browser");
+  const [method, setMethod] = useState<MethodId>(FIRST_METHOD);
   return (
     <>
       {venues.includes("aster") && <p className="onb-note">{t("onb.connect.asterNote")}</p>}

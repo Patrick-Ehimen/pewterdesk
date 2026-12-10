@@ -1620,6 +1620,8 @@ export const en = {
   "layout.editor": "Layout editor",
   "layout.editing": "Editing layout",
   "layout.hint": "Drag titles to move · drag edges to resize",
+  "layout.narrow":
+    "Turn the screen sideways to move and resize panels: upright, they're stacked to fit.",
   "layout.saveAs": "Save as…",
   "layout.save": "Save",
   "layout.done": "Done",

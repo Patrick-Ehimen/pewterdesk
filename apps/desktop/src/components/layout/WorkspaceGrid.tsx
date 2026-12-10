@@ -8,6 +8,8 @@ import {
   GRID,
   isStatsBar,
   type Layout,
+  NARROW_WIDTH,
+  narrowLayout,
   type Placement,
 } from "../../lib/workspace";
 
@@ -47,8 +49,8 @@ interface WorkspaceGridProps {
 }
 
 export function WorkspaceGrid({
-  layout,
-  editing,
+  layout: saved,
+  editing: editingAsked,
   onChange,
   dragging,
   onDrop,
@@ -59,6 +61,11 @@ export function WorkspaceGrid({
   expanded,
 }: WorkspaceGridProps) {
   const [ref, { width, height }] = useSize<HTMLDivElement>();
+  // An upright tablet: the layout stacked to fit, for showing only. Panels
+  // can't be moved or resized there, so the stacked one is never saved.
+  const narrow = width > 0 && width < NARROW_WIDTH;
+  const layout = narrow ? narrowLayout(saved) : saved;
+  const editing = editingAsked && !narrow;
   const { cols, rows, margin } = GRID;
   // Stretch rows so the grid fills the window: rows × rowHeight + gaps = height.
   const rowHeight = Math.max(8, (height - margin * (rows - 1)) / rows);
@@ -108,7 +115,18 @@ export function WorkspaceGrid({
   };
 
   return (
-    <div ref={ref} className="ws" data-editing={editing || undefined} data-full={full || undefined}>
+    <div
+      ref={ref}
+      className="ws"
+      data-editing={editing || undefined}
+      data-narrow={narrow || undefined}
+      data-full={full || undefined}
+    >
+      {narrow && editingAsked && (
+        <p className="ws-narrow-note" role="status">
+          {t("layout.narrow")}
+        </p>
+      )}
       {width > 0 && (
         <GridLayout
           width={width}
@@ -119,6 +137,7 @@ export function WorkspaceGrid({
           dropConfig={{ enabled: editing && dragging !== undefined }}
           droppingItem={droppingItem}
           onLayoutChange={(next) =>
+            !narrow &&
             onChange(
               next
                 .filter((p) => p.i !== DROPPING_ID)

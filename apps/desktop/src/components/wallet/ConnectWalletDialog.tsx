@@ -19,6 +19,7 @@ import {
   LuShieldCheck,
   LuX,
 } from "react-icons/lu";
+import { isTablet } from "../../api/appClient";
 import { type WalletInfo, walletClient } from "../../api/venueClient";
 import {
   type AccountsState,
@@ -93,6 +94,12 @@ const METHODS: Method[] = [
     soon: true,
   },
 ];
+
+/**
+ * The way picked first: a browser extension wallet on the desktop; on a
+ * tablet, which has none, WalletConnect (a wallet app on the phone).
+ */
+export const FIRST_METHOD: MethodId = isTablet ? "walletConnect" : "browser";
 
 /** A method's logos, overlapped like avatars, or its icon on a tile. */
 function Mark({ mark, size = "md" }: { mark: Method["mark"]; size?: "md" | "lg" }) {
@@ -281,7 +288,9 @@ export function ConnectWalletBody({
   selected: MethodId;
   onSelect: (id: MethodId) => void;
 }) {
-  const methods = METHODS.filter((m) => !m.only || m.only === venue);
+  const methods = METHODS.filter(
+    (m) => (!m.only || m.only === venue) && !(isTablet && m.id === "browser"),
+  );
   const method = methods.find((m) => m.id === selected) ?? (methods[0] as Method);
   const venueLabel = VENUES[venue].label;
   const state = useSyncExternalStore(subscribeAccounts, accountsState);
@@ -397,7 +406,7 @@ interface ConnectWalletDialogProps {
  */
 export function ConnectWalletDialog({ open, onClose, venue }: ConnectWalletDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [selected, setSelected] = useState<MethodId>("browser");
+  const [selected, setSelected] = useState<MethodId>(FIRST_METHOD);
   const wallet = activeAccount(useSyncExternalStore(subscribeAccounts, accountsState), venue);
 
   // Drive the native dialog from `open`: showModal gives focus trapping,
@@ -406,7 +415,7 @@ export function ConnectWalletDialog({ open, onClose, venue }: ConnectWalletDialo
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) {
-      setSelected("browser");
+      setSelected(FIRST_METHOD);
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();

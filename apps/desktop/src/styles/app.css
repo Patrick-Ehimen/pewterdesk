@@ -121,6 +121,27 @@ body {
   border: 1px solid var(--pd-border);
   border-radius: 8px;
 }
+/* An upright tablet: the venues and the Live / Paper switch drop to a
+   second row (after the line the ::after breaks), so the tabs, the market
+   and the actions keep the first. NARROW_WIDTH in lib/workspace.ts. */
+@media (max-width: 959px) {
+  .app-header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .app-header::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+  .app-header .venue-switch,
+  .app-header .paper-switch {
+    order: 2;
+  }
+  .app-logo-button {
+    margin-right: 0;
+  }
+}
 .app-logo-button {
   display: flex;
   margin-right: 8px;
@@ -168,6 +189,9 @@ body {
   border-radius: var(--pd-radius);
 }
 .app-tab[data-active] {
+  /* The page menu keeps its room; the other tabs and the venue chips
+     (which scroll) give way. */
+  flex: none;
   background: var(--pd-surface-raised);
   border-color: var(--pd-border);
 }

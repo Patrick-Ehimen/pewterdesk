@@ -21,6 +21,13 @@ serde_json = "1.0.151"
 tokio = { version = "1.53.1", default-features = false, features = ["rt"] }
 zeroize = "1.9.0"
 
+# Android has no store in keyring's own set: its Keystore-backed one (a
+# SharedPreferences file encrypted under a Keystore key), from the same
+# project, set as keyring-core's default store. Tauri sets up the
+# ndk-context it reads the app's context from.
+[target.'cfg(target_os = "android")'.dependencies]
+android-native-keyring-store = "1"
+
 [target.'cfg(unix)'.dependencies]
 # flock, so the app, pdd and pd change the vault one at a time. Already in the tree.
 libc = "0.2.189"

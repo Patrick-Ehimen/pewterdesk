@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 const SPLASH_LABEL: &str = "splash";
 /// Revealed by then whether or not the page said it was ready.
+#[cfg(desktop)]
 const FALLBACK: Duration = Duration::from_secs(10);
 
 /// Closes the splash and shows the main window. Only the first time: once
@@ -28,6 +29,7 @@ pub fn reveal_main<R: Runtime>(app: &AppHandle<R>) {
 /// Brings the app forward (opening it a second time does): the splash while
 /// the app is still starting, otherwise the main window, from the menu bar
 /// or the Dock if it was closed or minimised there.
+#[cfg(desktop)]
 pub fn bring_forward<R: Runtime>(app: &AppHandle<R>) {
     match app.get_webview_window(SPLASH_LABEL) {
         Some(splash) => {
@@ -38,6 +40,7 @@ pub fn bring_forward<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Reveals the main window after `FALLBACK` if the page hasn't by then.
+#[cfg(desktop)]
 pub fn arm_fallback<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
