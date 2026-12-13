@@ -115,6 +115,24 @@ export function ProfileTypeIcon({ tpo }: { tpo: boolean }) {
   );
 }
 
+/** The Footprint chart type's glyph: a candle split into cells. */
+export function FootprintTypeIcon() {
+  return (
+    <svg
+      width={18}
+      height={18}
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      aria-hidden
+    >
+      <path d="M4 2.5v13" />
+      <path d="M7 4.5h8v9H7zM7 7.5h8M7 10.5h8M11 4.5v9" />
+    </svg>
+  );
+}
+
 const TYPE_LABEL: Record<ChartType, MessageKey> = {
   bars: "chart.type.bars",
   candles: "chart.type.candles",

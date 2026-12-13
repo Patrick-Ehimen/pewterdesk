@@ -3,8 +3,10 @@ import { backtestEn } from "./backtest/en";
 import { backtestGraphEn } from "./backtest/graph";
 import { botsEn } from "./bots/en";
 import { chartToolsEn } from "./chartTools/en";
+import { deskEn } from "./desk/en";
 import { dictationEn } from "./dictation/en";
 import type { Messages } from "./en";
+import { flowEn } from "./flow/en";
 import { ideasEn } from "./ideas/en";
 import { journalEn } from "./journal/en";
 import { multiEn } from "./multi/en";
@@ -24,6 +26,8 @@ export const messages: Messages = {
   ...rulesEn,
   // The multi-venue ticket (`multi/en.ts`).
   ...multiEn,
+  ...flowEn,
+  ...deskEn,
   // The Ideas page (`ideas/en.ts`).
   ...ideasEn,
   // The notes panel (`notes/en.ts`).

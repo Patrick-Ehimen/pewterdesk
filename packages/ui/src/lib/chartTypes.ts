@@ -1,13 +1,13 @@
 // The chart type menu's groups, after TradingView's: each is divided from
-// the next by a line. Ids are the chart library's (and the app's own two
-// profile types); any type the library lists that isn't here goes last.
+// the next by a line. Ids are the chart library's (and the app's own
+// profile and footprint types); any type the library lists that isn't here goes last.
 
 export const CHART_TYPE_GROUPS: readonly (readonly string[])[] = [
   ["bar", "candlestick", "hollow-candle", "volume-candle"],
   ["line", "line-markers", "step"],
   ["area", "hlc-area", "baseline"],
   ["high-low"],
-  ["session-volume-profile", "tpo"],
+  ["session-volume-profile", "tpo", "footprint"],
   ["heikin-ashi"],
   ["renko", "line-break", "kagi", "point-figure", "range-bars"],
 ];

@@ -244,6 +244,7 @@ export {
   createChartLink,
   type DrawnChartsNav,
   OpenAlgoChart,
+  type OrderFlowInput,
 } from "./components/trading/OpenAlgoChart";
 export { OpenOrdersPanel } from "./components/trading/OpenOrdersPanel";
 export {
@@ -410,6 +411,7 @@ export type {
   ChartAnalysis,
 } from "./lib/openAlgoChart";
 export { analysisDrawings, type ChartNewsEvent, type FxSource } from "./lib/openAlgoChart";
+export * from "./lib/orderFlow";
 export {
   closeOrder,
   intervalFor,

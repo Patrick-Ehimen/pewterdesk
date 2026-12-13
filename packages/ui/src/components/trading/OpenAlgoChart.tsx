@@ -85,6 +85,7 @@ import {
   outOfAutoscale,
   registerMonthIntervals,
 } from "../../lib/openAlgoChart";
+import type { BookSample, FlowMinute } from "../../lib/orderFlow";
 import { toastError } from "../../lib/toasts";
 import {
   type ChartLevel,
@@ -107,6 +108,7 @@ import {
 } from "./ChartReplay";
 import {
   FavoriteStar,
+  FootprintTypeIcon,
   IntervalPicker,
   ProfileTypeIcon,
   TypeIcon,
@@ -123,6 +125,12 @@ import {
   registerHighlighterDot,
 } from "./highlighterDot";
 import { registerLineText } from "./lineText";
+import {
+  FOOTPRINT_TYPE,
+  FootprintLayer,
+  HeatmapLayer,
+  registerFootprintType,
+} from "./OrderFlowLayers";
 import { attachPriceActionSnap, registerPriceActionTools } from "./priceActionTools";
 import { registerRangeProfile } from "./rangeProfile";
 import {
@@ -438,6 +446,7 @@ const OWN_TYPE: Record<string, ChartType> = {
 const PROFILE_LABEL: Record<string, MessageKey> = {
   [SESSION_PROFILE_TYPE]: "chart.type.sessionProfile",
   [TPO_TYPE]: "chart.type.tpo",
+  [FOOTPRINT_TYPE]: "chart.type.footprint",
 };
 const typeName = (id: string) => {
   const own = OWN_TYPE[id];
@@ -446,7 +455,9 @@ const typeName = (id: string) => {
   return own ? tr(`chart.type.${own}` as MessageKey) : chartTypeLabel(id);
 };
 const typeIcon = (id: string) =>
-  isProfileType(id) ? (
+  id === FOOTPRINT_TYPE ? (
+    <FootprintTypeIcon />
+  ) : isProfileType(id) ? (
     <ProfileTypeIcon tpo={id === TPO_TYPE} />
   ) : (
     <TypeIcon type={OWN_TYPE[id] ?? "line"} />
@@ -1085,9 +1096,26 @@ interface OpenAlgoChartProps {
   drawn?: DrawnChartsNav;
   /** Shown over the chart until its first candles arrive. */
   loading?: ReactNode;
+  /**
+   * Order flow, as the app recorded it: the market's trades by the minute
+   * for the Footprint type, and samples of its book for the heatmap behind
+   * the candles (drawn while `heatmap` is on). Drawn only; never on a
+   * converted chart.
+   */
+  orderFlow?: OrderFlowInput;
+  /** Hears whether the Footprint type is on screen, so trades are collected only then. */
+  onFootprint?: (on: boolean) => void;
+}
+
+export interface OrderFlowInput {
+  minutes?: readonly FlowMinute[];
+  samples?: readonly BookSample[];
+  heatmap?: boolean;
 }
 
 const NO_ORDERS: readonly Order[] = [];
+const NO_MINUTES: readonly FlowMinute[] = [];
+const NO_SAMPLES: readonly BookSample[] = [];
 
 export function OpenAlgoChart({
   source,
@@ -1120,6 +1148,8 @@ export function OpenAlgoChart({
   tools,
   drawn,
   loading,
+  orderFlow,
+  onFootprint,
 }: OpenAlgoChartProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [widget, setWidget] = useState<Widget | null>(null);
@@ -1211,6 +1241,11 @@ export function OpenAlgoChart({
   const profiles = useRef<Profiles>(new Map());
   /** The session volume profile or TPO, drawn while one is the chart type. */
   const sessionProfiles = useRef<SessionProfile>(undefined);
+  /** The footprint (while it's the chart type) and the book heatmap (while on). */
+  const footprintLayer = useRef<FootprintLayer>(undefined);
+  const heatmapLayer = useRef<HeatmapLayer>(undefined);
+  const footprintTo = useRef(onFootprint);
+  footprintTo.current = onFootprint;
 
   // Create once per venue; restyle whenever the theme or market colors change.
   useLayoutEffect(() => {
@@ -1220,6 +1255,7 @@ export function OpenAlgoChart({
     registerVisibleRangeProfile();
     registerMonthIntervals();
     registerProfileChartTypes();
+    registerFootprintType();
     registerLineText();
     registerRangeProfile();
     registerPriceActionTools();
@@ -1273,10 +1309,21 @@ export function OpenAlgoChart({
     const sessionProfile = new SessionProfile(() => made.chartType());
     sessionProfile.setColors(tokens(host));
     sessionProfiles.current = sessionProfile;
+    const footprint = new FootprintLayer(
+      () => made.chartType(),
+      (on) => footprintTo.current?.(on),
+    );
+    const heatmap = new HeatmapLayer();
+    footprint.setColors(tokens(host));
+    heatmap.setColors(tokens(host));
+    footprintLayer.current = footprint;
+    heatmapLayer.current = heatmap;
     /** On the price pane, once: again after a layout put back replaces the panes. */
     const putProfile = () => {
-      chart.removePrimitive(sessionProfile);
-      chart.addPrimitive(sessionProfile, 0);
+      for (const layer of [sessionProfile, heatmap, footprint]) {
+        chart.removePrimitive(layer);
+        chart.addPrimitive(layer, 0);
+      }
     };
     let saving: ReturnType<typeof setTimeout> | undefined;
     /** Hands the caller the layout, once it has stopped changing. */
@@ -1451,6 +1498,8 @@ export function OpenAlgoChart({
       made.setTheme(theme);
       styleVolume(made, t);
       sessionProfile.setColors(t);
+      footprint.setColors(t);
+      heatmap.setColors(t);
       restyled();
     });
     observer.observe(document.documentElement, {
@@ -1490,7 +1539,26 @@ export function OpenAlgoChart({
     }
     if (tick > 0) widget.chart.applyOptions({ priceScale: { minMove: tick } });
     sessionProfiles.current?.setTick(tick);
+    footprintLayer.current?.setTick(tick);
+    heatmapLayer.current?.setTick(tick);
   }, [widget, marketId, currency, tick, venue]);
+
+  // Order flow: off on a chart in another currency, whose prices aren't the book's.
+  const flowMinutes = converted ? undefined : orderFlow?.minutes;
+  const flowSamples = converted ? undefined : orderFlow?.samples;
+  const heatOn = !converted && Boolean(orderFlow?.heatmap);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    footprintLayer.current?.setMinutes(flowMinutes ?? NO_MINUTES);
+  }, [widget, flowMinutes]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    heatmapLayer.current?.setOn(heatOn);
+  }, [widget, heatOn]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    heatmapLayer.current?.setSamples(flowSamples ?? NO_SAMPLES);
+  }, [widget, flowSamples]);
   useEffect(() => {
     if (!widget || widget.interval() === chartCode(interval)) return;
     zoom.current = barsOnScreen(widget) ?? zoom.current;
