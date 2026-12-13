@@ -46,6 +46,7 @@ import { portfolioSummary } from "../../lib/portfolio";
 import { AccountsButton } from "../wallet/AccountsDrawer";
 import { EdgeBreakdown, HOLD_LABEL, SIZE_LABEL } from "./EdgeBreakdown";
 import { PnlCalendar } from "./PnlCalendar";
+import { PortfolioScenarios } from "./PortfolioScenarios";
 
 const CHART_W = 600;
 const CHART_H = 220;
@@ -57,7 +58,7 @@ const TIP_TIME: Intl.DateTimeFormatOptions = {
 };
 const VIEWS = ["realized", "edge"] as const;
 type View = (typeof VIEWS)[number];
-const TABS = ["open", "history"] as const;
+const TABS = ["open", "history", "scenarios"] as const;
 type Tab = (typeof TABS)[number];
 
 const BUCKET_LABEL = {
@@ -774,11 +775,17 @@ export function PortfolioPage({
             >
               {id === "open"
                 ? t("portfolio.open", { count: s?.positions ?? 0 })
-                : t("portfolio.history", { count: shown.length })}
+                : id === "history"
+                  ? t("portfolio.history", { count: shown.length })
+                  : t("portfolio.scenarios")}
             </button>
           ))}
           <span className="pf-tabs-note">
-            {tab === "open" ? t("portfolio.byAssetNote") : t("portfolio.historyNote", { range })}
+            {tab === "open"
+              ? t("portfolio.byAssetNote")
+              : tab === "history"
+                ? t("portfolio.historyNote", { range })
+                : null}
             {tab === "history" && resetAt !== undefined && (
               <>
                 {" · "}
@@ -790,7 +797,13 @@ export function PortfolioPage({
             )}
           </span>
         </div>
-        {tab === "open" ? (
+        {tab === "scenarios" ? (
+          snapshot ? (
+            <PortfolioScenarios snapshot={snapshot} markets={markets} />
+          ) : (
+            <TableSkeleton columns={6} />
+          )
+        ) : tab === "open" ? (
           !s ? (
             <TableSkeleton columns={6} />
           ) : s.byAsset.length === 0 ? (

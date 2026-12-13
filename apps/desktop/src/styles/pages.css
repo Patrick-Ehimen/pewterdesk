@@ -1603,6 +1603,19 @@
   grid-row: 1 / 3;
 }
 /* Dragging a chart by its grip onto another swaps them */
+/* Link groups: a coloured dot in the header, the colour along the chart's top */
+.mc-cell[data-group] {
+  box-shadow: inset 0 2px 0 var(--mc-link);
+}
+.mc-link-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.mc-link-dot[data-none] {
+  border: 1.5px solid var(--pd-pewter-dim);
+}
 .mc-grip {
   cursor: grab;
 }
@@ -3565,4 +3578,84 @@ button.ncal-title:hover {
 }
 .rules-change-arrow {
   color: var(--pd-pewter-dim);
+}
+
+/* Portfolio scenarios: the BTC move picked, what it does, each position */
+.sc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+}
+.sc-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.sc-moves {
+  display: inline-flex;
+  gap: 4px;
+}
+.sc-move {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pd-pewter);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.sc-move:hover {
+  color: var(--pd-text);
+}
+.sc-move[aria-pressed="true"] {
+  border-color: var(--pd-brass);
+  color: var(--pd-text);
+}
+.sc-input {
+  width: 72px;
+  height: 28px;
+}
+.sc-same {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pd-pewter);
+}
+.sc-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.sc-stats .pf-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sc-stats [data-warn] {
+  color: var(--pd-warning);
+}
+.sc-side {
+  font-size: 11px;
+  font-weight: 500;
+}
+.sc-liq {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--pd-warning);
+  border-radius: 4px;
+  color: var(--pd-warning);
+  font-size: 11px;
+}
+.sc-warn {
+  margin: 0;
+  color: var(--pd-warning);
+}
+.sc-note {
+  margin: 0;
+  color: var(--pd-pewter-dim);
+  font-size: 12px;
 }

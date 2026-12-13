@@ -24,6 +24,7 @@ import {
   type CryptoOverview,
   calendarClient,
   coinClient,
+  type EventOdds,
   type ExchangeNotice,
   type FearGreedDay,
   type NoticeExchange,
@@ -533,6 +534,18 @@ const CALENDAR_REFRESH_MS = 15 * 60_000;
 /** This week's economic calendar, soonest first. */
 export function useEconomicCalendar(): Feed<CalendarEvent[]> {
   return usePolled<CalendarEvent[]>("calendar", () => calendarClient.events(), CALENDAR_REFRESH_MS);
+}
+
+/** How often the outcome markets' odds are asked for. */
+const ODDS_REFRESH_MS = 60_000;
+
+/** Hyperliquid's outcome markets as odds, while `enabled`. */
+export function useEventOdds(enabled: boolean): Feed<EventOdds[]> {
+  return usePolled<EventOdds[]>(
+    enabled ? "event-odds" : undefined,
+    () => calendarClient.odds(),
+    ODDS_REFRESH_MS,
+  );
 }
 
 /** How often the notices are asked for; Rust keeps them 45 seconds. */

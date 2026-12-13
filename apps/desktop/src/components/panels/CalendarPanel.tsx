@@ -1,6 +1,7 @@
 import { dateFormat, EmptyState, type MessageKey, Switch, t } from "@pewterdesk/ui";
 import { useEffect, useState } from "react";
 import type { CalendarEvent, CalendarImpact } from "../../api/venueClient";
+import { useStoredChoice } from "../../hooks/useStoredChoice";
 import { useEconomicCalendar } from "../../hooks/useVenueFeeds";
 import {
   byDay,
@@ -14,6 +15,7 @@ import {
   saveView,
   visibleEvents,
 } from "../../lib/calendar";
+import { EventOddsView } from "./EventOddsView";
 
 // The week's economic calendar (rate decisions, inflation, jobs...) as a
 // workspace panel. Rust reads it (`econ_calendar.rs`); it reaches the page
@@ -101,15 +103,44 @@ function Row({ event, now }: { event: CalendarEvent; now: number }) {
   );
 }
 
-/** The Calendar panel: this week's economic events, soonest first. */
+const TABS = ["events", "odds"] as const;
+
+/**
+ * The Calendar panel: this week's economic events, soonest first, or (its
+ * Odds tab) what Hyperliquid's outcome markets price rate decisions and
+ * price levels at.
+ */
 export function CalendarPanel() {
-  const feed = useEconomicCalendar();
-  const [view, setView] = useState<CalendarView>(loadView);
+  const [tab, setTab] = useStoredChoice("pd.calendar.tab", TABS, "events");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(id);
   }, []);
+  return (
+    <div className="calendar-panel">
+      <div className="calendar-tabs pd-segmented" role="radiogroup" aria-label={t("odds.tabs")}>
+        {TABS.map((name) => (
+          <label key={name} data-checked={tab === name || undefined}>
+            <input
+              type="radio"
+              name="calendar-tab"
+              checked={tab === name}
+              onChange={() => setTab(name)}
+            />
+            {t(`odds.tab.${name}` as MessageKey)}
+          </label>
+        ))}
+      </div>
+      {tab === "odds" ? <EventOddsView now={now} /> : <EconomicEvents now={now} />}
+    </div>
+  );
+}
+
+/** This week's economic events, soonest first. */
+function EconomicEvents({ now }: { now: number }) {
+  const feed = useEconomicCalendar();
+  const [view, setView] = useState<CalendarView>(loadView);
   const change = (next: CalendarView) => {
     setView(next);
     saveView(next);
@@ -125,7 +156,7 @@ export function CalendarPanel() {
   const shown = visibleEvents(events, view, now);
   const next = nextMajor(events, now);
   return (
-    <div className="calendar-panel">
+    <>
       <div className="calendar-bar">
         <div className="pd-segmented" role="radiogroup" aria-label={t("calendar.impact")}>
           {FLOORS.map((floor) => (
@@ -187,6 +218,6 @@ export function CalendarPanel() {
         )}
       </div>
       <p className="calendar-source pd-muted">{t("calendar.source")}</p>
-    </div>
+    </>
   );
 }

@@ -160,3 +160,4 @@ docs/
 __pycache__/
 .vercel
 .env.local
+feature-ideas.md

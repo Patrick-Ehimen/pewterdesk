@@ -339,6 +339,14 @@ export const venueClient = {
     count: number,
   ) => call<Candle[]>("candles", { venue, market, interval, before, count }),
 
+  /**
+   * A page of `market`'s trades between `start` and `end` (ms, an hour
+   * apart at most), oldest first: past trades for the chart's footprint.
+   * Binance and Aster only; elsewhere it's refused.
+   */
+  tradesBetween: (venue: VenueId, market: string, start: number, end: number) =>
+    call<Trade[]>("trades_between", { venue, market, start, end }),
+
   subscribeCandles: (
     venue: VenueId,
     market: string,
@@ -981,9 +989,32 @@ export const sentimentClient = {
   fearGreed: () => call<FearGreedDay[]>("fear_greed", {}),
 };
 
+/**
+ * One of Hyperliquid's HIP-4 outcome markets read as odds (`event_odds`,
+ * `outcomes.rs`): a price above or touching `low`, in a range, or a rate
+ * decision, and the probability its Yes side trades at. Read-only.
+ */
+export interface EventOdds {
+  id: number;
+  /** Outcomes answering one question together share it. */
+  question?: number;
+  kind: "above" | "touch" | "range" | "rate";
+  subject: string;
+  low?: number;
+  high?: number;
+  rate?: "hold" | "hike" | "cut";
+  label?: string;
+  /** When it settles, ms since the epoch. */
+  time: number;
+  /** 0 to 1; missing while nothing is quoted. */
+  yes?: number;
+}
+
 export const calendarClient = {
   /** This week's economic calendar, soonest first. */
   events: () => call<CalendarEvent[]>("economic_calendar", {}),
+  /** Hyperliquid's outcome markets as odds: price levels and rate decisions. */
+  odds: () => call<EventOdds[]>("event_odds", {}),
 };
 
 /** The crypto market as a whole, from CoinGecko (`crypto_overview`). */

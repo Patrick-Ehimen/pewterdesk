@@ -501,8 +501,8 @@ discover it on their own. The reasoning behind the rules is in
   a trailing stop on Hyperliquid, Aster and Binance.
 - `crates/engine/src/algo/` (its commands in
   `apps/desktop/src-tauri/src/algos.rs`) - algo orders: a chaser, a TWAP
-  (on this machine, or the venue's own on Hyperliquid), a scaled ladder.
-  Every order an algo sends goes through the router (`Origin::Algo`, the
+  (on this machine, or the venue's own on Hyperliquid), a scaled ladder,
+  an iceberg, a swarm. Every order an algo sends goes through the router (`Origin::Algo`, the
   algo's id on the command), so the switch, the rules, the log and client
   ids apply as to the ticket; a refusal pauses it, it never retries around
   one. An order whose answer was lost is looked up by client id, never
@@ -744,6 +744,13 @@ it places, cancels and changes orders (limit, market as an IOC limit at the
 slippage bound, trigger, with a take-profit and stop-loss attached), sets a
 position's take-profit and stop-loss, and changes leverage and margin mode;
 its closed trades are built from its fills (`wire::closed_trades`).
+It also reads the HIP-4 outcome markets as odds (`outcomes.rs`,
+`event_odds`: `outcomeMeta` and `allMids` on the same info API, each
+outcome's Yes side trading as the coin `#<outcome * 10>`): price levels
+above or touched by a time, a price's ranges at a time, and central banks'
+rate decisions, with sports and anything unrecognised dropped and the
+venue's text bounded. Read-only; nothing trades an outcome, and trading
+one would be a new market kind on the signing surface.
 `crates/exchange-aster` serves Aster's public market
 data the same way (markets, order books, trades, candles, stats, summaries and
 history, funding history), and an account's balances, positions and open
@@ -1156,6 +1163,12 @@ charts, filters, selection and scroll as they were left. Their feeds keep
 running while hidden. The Multi-chart page takes its 1-9 / Esc keys only
 while it's on screen (`active`).
 
+Multi-chart cells can be linked in colour groups (`group` on `ChartCell`,
+`LINK_GROUPS` and `withGroup` in `lib/multiChart.ts`, the link dot in each
+cell's toolbar), after Bloomberg's linked panels: a market picked in one
+cell of a group goes to every cell in it, and a cell joining a group takes
+its market. Each group's colour is a tag-palette hue (`LINK_HUES`).
+
 ## Command palette
 
 Cmd+K (Ctrl+K off macOS) or the header's search button opens it
@@ -1169,6 +1182,15 @@ goes through the same `placeOrder` / `cancelOrder` / `protect` as the
 ticket and the position drawer, an algo through the same `start_algo` as
 the Algos panel, and only on a second Enter, after the palette has shown
 what would be sent (and, for an algo, where it would run).
+
+It also takes short function codes, after Bloomberg's (`lib/functionCodes.ts`,
+`matchFunctions`, listed first): `BTC GP` (the chart), `FUND`, `DES`,
+`DEPTH`, `DOM` (the price ladder), `MB` (the merged book), `OI`, `LIQ`,
+`VP`, `CVD`, `SEAS` (their Maps views), `AI` and `NEWS`, each with an
+optional market first. App's `onFunction` opens the market, sets the view
+through `setStoredChoice` (`hooks/useStoredChoice.ts`), adds the ladder or
+merged book to the layout if it isn't there, and goes to the page. They
+only show things; none trades.
 
 ## CLI panel
 
@@ -1189,7 +1211,11 @@ A panel kind added from the layout editor's palette (`algos`;
 the engine's algo orders - running (progress, average price, slippage
 against the start, fees, time left, next slice; pause, resume, stop by
 cancelling or finishing at market; halt all) and history - and a form to
-start a chaser, a TWAP or a scaled ladder on the market on screen, for the
+start a chaser, a TWAP, a scaled ladder, an iceberg (one limit price,
+a slice shown at a time, the next placed as each fills; a slice cancelled
+on the venue stops it) or a swarm (2 to 20 limit orders spread up to 5%
+from the top of the book, each kept at its distance as the top moves) on
+the market on screen, for the
 live or demo account (never paper), with a preview that says whether it
 runs on the venue or on this machine. The algos running on the market on
 screen also show as chips over the Trade chart. `useAlgos` raises their
@@ -1223,6 +1249,54 @@ the chart, with the Account panel down the right on its All venues view
 (`ALL_VENUES_ACCOUNT`, which `accountViewOf` opens there) and the positions
 in a row below.
 
+## Order flow
+
+After Bookmap, Quantower and Insilico; everything here comes from streams
+the app already reads (no venue serves every past book, and most not every
+past trade), and none of it adds a trading command.
+
+The Order flow preset (`lib/workspace.ts`) lays them out together: the
+chart, the price ladder and the merged book side by side, nearly the
+window's height, and the positions and the account below them, scrolled to.
+
+- The price ladder (`ladder`; `components/panels/LadderPanel.tsx`,
+  `lib/ladder.ts`), in the Order flow preset or from the layout editor's palette: a row per price (or
+  a group of ticks) with the book either side, what traded there, the
+  trader's open orders, the position's entry and liquidation rows. With
+  "Click to trade" on (off to start, and off again on a new market), a
+  click in the bid column rests a buy there, in the ask column a sell; an
+  order dragged to another row is amended, its × cancels it. A click never
+  crosses the spread (`clickOrder` refuses it: the ladder only rests
+  orders). Orders go through the same `placeOrder` / `amend` /
+  `cancelOrder` as the ticket with the origin `ladder`, so the switch, the
+  rules and the log apply; in paper mode they go to the paper account, and
+  during a replay it doesn't trade.
+- The merged book (`mergedBook`; `components/panels/MergedBookPanel.tsx`,
+  `mergeBooks` in `packages/ui/src/lib/orderFlow.ts`): the coin on screen's
+  book on every venue turned on, in coins at coin prices (`coinOf`'s units:
+  kPEPE, 1000PEPE), added into price buckets, each level split by venue in
+  a hue of its own (the tag palette's lightness and chroma, none near red,
+  green or brass). Reads only.
+- On the Trade chart (`OrderFlowLayers.ts`): a Footprint chart type (each
+  candle's volume at price, sellers × buyers, shaded by delta, with the
+  point of control and diagonal imbalances at 3×; bars with nothing
+  recorded are plain candles), and the order book heatmap behind the
+  candles (the chart view settings' "Order book heatmap", off to start; the
+  best bid and ask traced). Both draw only, and neither shows on a chart in
+  another currency.
+- The recorder (`hooks/useFlowRecorder.ts`, `lib/flowRecord.ts`,
+  `lib/flowStore.ts`) feeds both, so they open on what came before: while
+  the app runs, the market on screen and the first four starred markets
+  have their book sampled once a second (100 levels a side) and their
+  trades added up by the minute and price (`FlowMinute`), kept in
+  IndexedDB for six hours (samples past the last hour thinned to one per 10
+  seconds). On Binance and Aster the footprint also fills the minutes not
+  recorded whole, over the last two hours, newest first, from the venue's
+  past trades (`trades_between`: `aggTrades` with a start and end time, a
+  read-only public request; 40 pages a run at most, a run every 5 minutes
+  while the footprint is up). The other venues serve only their latest
+  trades. Public market data only: it reads no account and places nothing.
+
 ## Calendar panel
 
 Another panel kind added from the layout editor's palette (`calendar`;
@@ -1233,6 +1307,33 @@ kept under `pd.calendar`), with the next high-impact event counted down.
 This week only: the source publishes no further ahead, and has no actual
 figures, only forecast and previous.
 It's in the Fundamental preset (`lib/workspace.ts`), under the news feed.
+Its Odds tab (`components/panels/EventOddsView.tsx`, `lib/eventOdds.ts`,
+the tab kept under `pd.calendar.tab`) shows what Hyperliquid's outcome
+markets price events at (`event_odds`, above): rate decisions' cut / hold /
+hike, a price's ranges and levels, each as a probability, polled every
+minute, filtered by market. It reads only.
+
+## Macro panel
+
+A panel kind from the layout editor's palette (`macro`;
+`components/panels/MacroPanel.tsx`, `lib/macro.ts`), after Bloomberg's
+world markets monitor: indexes, commodities, rates and currencies, each
+from the first venue turned on that lists it (`INSTRUMENTS`, matched by
+name among the venues' TradFi markets, `MACRO_VENUES` in order), with its
+price, 24h change and correlation with BTC over the last week of hourly
+returns on the same venue (`useBetas`), under the next high-impact release.
+A row opens its market. It reads only.
+
+## Portfolio scenarios
+
+Portfolio's Scenarios tab (`components/pages/PortfolioScenarios.tsx`,
+`lib/scenarios.ts`, `hooks/useBetas.ts`): what the open positions would
+make or lose if BTC moved by a set amount (presets or a typed move, up to
+90% either way), each position moved by its beta to BTC over the last week
+of hourly candles (a market with no beta moves with BTC, or not at all,
+by a switch); the equity after, the positions hit hardest, and the BTC
+exposure the book comes to. Arithmetic over the
+account and candles already read; it places nothing.
 ## Account panel: all venues
 
 The Account panel has two views, picked by the switch in its title
