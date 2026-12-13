@@ -30,6 +30,7 @@ import {
 } from "@pewterdesk/ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { LuFullscreen, LuMaximize2, LuMinimize2, LuPercent, LuShrink } from "react-icons/lu";
+import { useRecordedFlow } from "../../hooks/useFlowRecorder";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
 import {
   type Feed,
@@ -198,6 +199,13 @@ export function MarketsPanel({
     .join(" · ");
   const shotName = `pewterdesk-${market?.symbol ?? "chart"}-${interval}.png`;
   const standardChart = tab === "chart" && chartKind === "standard";
+  // Order flow on the chart, as the app has recorded it (`useFlowRecorder`):
+  // the trades by the minute while the Footprint type is up (with the
+  // missing minutes fetched where the venue allows), the book's samples
+  // while the heatmap is on.
+  const [footprint, setFootprint] = useState(false);
+  const flowOn = standardChart && (footprint || views.chart.heatmap);
+  const flow = useRecordedFlow(venue, market?.id, flowOn, standardChart && footprint);
   // The chart asks for its own candles, as it is scrolled back.
   const barSource = useMemo(() => venueBarSource(venue), [venue]);
   const chartNews = useChartNews();
@@ -390,6 +398,12 @@ export function MarketsPanel({
                     orders={views.chart.levels ? orders : undefined}
                     fills={views.chart.fills ? marketFills : undefined}
                     news={views.chart.news ? chartNews : undefined}
+                    orderFlow={{
+                      minutes: footprint ? flow.minutes : undefined,
+                      samples: views.chart.heatmap ? flow.samples : undefined,
+                      heatmap: views.chart.heatmap,
+                    }}
+                    onFootprint={setFootprint}
                     onReplay={onReplay && ((progress) => onReplay(shown.id, progress))}
                     analysis={levels?.market === shown.id ? levels.analysis : undefined}
                     onClearAnalysis={onClearLevels}

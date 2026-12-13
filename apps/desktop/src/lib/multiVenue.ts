@@ -22,12 +22,21 @@ export function coinOf(base: string): { coin: string; units: number } {
 
 /**
  * The market a venue lists `coin` on: its own (not a builder-deployed one)
- * first, then one quoted per single coin; undefined if it has none.
+ * first, then one quoted in `quote` where it has one (BTC/USDT on screen
+ * finds Bybit's BTCUSDT, not its BTC-USDC), then one quoted per single
+ * coin; undefined if it has none.
  */
-export function marketForCoin(markets: readonly Market[], coin: string): Market | undefined {
+export function marketForCoin(
+  markets: readonly Market[],
+  coin: string,
+  quote?: string,
+): Market | undefined {
   const wanted = coin.toUpperCase();
   const found = markets.filter((m) => coinOf(m.base).coin === wanted);
-  const rank = (m: Market) => (m.listedBy ? 2 : 0) + (coinOf(m.base).units === 1 ? 0 : 1);
+  const rank = (m: Market) =>
+    (m.listedBy ? 4 : 0) +
+    (quote && m.quote.toUpperCase() !== quote.toUpperCase() ? 2 : 0) +
+    (coinOf(m.base).units === 1 ? 0 : 1);
   return found.sort((a, b) => rank(a) - rank(b))[0];
 }
 

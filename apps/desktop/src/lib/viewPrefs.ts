@@ -29,6 +29,8 @@ export interface ViewPrefs {
     fills: boolean;
     /** Economic releases' badges. */
     news: boolean;
+    /** The order book's history behind the candles. */
+    heatmap: boolean;
   };
   overview: { about: boolean; tags: boolean; links: boolean; socials: boolean };
   depth: DepthDisplay & { span: DepthSpan };
@@ -38,7 +40,15 @@ export interface ViewPrefs {
 export type ViewId = keyof ViewPrefs;
 
 export const DEFAULT_VIEW_PREFS: ViewPrefs = {
-  chart: { grid: true, logScale: false, countdown: true, levels: true, fills: true, news: true },
+  chart: {
+    grid: true,
+    logScale: false,
+    countdown: true,
+    levels: true,
+    fills: true,
+    news: true,
+    heatmap: false,
+  },
   overview: { about: true, tags: true, links: true, socials: true },
   depth: { ...DEFAULT_DEPTH_DISPLAY, span: "book" },
   screener: DEFAULT_SCREENER_DISPLAY,

@@ -51,6 +51,15 @@ describe("marketForCoin", () => {
     ];
     expect(marketForCoin(markets, "SOL")?.id).toBe("SOL");
   });
+  it("prefers the quote on screen, and takes another where there's none", () => {
+    const markets = [
+      market({ id: "BTC-USDC", base: "BTC", quote: "USDC" }),
+      market({ id: "BTCUSDT", base: "BTC", quote: "USDT" }),
+    ];
+    expect(marketForCoin(markets, "BTC", "USDT")?.id).toBe("BTCUSDT");
+    expect(marketForCoin(markets, "BTC", "USDC")?.id).toBe("BTC-USDC");
+    expect(marketForCoin(markets.slice(0, 1), "BTC", "USDT")?.id).toBe("BTC-USDC");
+  });
 });
 
 describe("planLeg", () => {

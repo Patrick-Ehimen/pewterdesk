@@ -1,0 +1,613 @@
+/* Order flow panels: the price ladder and the merged order book */
+
+/* The price ladder (DOM) */
+.ladder {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 12px;
+}
+.ladder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pd-border);
+}
+.ladder-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pd-pewter);
+}
+.ladder-size input {
+  width: 84px;
+  height: 28px;
+  font-family: var(--pd-font-mono);
+}
+.ladder-unit {
+  color: var(--pd-pewter-dim);
+}
+.ladder-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pd-pewter);
+  white-space: nowrap;
+}
+.ladder-arm {
+  margin-left: auto;
+}
+.ladder[data-armed] .ladder-arm {
+  color: var(--pd-brass-text);
+  font-weight: 600;
+}
+.ladder-center {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--pd-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pd-pewter);
+  cursor: pointer;
+}
+.ladder-center[data-on] {
+  border-color: var(--pd-brass);
+  color: var(--pd-brass-text);
+}
+.ladder-status {
+  margin: 0;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--pd-border);
+  color: var(--pd-pewter);
+}
+.ladder-status[data-tone="warn"] {
+  color: var(--pd-warning);
+}
+.ladder-head,
+.ladder-row {
+  display: grid;
+  grid-template-columns: minmax(44px, 0.8fr) 1fr minmax(72px, 0.9fr) 1fr minmax(44px, 0.8fr) minmax(
+      56px,
+      0.9fr
+    );
+  align-items: stretch;
+}
+.ladder-head {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--pd-border);
+  color: var(--pd-pewter-dim);
+  font-size: 11px;
+  text-align: center;
+}
+.ladder-rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-family: var(--pd-font-mono);
+}
+.ladder-row {
+  height: 19px;
+  border-bottom: 1px solid color-mix(in srgb, var(--pd-border) 45%, transparent);
+}
+.ladder-row[data-best="bid"] {
+  border-bottom-color: var(--pd-buy);
+}
+.ladder-row[data-best="ask"] {
+  border-top: 1px solid var(--pd-sell);
+}
+.ladder-row[data-entry] .ladder-price {
+  box-shadow: inset 3px 0 0 var(--pd-brass);
+  color: var(--pd-brass-text);
+}
+.ladder-row[data-liq] .ladder-price {
+  box-shadow: inset -3px 0 0 var(--pd-warning);
+}
+.ladder-row[data-over] {
+  background: color-mix(in srgb, var(--pd-brass) 14%, transparent);
+}
+.ladder-price {
+  display: grid;
+  place-items: center;
+  color: var(--pd-text);
+}
+.ladder-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--pd-text);
+  font: inherit;
+  cursor: pointer;
+}
+.ladder-cell[data-side="bid"] {
+  justify-content: flex-end;
+}
+.ladder-cell:disabled {
+  cursor: default;
+}
+.ladder[data-armed] .ladder-cell:not(:disabled):hover[data-side="bid"] {
+  background: var(--pd-buy-tint);
+  outline: 1px solid var(--pd-buy);
+}
+.ladder[data-armed] .ladder-cell:not(:disabled):hover[data-side="ask"] {
+  background: var(--pd-sell-tint);
+  outline: 1px solid var(--pd-sell);
+}
+.ladder-bar-fill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  opacity: 0.35;
+}
+.ladder-cell[data-side="bid"] .ladder-bar-fill {
+  right: 0;
+  background: var(--pd-buy);
+}
+.ladder-cell[data-side="ask"] .ladder-bar-fill {
+  left: 0;
+  background: var(--pd-sell);
+}
+.ladder-num {
+  position: relative;
+}
+.ladder-mine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+}
+.ladder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 15px;
+  padding: 0 2px 0 5px;
+  border-radius: 3px;
+  font-size: 11px;
+  cursor: grab;
+}
+.ladder-chip[data-side="buy"] {
+  background: var(--pd-buy);
+  color: var(--pd-on-buy);
+}
+.ladder-chip[data-side="sell"] {
+  background: var(--pd-sell);
+  color: var(--pd-on-sell);
+}
+.ladder-chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.ladder-traded {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  color: var(--pd-pewter);
+}
+.ladder-traded-fill {
+  position: absolute;
+  left: 0;
+  height: 6px;
+  opacity: 0.5;
+}
+.ladder-traded-fill[data-side="buy"] {
+  top: 3px;
+  background: var(--pd-buy);
+}
+.ladder-traded-fill[data-side="sell"] {
+  bottom: 3px;
+  background: var(--pd-sell);
+}
+.ladder-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--pd-border);
+  color: var(--pd-warning);
+}
+
+/* The merged order book */
+.merged-book {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 12px;
+}
+.merged-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pd-border);
+}
+.merged-title {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  gap: 8px;
+}
+/* A compact bucket picker beside the coin */
+.merged-bucket .pd-select-trigger {
+  height: 24px;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+.merged-coin {
+  color: var(--pd-text);
+  font-size: 13px;
+}
+.merged-best {
+  color: var(--pd-pewter);
+}
+.merged-venues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  border-bottom: 1px solid var(--pd-border);
+}
+.merged-venue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--pd-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--pd-text);
+  font: inherit;
+  cursor: pointer;
+}
+.merged-venue[data-off],
+.merged-venue:disabled {
+  color: var(--pd-pewter-dim);
+}
+.merged-venue[data-off] .merged-swatch {
+  opacity: 0.25;
+}
+.merged-venue:disabled {
+  cursor: default;
+}
+.merged-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.merged-symbol,
+.merged-state {
+  color: var(--pd-pewter-dim);
+  font-size: 11px;
+}
+.merged-ladder {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-family: var(--pd-font-mono);
+}
+.merged-head,
+.merged-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) 2fr minmax(56px, 0.7fr) minmax(56px, 0.7fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+.merged-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--pd-border);
+  background: var(--pd-surface);
+  color: var(--pd-pewter-dim);
+  font-size: 11px;
+}
+.merged-row {
+  height: 18px;
+}
+.merged-row[data-side="bid"] .merged-price {
+  color: var(--pd-buy);
+}
+.merged-row[data-side="ask"] .merged-price {
+  color: var(--pd-sell);
+}
+.merged-bar {
+  position: relative;
+  height: 10px;
+}
+.merged-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.merged-size,
+.merged-sum {
+  text-align: right;
+  color: var(--pd-text);
+}
+.merged-sum {
+  color: var(--pd-pewter);
+}
+/* The book view buttons, at the right of the top bar */
+.merged-views {
+  display: inline-flex;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  gap: 2px;
+  margin-left: auto;
+}
+.merged-view {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--pd-radius);
+  background: transparent;
+  color: var(--pd-pewter-dim);
+  cursor: pointer;
+  opacity: 0.6;
+}
+.merged-view:hover {
+  opacity: 1;
+  background: var(--pd-surface-raised);
+}
+.merged-view[aria-pressed="true"] {
+  opacity: 1;
+  border-color: var(--pd-border-strong);
+  color: var(--pd-pewter);
+}
+/* Side by side: bids on the left, mirrored (price at the inside edge), asks on the right */
+.merged-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--pd-border);
+}
+.merged-columns > .merged-side[data-side="bid"] {
+  border-right: 1px solid var(--pd-border);
+}
+.merged-columns .merged-head,
+.merged-columns .merged-row {
+  grid-template-columns: minmax(64px, 1fr) 1.2fr minmax(48px, 0.7fr) minmax(48px, 0.7fr);
+  gap: 6px;
+  padding: 0 8px;
+}
+.merged-head[data-mirror],
+.merged-row[data-mirror] {
+  direction: rtl;
+}
+.merged-head[data-mirror] > *,
+.merged-row[data-mirror] > * {
+  direction: ltr;
+}
+.merged-row[data-mirror] .merged-size,
+.merged-row[data-mirror] .merged-sum {
+  text-align: left;
+}
+.merged-spread {
+  padding: 5px 10px;
+  border-block: 1px solid var(--pd-border);
+  color: var(--pd-pewter);
+  text-align: center;
+}
+.merged-ladder[data-view="side"] .merged-spread {
+  border-top: 0;
+}
+
+/* The macro monitor: the next release, then each group's instruments */
+.macro {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 12px;
+}
+.macro-next {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pd-border);
+  white-space: nowrap;
+}
+.macro-next-label {
+  color: var(--pd-pewter-dim);
+  font-size: 11px;
+}
+.macro-next-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--pd-text);
+  font-weight: 500;
+}
+.macro-next-in {
+  margin-left: auto;
+  color: var(--pd-brass-text);
+}
+.macro-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.macro-table {
+  width: 100%;
+}
+.macro-group th {
+  padding-top: 10px;
+  color: var(--pd-pewter-dim);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.macro-row {
+  cursor: pointer;
+}
+.macro-row:hover,
+.macro-row:focus-visible {
+  background: var(--pd-surface-raised);
+  outline: none;
+}
+.macro-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pd-text);
+}
+.macro-where {
+  display: block;
+  color: var(--pd-pewter-dim);
+  font-size: 10.5px;
+}
+.macro-corr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.macro-corr-bar {
+  position: relative;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--pd-border);
+}
+.macro-corr-bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--pd-pewter);
+}
+
+/* The Calendar panel's tabs and its Odds view (HIP-4 outcome markets). */
+.calendar-tabs {
+  align-self: flex-start;
+  margin: 8px 10px 0;
+}
+.calendar-tabs label {
+  padding: 2px 12px;
+  font-size: 12px;
+}
+.odds-filters {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--pd-border);
+  scrollbar-width: none;
+}
+.odds-chip {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--pd-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pd-pewter);
+  font-size: 12px;
+  cursor: pointer;
+}
+.odds-chip:hover {
+  color: var(--pd-text);
+}
+.odds-chip[aria-pressed="true"] {
+  border-color: var(--pd-brass);
+  color: var(--pd-brass-text);
+}
+.odds-list {
+  padding: 4px 0 8px;
+}
+.odds-card {
+  margin: 6px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--pd-border);
+  border-radius: 8px;
+  background: var(--pd-surface);
+}
+.odds-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.odds-card-head h3 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--pd-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.odds-card ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.odds-row {
+  display: grid;
+  grid-template-columns: minmax(7em, auto) minmax(0, 1fr) 3.4em;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.odds-label {
+  color: var(--pd-pewter);
+  white-space: nowrap;
+}
+.odds-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--pd-surface-raised);
+  overflow: hidden;
+}
+.odds-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--pd-pewter-dim);
+}
+.odds-pct {
+  color: var(--pd-pewter);
+  text-align: right;
+}
+.odds-row[data-top] .odds-label,
+.odds-row[data-top] .odds-pct {
+  color: var(--pd-text);
+  font-weight: 600;
+}
+.odds-row[data-top] .odds-bar span {
+  background: var(--pd-brass);
+}

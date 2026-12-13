@@ -11,6 +11,7 @@ import "./styles/plan.css";
 import "./styles/traders.css";
 import "./styles/settings.css";
 import "./styles/multiVenue.css";
+import "./styles/orderFlow.css";
 import "./styles/ideas.css";
 import "./styles/notes.css";
 import "./styles/dictation.css";
