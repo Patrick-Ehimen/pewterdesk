@@ -62,89 +62,106 @@ export function LayoutBar({
   return (
     <div className="ws-bar" role="toolbar" aria-label={t("layout.editor")}>
       <span className="ws-bar-title">{t("layout.editing")}</span>
-      {[...PRESETS, ...saved].map((l) => {
-        const custom = !PRESETS.includes(l);
-        return (
-          <span key={l.name} className="ws-chip" aria-current={l.name === active || undefined}>
-            <button type="button" onClick={() => onApply(l)}>
-              {custom ? l.name : presetLabel(l.name)}
-            </button>
-            {custom && (
-              <button
-                type="button"
-                className="ws-chip-remove"
-                aria-label={t("layout.delete", { name: l.name })}
-                onClick={() => onDelete(l.name)}
-              >
-                ×
+      {/* The layouts scroll sideways in one row rather than wrapping. */}
+      <div className="ws-bar-chips">
+        {[...PRESETS, ...saved].map((l) => {
+          const custom = !PRESETS.includes(l);
+          return (
+            <span key={l.name} className="ws-chip" aria-current={l.name === active || undefined}>
+              <button type="button" onClick={() => onApply(l)}>
+                {custom ? l.name : presetLabel(l.name)}
               </button>
-            )}
-          </span>
-        );
-      })}
-      <span className="ws-bar-hint">
-        {/* Where the layout on screen stands: kept as it changes, or not kept. */}
-        {mine
+              {custom && (
+                <button
+                  type="button"
+                  className="ws-chip-remove"
+                  aria-label={t("layout.delete", { name: l.name })}
+                  onClick={() => onDelete(l.name)}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      {/* Where the layout on screen stands: kept as it changes, or not kept. */}
+      {(() => {
+        const hint = mine
           ? t("layout.kept", { name: active })
           : changed
             ? t("layout.unsaved")
-            : t("layout.hint")}
-      </span>
-      <span className="app-spacer" />
-      {naming ? (
-        <form
-          className="ws-naming"
-          onSubmit={(e) => {
-            e.preventDefault();
-            commit();
-          }}
-        >
-          <input
-            className="pd-input"
-            placeholder={t(naming === "new" ? "layout.newName" : "layout.name")}
-            aria-label={t(naming === "new" ? "layout.newName" : "layout.name")}
-            aria-invalid={taken}
-            title={taken ? t("layout.nameTaken") : undefined}
-            // biome-ignore lint/a11y/noAutofocus: the field appears because the user just asked for it
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && cancel()}
-          />
-          {/* A button to press, not only Enter. */}
-          <button type="submit" className="ws-button ws-button-primary" disabled={!typed || taken}>
-            {t("layout.save")}
-          </button>
-          <button type="button" className="ws-button" onClick={cancel}>
-            {t("protect.cancel")}
-          </button>
-          {taken && <span className="ws-naming-note">{t("layout.nameTaken")}</span>}
-        </form>
-      ) : (
-        <>
-          <button type="button" className="ws-button" onClick={onBrowse}>
-            {t("layout.browse")}
-          </button>
-          <button type="button" className="ws-button" onClick={() => setNaming("new")}>
-            {t("layout.new")}
-          </button>
-          <button
-            type="button"
-            className={changed ? "ws-button ws-button-attention" : "ws-button"}
-            onClick={() => setNaming("saveAs")}
+            : t("layout.hint");
+        return (
+          <span
+            className="ws-bar-hint"
+            data-attention={(changed && !mine) || undefined}
+            title={hint}
           >
-            {t("layout.saveAs")}
-          </button>
-        </>
-      )}
-      <button
-        type="button"
-        className={naming ? "ws-button" : "ws-button ws-button-primary"}
-        // A name typed and not yet entered is kept, not thrown away.
-        onClick={() => commit() && onDone()}
-      >
-        {t("layout.done")}
-      </button>
+            {hint}
+          </span>
+        );
+      })()}
+      <div className="ws-bar-actions">
+        {naming ? (
+          <form
+            className="ws-naming"
+            onSubmit={(e) => {
+              e.preventDefault();
+              commit();
+            }}
+          >
+            <input
+              className="pd-input"
+              placeholder={t(naming === "new" ? "layout.newName" : "layout.name")}
+              aria-label={t(naming === "new" ? "layout.newName" : "layout.name")}
+              aria-invalid={taken}
+              title={taken ? t("layout.nameTaken") : undefined}
+              // biome-ignore lint/a11y/noAutofocus: the field appears because the user just asked for it
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && cancel()}
+            />
+            {/* A button to press, not only Enter. */}
+            <button
+              type="submit"
+              className="ws-button ws-button-primary"
+              disabled={!typed || taken}
+            >
+              {t("layout.save")}
+            </button>
+            <button type="button" className="ws-button" onClick={cancel}>
+              {t("protect.cancel")}
+            </button>
+            {taken && <span className="ws-naming-note">{t("layout.nameTaken")}</span>}
+          </form>
+        ) : (
+          <>
+            <button type="button" className="ws-button" onClick={onBrowse}>
+              {t("layout.browse")}
+            </button>
+            <button type="button" className="ws-button" onClick={() => setNaming("new")}>
+              {t("layout.new")}
+            </button>
+            <button
+              type="button"
+              className={changed ? "ws-button ws-button-attention" : "ws-button"}
+              onClick={() => setNaming("saveAs")}
+            >
+              {t("layout.saveAs")}
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className={naming ? "ws-button" : "ws-button ws-button-primary"}
+          // A name typed and not yet entered is kept, not thrown away.
+          onClick={() => commit() && onDone()}
+        >
+          {t("layout.done")}
+        </button>
+      </div>
     </div>
   );
 }

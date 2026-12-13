@@ -189,57 +189,98 @@
   opacity: 0.25;
 }
 
-/* Editing bar - the one brass-framed element on screen while it's open */
+/* Editing bar - the one brass-framed element on screen while it's open.
+   One row, three groups: the title, the layouts (scrolling sideways), the
+   actions; the status between them shrinks to an ellipsis, nothing wraps. */
 .ws-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 12px;
+  height: 48px;
+  padding: 0 8px 0 14px;
   background: var(--pd-surface);
   border: 1px solid var(--pd-brass);
   border-radius: 8px;
+  white-space: nowrap;
 }
 .ws-bar-title {
+  flex-shrink: 0;
   color: var(--pd-brass-text);
   font-weight: 600;
-  margin-right: 4px;
+  padding-right: 12px;
+  border-right: 1px solid var(--pd-border);
+}
+.ws-bar-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+}
+.ws-bar-chips::-webkit-scrollbar {
+  display: none;
 }
 .ws-bar-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--pd-pewter);
-  margin-left: 8px;
+  font-size: 12.5px;
+}
+.ws-bar-hint[data-attention] {
+  color: var(--pd-brass-text);
+}
+.ws-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--pd-border);
 }
 .ws-chip {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  height: 28px;
   border: 1px solid var(--pd-border-strong);
   border-radius: 999px;
 }
 .ws-chip button {
+  height: 100%;
   background: none;
   border: 0;
-  padding: 5px 14px;
+  padding: 0 12px;
   color: var(--pd-pewter);
   cursor: pointer;
   border-radius: 999px;
+  white-space: nowrap;
 }
 .ws-chip button:hover {
   color: var(--pd-text);
 }
 .ws-chip .ws-chip-remove {
-  padding: 5px 10px 5px 0;
+  padding: 0 10px 0 0;
 }
 .ws-chip[aria-current="true"] {
   border-color: var(--pd-brass);
+  background: var(--pd-surface-raised);
 }
 .ws-chip[aria-current="true"] button {
   color: var(--pd-text);
 }
 .ws-button {
-  padding: 6px 14px;
+  height: 30px;
+  padding: 0 12px;
   background: var(--pd-bg);
   border: 1px solid var(--pd-border-strong);
   border-radius: var(--pd-radius);
   cursor: pointer;
+  white-space: nowrap;
 }
 .ws-button:hover {
   background: var(--pd-surface-raised);

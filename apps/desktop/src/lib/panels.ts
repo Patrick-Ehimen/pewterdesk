@@ -13,7 +13,10 @@ export type PanelKind =
   | "algos"
   | "multi"
   | "ideas"
-  | "paper";
+  | "paper"
+  | "ladder"
+  | "mergedBook"
+  | "macro";
 
 export interface PanelSpec {
   titleKey: MessageKey;
@@ -39,6 +42,10 @@ export const PANELS: Record<PanelKind, PanelSpec> = {
   ideas: { titleKey: "panel.ideas", w: 6, h: 14, minW: 4, minH: 6 },
   // Added when paper mode is first turned on (or from the palette).
   paper: { titleKey: "panel.paper", w: 9, h: 16, minW: 6, minH: 8 },
+  // Order flow, from the palette: the price ladder and the venues' books as one.
+  ladder: { titleKey: "panel.ladder", w: 7, h: 20, minW: 6, minH: 10 },
+  mergedBook: { titleKey: "panel.mergedBook", w: 7, h: 18, minW: 5, minH: 10 },
+  macro: { titleKey: "panel.macro", w: 7, h: 16, minW: 5, minH: 8 },
 };
 
 /** A panel's title in the interface language. */

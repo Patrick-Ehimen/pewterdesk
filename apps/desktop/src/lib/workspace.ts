@@ -119,6 +119,23 @@ export const PRESETS: readonly SavedLayout[] = [
     ],
   },
   {
+    // Order flow, after Bookmap's and Insilico's: the chart (where the
+    // Footprint type and the book heatmap draw), the price ladder beside it
+    // to trade from, and every venue's book for the coin as one; the
+    // positions and the account below them. The top row runs nearly to the
+    // foot of the window, the tops of those two showing under it; the
+    // workspace scrolls to the rest.
+    name: "Order flow",
+    layout: [
+      bar(GRID.cols),
+      place("markets", 0, 2, 11, 20),
+      place("ladder", 11, 2, 6, 20),
+      place("mergedBook", 17, 2, 7, 20),
+      place("positions", 0, 22, 14, 10),
+      place("account", 14, 22, 10, 10),
+    ],
+  },
+  {
     // A tablet's (design/screens/111): the chart takes the screen, the
     // ticket keeps a column with the account under it, and the positions
     // sit under the chart. No order book: the chart has a depth tab. The
