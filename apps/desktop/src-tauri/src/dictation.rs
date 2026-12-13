@@ -148,9 +148,11 @@ mod mac {
         let input = unsafe { engine.inputNode() };
         let format = unsafe { input.outputFormatForBus(0) };
         let feed = request.clone();
-        let tap = RcBlock::new(move |buffer: NonNull<AVAudioPCMBuffer>, _: NonNull<AVAudioTime>| {
-            unsafe { feed.appendAudioPCMBuffer(buffer.as_ref()) };
-        });
+        let tap = RcBlock::new(
+            move |buffer: NonNull<AVAudioPCMBuffer>, _: NonNull<AVAudioTime>| {
+                unsafe { feed.appendAudioPCMBuffer(buffer.as_ref()) };
+            },
+        );
         unsafe {
             input.installTapOnBus_bufferSize_format_block(
                 0,
@@ -172,10 +174,13 @@ mod mac {
             move |result: *mut SFSpeechRecognitionResult, error: *mut NSError| {
                 let result = unsafe { result.as_ref() };
                 let text = result
-                    .map(|r| bounded(&unsafe { r.bestTranscription().formattedString() }.to_string()))
+                    .map(|r| {
+                        bounded(&unsafe { r.bestTranscription().formattedString() }.to_string())
+                    })
                     .unwrap_or_default();
                 let finished = result.is_some_and(|r| unsafe { r.isFinal() });
-                let failed = unsafe { error.as_ref() }.map(|e| e.localizedDescription().to_string());
+                let failed =
+                    unsafe { error.as_ref() }.map(|e| e.localizedDescription().to_string());
                 let done = finished || failed.is_some();
                 let _ = app.emit(
                     "dictation",
@@ -200,7 +205,8 @@ mod mac {
                 }
             },
         );
-        let task = unsafe { recognizer.recognitionTaskWithRequest_resultHandler(&request, &handler) };
+        let task =
+            unsafe { recognizer.recognitionTaskWithRequest_resultHandler(&request, &handler) };
 
         if let Ok(mut s) = SESSION.lock() {
             *s = Some(Session {
@@ -276,7 +282,10 @@ mod tests {
 
     #[test]
     fn says_why_in_a_shape_the_page_reads() {
-        let e = serde_json::to_value(DictationError::Microphone { detail: "off".into() }).unwrap();
+        let e = serde_json::to_value(DictationError::Microphone {
+            detail: "off".into(),
+        })
+        .unwrap();
         assert_eq!(e["kind"], "microphone");
         assert_eq!(e["detail"], "off");
         let e = serde_json::to_value(DictationError::NotOnDevice).unwrap();

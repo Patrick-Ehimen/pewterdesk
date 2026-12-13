@@ -7,9 +7,9 @@ mod algos;
 #[cfg(target_os = "android")]
 mod android_tls;
 mod backtest;
-mod bots;
 mod binance_key;
 mod blofin_key;
+mod bots;
 #[cfg(desktop)]
 mod browser_connect;
 mod bybit_key;
@@ -417,6 +417,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         venues::long_short_ratio,
         venues::funding_history,
         venues::candles,
+        venues::trades_between,
         venues::market_icon,
         venues::subscribe_account,
         venues::place_order,
@@ -425,6 +426,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         venues::set_position_protection,
         venues::trade_settings,
         venues::announcements,
+        venues::event_odds,
         venues::set_leverage,
         venues::set_margin_mode,
         venues::unsubscribe,

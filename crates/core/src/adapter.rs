@@ -175,6 +175,20 @@ pub trait ExchangeAdapter: Send + Sync {
         Err(VenueError::Unsupported("candle history"))
     }
 
+    /// Up to a page of `market`'s trades from `start` to `end` (milliseconds
+    /// since the Unix epoch, at most an hour apart), oldest first: the
+    /// trades behind past candles, for the chart's footprint. Public data.
+    /// A full page means there are more: ask again from the last one's time.
+    /// Venues that serve only their latest trades leave it unsupported.
+    async fn trades_between(
+        &self,
+        _market: &str,
+        _start: u64,
+        _end: u64,
+    ) -> Result<Vec<Trade>, VenueError> {
+        Err(VenueError::Unsupported("trade history"))
+    }
+
     /// Funding payments on `market` since `start_time` (milliseconds since the
     /// Unix epoch), oldest first.
     async fn funding_history(

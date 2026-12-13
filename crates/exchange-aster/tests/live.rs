@@ -419,3 +419,17 @@ async fn an_unapproved_wallets_order_is_refused_by_the_venue() {
         "{err:?}"
     );
 }
+
+#[tokio::test]
+#[ignore = "hits Aster mainnet"]
+async fn reads_past_trades_in_a_window() {
+    let start = now_ms() - 2 * 3_600_000;
+    let end = start + 60_000;
+    let trades = adapter()
+        .trades_between("BTCUSDT", start, end)
+        .await
+        .unwrap();
+    assert!(!trades.is_empty());
+    assert!(trades.iter().all(|t| t.time >= start && t.time <= end));
+    assert!(trades.windows(2).all(|w| w[0].time <= w[1].time));
+}

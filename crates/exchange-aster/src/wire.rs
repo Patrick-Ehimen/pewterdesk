@@ -226,6 +226,22 @@ pub struct RestTrade {
     pub is_buyer_maker: bool,
 }
 
+/// One aggregate trade from `/fapi/v1/aggTrades`: one print per taker order
+/// and price, numbered apart from `RestTrade`'s ids.
+#[derive(Deserialize)]
+pub struct AggTrade {
+    #[serde(rename = "a")]
+    pub id: u64,
+    #[serde(rename = "p")]
+    pub price: Decimal,
+    #[serde(rename = "q")]
+    pub qty: Decimal,
+    #[serde(rename = "T")]
+    pub time: u64,
+    #[serde(rename = "m")]
+    pub is_buyer_maker: bool,
+}
+
 /// One print from the `<symbol>@trade` stream.
 #[derive(Deserialize)]
 pub struct WsTrade {

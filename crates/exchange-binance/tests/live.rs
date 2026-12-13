@@ -236,3 +236,17 @@ async fn demo_market_data_is_demo_tradings_own() {
     );
     assert!(adapter.set_demo_market_data(false));
 }
+
+#[tokio::test]
+#[ignore = "hits Binance mainnet"]
+async fn reads_past_trades_in_a_window() {
+    let start = now_ms() - 2 * 3_600_000;
+    let end = start + 60_000;
+    let trades = adapter()
+        .trades_between("BTCUSDT", start, end)
+        .await
+        .unwrap();
+    assert!(!trades.is_empty());
+    assert!(trades.iter().all(|t| t.time >= start && t.time <= end));
+    assert!(trades.windows(2).all(|w| w[0].time <= w[1].time));
+}

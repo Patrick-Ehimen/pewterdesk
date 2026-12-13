@@ -445,6 +445,23 @@ pub async fn candles(
     candles_before(venues.adapter(venue)?, &market, interval, before, count).await
 }
 
+/// A page of `market`'s trades between `start` and `end` (ms, at most an
+/// hour apart), oldest first: past trades for the chart's footprint.
+/// Read-only public data; venues that keep only their latest trades refuse.
+#[tauri::command]
+pub async fn trades_between(
+    venues: State<'_, Venues>,
+    venue: VenueId,
+    market: String,
+    start: u64,
+    end: u64,
+) -> Result<Vec<Trade>, VenueError> {
+    venues
+        .adapter(venue)?
+        .trades_between(&market, start, end)
+        .await
+}
+
 /// Up to `count` candles that opened before `before`, oldest first, as
 /// `ExchangeAdapter::candles` - but for the widths no venue serves too,
 /// built from its monthly candles.
@@ -653,6 +670,16 @@ pub async fn announcements(
     venue: VenueId,
 ) -> Result<Vec<Announcement>, VenueError> {
     venues.adapter(venue)?.announcements().await
+}
+
+/// Hyperliquid's HIP-4 outcome markets as odds (price levels and rate
+/// decisions, with the probability each is priced at), for the Calendar
+/// panel. Public, read-only; numbers and bounded labels only.
+#[tauri::command]
+pub async fn event_odds(
+    venues: State<'_, Venues>,
+) -> Result<Vec<pewterdesk_exchange_hyperliquid::outcomes::EventOdds>, VenueError> {
+    venues.hyperliquid().event_odds().await
 }
 
 /// `address`'s margin mode and leverage on `market`. Read-only.

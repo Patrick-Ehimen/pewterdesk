@@ -75,6 +75,10 @@ const BOOK_EVERY: Duration = Duration::from_millis(200);
 const BOOK_RESYNC: Duration = Duration::from_secs(3);
 /// Trades the tape starts with.
 const TRADE_HISTORY: u32 = 100;
+/// The most aggregate trades one `aggTrades` request returns.
+const TRADE_PAGE: u32 = 1000;
+/// The widest window `aggTrades` takes between `startTime` and `endTime`.
+const TRADE_WINDOW_MS: u64 = 60 * 60 * 1000;
 /// Candles of history sent before live updates.
 const CANDLE_HISTORY: u32 = 500;
 /// The most candles Binance returns per request.
@@ -1321,6 +1325,34 @@ impl ExchangeAdapter for BinanceAdapter {
             rows.into_iter().map(wire::long_short_point).collect();
         points.sort_by_key(|p| p.time);
         Ok(points)
+    }
+
+    /// A page of aggregate trades in the window, oldest first (`aggTrades`
+    /// with `startTime` and `endTime`, which Binance keeps for past days).
+    async fn trades_between(
+        &self,
+        market: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<Vec<Trade>, VenueError> {
+        wire::validate_market(market)?;
+        if end <= start {
+            return Ok(Vec::new());
+        }
+        let end = end.min(start + TRADE_WINDOW_MS);
+        let page: Vec<wire::AggTrade> = self
+            .data()
+            .get(
+                "/fapi/v1/aggTrades",
+                &[
+                    ("symbol", market.to_owned()),
+                    ("startTime", start.to_string()),
+                    ("endTime", end.to_string()),
+                    ("limit", TRADE_PAGE.to_string()),
+                ],
+            )
+            .await?;
+        Ok(page.into_iter().map(|t| wire::trade(market, t)).collect())
     }
 
     async fn candles(

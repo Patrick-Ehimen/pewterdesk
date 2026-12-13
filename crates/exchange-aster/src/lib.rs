@@ -56,6 +56,10 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const BOOK_DEPTH: u32 = 20;
 /// Trades the tape starts with.
 const TRADE_HISTORY: u32 = 100;
+/// The most aggregate trades one `aggTrades` request returns.
+const TRADE_PAGE: u32 = 1000;
+/// The widest window `aggTrades` takes between `startTime` and `endTime`.
+const TRADE_WINDOW_MS: u64 = 60 * 60 * 1000;
 /// Candles of history sent before live updates.
 const CANDLE_HISTORY: u32 = 500;
 /// The most candles Aster returns per request.
@@ -966,6 +970,39 @@ impl ExchangeAdapter for AsterAdapter {
             }
         });
         Ok(rx)
+    }
+
+    /// A page of aggregate trades in the window, oldest first (`aggTrades`
+    /// with `startTime` and `endTime`, as Binance's). Their ids are the
+    /// aggregates', not the tape's, so a caller adds them up rather than
+    /// matching them to the tape.
+    async fn trades_between(
+        &self,
+        market: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<Vec<Trade>, VenueError> {
+        wire::validate_market(market)?;
+        if end <= start {
+            return Ok(Vec::new());
+        }
+        let end = end.min(start + TRADE_WINDOW_MS);
+        let page: Vec<wire::AggTrade> = self
+            .rest
+            .get(
+                "/fapi/v1/aggTrades",
+                &[
+                    ("symbol", market.to_owned()),
+                    ("startTime", start.to_string()),
+                    ("endTime", end.to_string()),
+                    ("limit", TRADE_PAGE.to_string()),
+                ],
+            )
+            .await?;
+        Ok(page
+            .into_iter()
+            .map(|t| wire::trade(market, t.id, t.price, t.qty, t.time, t.is_buyer_maker))
+            .collect())
     }
 
     async fn candles(
