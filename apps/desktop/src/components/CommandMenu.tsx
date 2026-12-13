@@ -63,6 +63,7 @@ import {
   withRecent,
 } from "../lib/commands";
 import { closeRequest } from "../lib/float";
+import { type FunctionCode, matchFunctions } from "../lib/functionCodes";
 import { PAGES, type Page } from "../lib/pages";
 
 const PAGE_LABEL: Record<Page, MessageKey> = {
@@ -145,6 +146,8 @@ interface CommandMenuProps {
   onAlerts: () => void;
   onFloat: () => void;
   onLayout: () => void;
+  /** Opens `market` in a function code's view ("BTC DOM"). */
+  onFunction: (code: FunctionCode, market: Market) => void;
 }
 
 /**
@@ -178,6 +181,7 @@ export function CommandMenu({
   onAlerts,
   onFloat,
   onLayout,
+  onFunction,
 }: CommandMenuProps) {
   const [query, setQuery] = useState("");
   // The action waiting on its second Enter.
@@ -549,7 +553,27 @@ export function CommandMenu({
         },
       }));
 
+  // Function codes: "btc dom", "dom" for the market on screen, "btc " for them all.
+  const functionRows: PaletteItem[] = (intent ? [] : matchFunctions(query, markets, current)).map(
+    ({ code, market }) => ({
+      id: `fn:${code}:${market.id}`,
+      icon: <TokenIcon market={market} size={30} />,
+      label: (
+        <span>
+          {market.symbol} <span className="pd-cmd-mono">{code}</span>
+        </span>
+      ),
+      detail: t(`fn.${code}`),
+      meta: t("cmd.go"),
+      onRun: () => {
+        onFunction(code, market);
+        return undefined;
+      },
+    }),
+  );
+
   const sections: PaletteSection[] = [
+    { id: "functions", title: t("cmd.functions"), items: toned(functionRows, "info") },
     { id: "actions", title: t("cmd.actions"), items: toned(actions, "brass") },
     { id: "markets", title: t("panel.markets"), items: marketRows },
     { id: "recent", title: t("cmd.recent"), items: toned(recentRows, "plain") },

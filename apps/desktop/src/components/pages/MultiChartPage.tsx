@@ -19,12 +19,13 @@ import {
   formatSigned,
   MarketSearch,
   OpenAlgoChart,
+  OptionsMenu,
   Select,
   t,
   toast,
   trendClass,
 } from "@pewterdesk/ui";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type FormEvent, useEffect, useMemo, useState } from "react";
 import {
   LuCalculator,
   LuCheck,
@@ -50,6 +51,9 @@ import {
   DEFAULT_CELL_SETTINGS,
   GRID,
   LAYOUTS,
+  LINK_GROUPS,
+  LINK_HUES,
+  type LinkGroup,
   leavePopout,
   loadMultiChart,
   loadSets,
@@ -63,6 +67,7 @@ import {
   withCell,
   withFavoriteInterval,
   withFavoriteType,
+  withGroup,
   withInterval,
   withMarket,
   withoutSet,
@@ -226,6 +231,24 @@ interface CellProps {
   onDrop?: () => void;
   /** "from" while it's the one being dragged, "over" while another is over it. */
   dragging?: "from" | "over";
+  /** Puts this chart in a link group, or takes it out; no button without it. */
+  onGroup?: (group: LinkGroup | undefined) => void;
+}
+
+/** A link group's colour as a dot; a hollow ring for none. */
+function LinkDot({ group }: { group?: LinkGroup }) {
+  return (
+    <span
+      className="mc-link-dot"
+      data-none={group === undefined || undefined}
+      style={
+        group === undefined
+          ? undefined
+          : { background: `oklch(var(--pd-tag-l) var(--pd-tag-c) ${LINK_HUES[group]})` }
+      }
+      aria-hidden
+    />
+  );
 }
 
 /** One chart of the grid: its venue, market and timeframe, its last price, and its candles. */
@@ -262,6 +285,7 @@ export function Cell({
   onDragOver,
   onDrop,
   dragging,
+  onGroup,
 }: CellProps) {
   const market = markets.find((m) => m.id === cell.market);
   // The chart asks for its own candles, as it is scrolled back.
@@ -289,6 +313,15 @@ export function Cell({
     <section
       className="mc-cell"
       aria-label={name}
+      // Its link group's colour along the top, so a group reads at a glance.
+      data-group={cell.group}
+      style={
+        cell.group === undefined
+          ? undefined
+          : ({
+              "--mc-link": `oklch(var(--pd-tag-l) var(--pd-tag-c) ${LINK_HUES[cell.group]})`,
+            } as CSSProperties)
+      }
       data-dragging={dragging}
       data-calculating={calculating || undefined}
       // Captured, not stopped: the click still reaches the chart (drawing, the crosshair).
@@ -335,6 +368,24 @@ export function Cell({
             options={venues.map((v) => ({ value: v.id, label: v.label, icon: venueLogos[v.id] }))}
             onChange={onVenue}
             iconOnly
+          />
+        )}
+        {onGroup && (
+          <OptionsMenu
+            className="mc-link"
+            label={t("link.label")}
+            heading={t("link.hint")}
+            icon={<LinkDot group={cell.group} />}
+            value={cell.group ? String(cell.group) : "none"}
+            options={[
+              { value: "none", label: t("link.none"), icon: <LinkDot /> },
+              ...LINK_GROUPS.map((g) => ({
+                value: String(g),
+                label: t("link.group", { n: g }),
+                icon: <LinkDot group={g} />,
+              })),
+            ]}
+            onChange={(v) => onGroup(v === "none" ? undefined : (Number(v) as LinkGroup))}
           />
         )}
         <MarketSearch
@@ -817,6 +868,7 @@ export function MultiChartPage({
                   update(withMarket(state, i, next, to));
                 }}
                 onMarket={(id) => update(withMarket(state, i, cell.venue, id))}
+                onGroup={(group) => update(withGroup(state, i, group))}
                 onInterval={(interval) => update(withInterval(state, i, interval))}
                 favoriteIntervals={state.favoriteIntervals}
                 onToggleFavoriteInterval={(interval) =>

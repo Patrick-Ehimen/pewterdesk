@@ -17,6 +17,7 @@ import {
   withCell,
   withFavoriteInterval,
   withFavoriteType,
+  withGroup,
   withInterval,
   withMarket,
   withoutSet,
@@ -303,5 +304,28 @@ describe("saved sets", () => {
     expect(popoutCell(hash, { ...left, market: "BTC" })?.chart).toBeUndefined();
     expect(popoutCell("#chart?venue=kraken&market=BTC&interval=1h", null)).toBeUndefined();
     expect(popoutCell("#chart", null)).toBeUndefined();
+  });
+});
+
+describe("link groups", () => {
+  it("joining a group takes its market; a market picked in one is picked in all of it", () => {
+    let state = withGroup(base(), 0, 1);
+    state = withGroup(state, 2, 1);
+    // Chart 2 took chart 0's market on joining.
+    expect(state.cells[2]?.market).toBe(state.cells[0]?.market);
+    state = withMarket(state, 2, "bybit", "ETH");
+    expect(state.cells.map((c) => c.market).slice(0, 4)).toEqual(["ETH", "ETH", "ETH", "B"]);
+    // Chart 1 was ETH already; chart 3, unlinked, kept its own.
+    expect(state.cells[1]?.group).toBeUndefined();
+    state = withMarket(state, 3, "bybit", "C");
+    expect(state.cells[0]?.market).toBe("ETH");
+  });
+
+  it("leaving a group, and a group kept with the charts", () => {
+    const state = withGroup(withGroup(base(), 0, 2), 0, undefined);
+    expect(state.cells[0]?.group).toBeUndefined();
+    const saved = restore(JSON.parse(JSON.stringify(withGroup(base(), 1, 3))));
+    expect(saved.cells[1]?.group).toBe(3);
+    expect(restore({ cells: [{ ...saved.cells[1], group: 9 }] }).cells[0]?.group).toBeUndefined();
   });
 });

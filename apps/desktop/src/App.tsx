@@ -116,7 +116,10 @@ import { AlgoChartChips, AlgosPanel } from "./components/panels/AlgosPanel";
 import { CalendarPanel } from "./components/panels/CalendarPanel";
 import { CliPanel } from "./components/panels/CliPanel";
 import { IdeasPanel } from "./components/panels/IdeasPanel";
+import { LadderPanel } from "./components/panels/LadderPanel";
+import { MacroPanel } from "./components/panels/MacroPanel";
 import { MarketsPanel } from "./components/panels/MarketsPanel";
+import { MergedBookPanel } from "./components/panels/MergedBookPanel";
 import { MultiVenuePanel } from "./components/panels/MultiVenuePanel";
 import { NewsWirePanel } from "./components/panels/NewsWirePanel";
 import { PaperPanel } from "./components/panels/PaperPanel";
@@ -147,18 +150,19 @@ import { useClosedLeverage } from "./hooks/useClosedLeverage";
 import { useConnection } from "./hooks/useConnection";
 import { useDictation } from "./hooks/useDictation";
 import { useFeedAge } from "./hooks/useFeedAge";
+import { useFlowRecorder } from "./hooks/useFlowRecorder";
 import { useIdeaAlerts } from "./hooks/useIdeaAlerts";
 import { useIdeas } from "./hooks/useIdeas";
 import { useCloudAuth } from "./hooks/useJournal";
 import { useMapAlertWatch } from "./hooks/useMapAlerts";
-import { useOiRecorder } from "./hooks/useMapData";
+import { useOiRecorder, useTradeFlow } from "./hooks/useMapData";
 import { useNotes } from "./hooks/useNotes";
 import { usePaper } from "./hooks/usePaper";
 import { usePositionDetail } from "./hooks/usePositionDetail";
 import { usePumpWatchAlerts } from "./hooks/usePumpWatchAlerts";
 import { useReplayAccount } from "./hooks/useReplayAccount";
 import { useScanAlerts } from "./hooks/useScanAlerts";
-import { useStoredChoice } from "./hooks/useStoredChoice";
+import { setStoredChoice, useStoredChoice } from "./hooks/useStoredChoice";
 import { useThemeTransition } from "./hooks/useThemeTransition";
 import { realizedToday, useRealizedToday } from "./hooks/useTodayPnl";
 import { useTraderWatch } from "./hooks/useTraderWatch";
@@ -204,6 +208,8 @@ import {
   RISK_WITHIN,
   slippageBps,
 } from "./lib/float";
+import { STARRED_RECORDED } from "./lib/flowRecord";
+import { FUNCTION_TARGET } from "./lib/functionCodes";
 import { type HotkeyAction, hotkeyFor, isTyping } from "./lib/hotkeys";
 import { peekSavedIcon } from "./lib/iconCache";
 import { tradeKey } from "./lib/journal";
@@ -993,6 +999,10 @@ export function App() {
     marketList[0];
 
   const book = useOrderBook(venue, selected?.id);
+  // The price ladder's traded column: the market's trades, while one is on the Trade page.
+  const ladderOnScreen =
+    page === "trade" && workspace.layout.some((p) => panelKindOf(p.i) === "ladder");
+  const ladderFlow = useTradeFlow(venue, selected?.id, ladderOnScreen);
   // The launch splash gives way once there's something to show (the market
   // list, or its error), and after at most 8 seconds regardless; at least
   // MIN_SPLASH_MS after the page started, so it doesn't just flash.
@@ -1091,6 +1101,14 @@ export function App() {
   // Computed once: a fresh object each render would keep resetting the bar.
   const [quickDefault] = useState(defaultQuickTradePosition);
   const bookData = book.status === "live" || book.status === "closed" ? book.data : undefined;
+  // Order flow kept on this machine while the app runs, so the chart's
+  // heatmap and footprint open on what came before: the market on screen
+  // (its book the one read above) and the first few starred markets.
+  const recordedStarred = useMemo(
+    () => [...watchlist.starred].filter((id) => id !== selected?.id).slice(0, STARRED_RECORDED),
+    [watchlist.starred, selected?.id],
+  );
+  useFlowRecorder(venue, selected?.id, bookData, recordedStarred);
   const bestBid = bookData?.bids[0]?.price;
   const bestAsk = bookData?.asks[0]?.price;
   const stats = useMarketStats(venue, selected?.id);
@@ -1922,6 +1940,46 @@ export function App() {
                 return { protectFailed: e instanceof Error ? e.message : String(e) };
               }
             }}
+          />
+        );
+      case "ladder":
+        // A click at a price rests a limit order; through the same place,
+        // amend and cancel as the ticket. Not during a replay, whose prices
+        // are the candles', not this book's.
+        return (
+          <LadderPanel
+            market={selected}
+            book={bookData}
+            orders={accountData?.openOrders}
+            position={accountData?.positions.find(
+              (p) => p.market === selected?.id && Number(p.size) !== 0,
+            )}
+            trades={ladderFlow.trades}
+            place={from("ladder").place}
+            cancel={from("ladder").cancel}
+            amend={from("ladder").amend}
+            unavailable={
+              replayOn ? t("ladder.noReplay") : route ? undefined : t("ladder.noAccount")
+            }
+            paper={route === "paper" ? paperBadge : undefined}
+          />
+        );
+      case "macro":
+        return (
+          <MacroPanel
+            onOpen={(v, id) => {
+              showMarket(v, id);
+              goTo("trade");
+            }}
+          />
+        );
+      case "mergedBook":
+        // Every venue's book for the coin on screen, as one; reads only.
+        return (
+          <MergedBookPanel
+            venues={venueChips.map((chip) => chip.id)}
+            coin={selected?.base}
+            quote={selected?.quote}
           />
         );
       case "cli":
@@ -2828,6 +2886,28 @@ export function App() {
             setPage("trade");
             setExpanded(undefined);
             setEditing(true);
+          }}
+          onFunction={(code, market) => {
+            showMarket(venue, market.id);
+            const target = FUNCTION_TARGET[code];
+            if (target.kind === "markets") {
+              setStoredChoice("pd.markets.tab", target.tab);
+              if (target.chart) setStoredChoice("pd.chart.kind", target.chart);
+              goTo("trade");
+            } else if (target.kind === "panel") {
+              // Added where the layout has none; the layout is otherwise left as it is.
+              setWorkspace((w) =>
+                w.layout.some((p) => panelKindOf(p.i) === target.panel)
+                  ? w
+                  : withLayout(w, addPanel(w.layout, target.panel)),
+              );
+              goTo("trade");
+            } else if (target.kind === "maps") {
+              setStoredChoice("pd.maps.view", target.view);
+              goTo("maps");
+            } else {
+              goTo(target.page);
+            }
           }}
         />
 

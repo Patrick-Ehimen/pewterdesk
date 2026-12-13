@@ -40,6 +40,12 @@ export const DEFAULT_CELL_SETTINGS: CellSettings = {
 };
 
 /** One chart: everything about it is its own. */
+/** Link groups, after Bloomberg's and thinkorswim's colour groups. */
+export const LINK_GROUPS = [1, 2, 3, 4] as const;
+export type LinkGroup = (typeof LINK_GROUPS)[number];
+/** Each group's hue, at the tag palette's lightness and chroma: none near red, green or brass. */
+export const LINK_HUES: Record<LinkGroup, number> = { 1: 250, 2: 300, 3: 200, 4: 340 };
+
 export interface ChartCell {
   venue: VenueId;
   /** `Market::id` on that venue. */
@@ -51,6 +57,8 @@ export interface ChartCell {
    * settings, as JSON): it goes where the chart goes. None on a new chart.
    */
   chart?: string;
+  /** Its link group: a market picked in one chart of a group is picked in all of them. */
+  group?: LinkGroup;
 }
 
 export interface MultiChartState {
@@ -140,6 +148,7 @@ export function cellFrom(raw: unknown): ChartCell | undefined {
     interval: isInterval(c.interval) ? c.interval : DEFAULT_INTERVAL,
     settings: settingsFrom(c.settings),
     ...(typeof c.chart === "string" && c.chart.length <= CHART_MAX ? { chart: c.chart } : {}),
+    ...(LINK_GROUPS.some((g) => g === c.group) ? { group: c.group as LinkGroup } : {}),
   };
 }
 
@@ -262,8 +271,8 @@ export function withFavoriteType(state: MultiChartState, type: string): MultiCha
 }
 
 /**
- * `state` with chart `index` on `market` of `venue`, or all of them when
- * markets move together.
+ * `state` with chart `index` on `market` of `venue`, and with it every chart
+ * of its link group - or all of them when markets move together.
  */
 export function withMarket(
   state: MultiChartState,
@@ -271,11 +280,38 @@ export function withMarket(
   venue: VenueId,
   market: string,
 ): MultiChartState {
+  const group = state.cells[index]?.group;
   return {
     ...state,
     cells: state.cells.map((c, i) =>
-      state.syncSymbol || i === index ? { ...c, venue, market } : c,
+      state.syncSymbol || i === index || (group !== undefined && c.group === group)
+        ? { ...c, venue, market }
+        : c,
     ),
+  };
+}
+
+/**
+ * `state` with chart `index` in link `group` (none: unlinked). Joining a
+ * group takes its market, as the group's charts show one market.
+ */
+export function withGroup(
+  state: MultiChartState,
+  index: number,
+  group: LinkGroup | undefined,
+): MultiChartState {
+  const member =
+    group === undefined ? undefined : state.cells.find((c, i) => i !== index && c.group === group);
+  return {
+    ...state,
+    cells: state.cells.map((c, i) => {
+      if (i !== index) return c;
+      const { group: _, ...rest } = c;
+      if (group === undefined) return rest;
+      return member
+        ? { ...rest, group, venue: member.venue, market: member.market }
+        : { ...rest, group };
+    }),
   };
 }
 
