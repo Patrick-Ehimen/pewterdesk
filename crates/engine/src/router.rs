@@ -836,6 +836,7 @@ mod tests {
             Origin::Chart,
             Origin::MultiVenue,
             Origin::Activity,
+            Origin::Ladder,
             Origin::Drawer,
             Origin::App,
             Origin::Algo,

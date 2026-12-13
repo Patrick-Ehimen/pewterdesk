@@ -155,6 +155,23 @@ pub fn action(action: &Action) -> Vec<String> {
                 from.0,
                 to.0
             ),
+            AlgoKind::Iceberg { price, display, .. } => format!(
+                "iceberg {} {} {} at {}, {} showing at a time",
+                side(spec.side),
+                spec.size.0,
+                spec.market,
+                price.0,
+                display.0
+            ),
+            AlgoKind::Swarm {
+                orders, spread_bps, ..
+            } => format!(
+                "swarm {} {} {} as {orders} orders spread {} from the top",
+                side(spec.side),
+                spec.size.0,
+                spec.market,
+                bps(*spread_bps)
+            ),
         }],
         Action::Halt => vec!["stop every algo and cancel what they placed".into()],
     }
@@ -178,6 +195,8 @@ pub fn algo(a: &AlgoView) -> String {
         AlgoKind::Chaser { .. } => "chaser",
         AlgoKind::Twap { .. } => "twap",
         AlgoKind::Scaled { .. } => "ladder",
+        AlgoKind::Iceberg { .. } => "iceberg",
+        AlgoKind::Swarm { .. } => "swarm",
     };
     let at = match a.runs_on {
         RunsOn::Venue => "on the venue",

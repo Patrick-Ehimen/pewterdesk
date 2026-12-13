@@ -547,3 +547,78 @@ fn an_algo_another_engine_runs_is_left_alone() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_iceberg_shows_a_slice_at_a_time_until_it_fills() {
+    let host = host();
+    host.sim.push_book(book("100", "100.1"));
+    let view = host
+        .engine
+        .algos()
+        .start(
+            spec(
+                "1",
+                AlgoKind::Iceberg {
+                    price: d("99.5"),
+                    display: d("0.4"),
+                    post_only: false,
+                },
+            ),
+            Origin::App,
+        )
+        .await
+        .unwrap();
+    until(&host, &view.id, |v| v.open_orders == 1).await;
+    let first = host.sim.orders();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].size, d("0.4"));
+    assert_eq!(first[0].price, Some(d("99.5")));
+    // The ask comes down to it and stays: each slice fills as the book
+    // moves (the sim fills a resting order on a new book), and the next goes up.
+    for _ in 0..10 {
+        host.sim.push_book(book("99.4", "99.5"));
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    let done = until(&host, &view.id, |v| v.status.is_over()).await;
+    assert_eq!(done.status, AlgoStatus::Finished, "{done:?}");
+    assert_eq!(done.filled, d("1"));
+    let sizes: Vec<Decimal> = host.sim.orders().iter().map(|o| o.size).collect();
+    assert_eq!(sizes, [d("0.4"), d("0.4"), d("0.2")]);
+    // Never more than one slice showing.
+    assert!(host.sim.orders().iter().all(|o| o.price == Some(d("99.5"))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_swarm_spreads_its_orders_and_finishes_when_they_fill() {
+    let host = host();
+    host.sim.push_book(book("100", "100.1"));
+    let view = host
+        .engine
+        .algos()
+        .start(
+            spec(
+                "0.9",
+                AlgoKind::Swarm {
+                    orders: 3,
+                    spread_bps: 100,
+                    post_only: true,
+                    give_up_bps: None,
+                },
+            ),
+            Origin::App,
+        )
+        .await
+        .unwrap();
+    until(&host, &view.id, |v| v.open_orders == 3).await;
+    let mut prices: Vec<Decimal> = host.sim.orders().iter().filter_map(|o| o.price).collect();
+    prices.sort_by(|a, b| b.0.cmp(&a.0));
+    assert_eq!(prices, [d("100"), d("99.5"), d("99")]);
+    // The price falls through all three.
+    for _ in 0..3 {
+        host.sim.push_book(book("98.8", "98.9"));
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    let done = until(&host, &view.id, |v| v.status.is_over()).await;
+    assert_eq!(done.status, AlgoStatus::Finished, "{done:?}");
+    assert_eq!(done.filled, d("0.9"));
+}

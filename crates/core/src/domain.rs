@@ -867,11 +867,13 @@ pub enum Origin {
     MultiVenue,
     /// The account panels: open orders and positions.
     Activity,
+    /// The price ladder (DOM): a click at a price, an order dragged to another.
+    Ladder,
     /// The position drawer.
     Drawer,
     /// Anywhere else in the app, or a caller that didn't say.
     App,
-    /// An algo order (chaser, TWAP, scaled), sending its own orders.
+    /// An algo order (chaser, TWAP, scaled, iceberg, swarm), sending its own orders.
     Algo,
     /// The engine itself: a halt, cleaning up after an algo the app closed
     /// on, or the venue's dead-man's switch.
@@ -896,6 +898,7 @@ impl Origin {
             Self::Chart => "chart",
             Self::MultiVenue => "multi-venue",
             Self::Activity => "activity",
+            Self::Ladder => "ladder",
             Self::Drawer => "drawer",
             Self::App => "app",
             Self::Algo => "algo",

@@ -43,7 +43,7 @@ pub mod math;
 mod native;
 mod run;
 
-use exec::{Chaser, Executor, Scaled, Twap};
+use exec::{Chaser, Executor, Iceberg, Scaled, Swarm, Twap};
 use math::Rules;
 
 /// The longest TWAP, and the most slices or ladder levels.
@@ -51,6 +51,9 @@ const MAX_DURATION_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 const MIN_DURATION_MS: u64 = 10_000;
 const MAX_SLICES: u32 = 500;
 const MAX_LEVELS: u32 = 50;
+/// The most orders in a swarm, and how deep it may spread from the top.
+const MAX_SWARM: u32 = 20;
+const MAX_SWARM_SPREAD_BPS: u32 = 500;
 /// The widest give-up distance and market-order bound, in basis points.
 const MAX_BPS: u32 = 5_000;
 /// How many finished algos the session list keeps.
@@ -147,6 +150,32 @@ fn validate(spec: &AlgoSpec) -> Result<(), VenueError> {
             }
             if *count < 2 || *count > MAX_LEVELS {
                 return Err(invalid("a ladder has 2 to 50 orders"));
+            }
+        }
+        AlgoKind::Iceberg { price, display, .. } => {
+            if price.0 <= D::ZERO {
+                return Err(invalid("an iceberg's price must be above zero"));
+            }
+            if display.0 <= D::ZERO || display.0 > spec.size.0 {
+                return Err(invalid(
+                    "an iceberg shows more than zero and at most its size",
+                ));
+            }
+        }
+        AlgoKind::Swarm {
+            orders,
+            spread_bps,
+            give_up_bps,
+            ..
+        } => {
+            if *orders < 2 || *orders > MAX_SWARM {
+                return Err(invalid("a swarm has 2 to 20 orders"));
+            }
+            if *spread_bps == 0 || *spread_bps > MAX_SWARM_SPREAD_BPS {
+                return Err(invalid("a swarm's spread is out of range"));
+            }
+            if give_up_bps.is_some_and(|bps| bps == 0 || bps > MAX_BPS) {
+                return Err(invalid("the give-up distance is out of range"));
             }
         }
     }
@@ -278,6 +307,36 @@ impl Algos {
                     return Err(invalid("too small to spread over that many orders"));
                 }
                 (Box::new(Scaled::new(levels, *post_only)), RunsOn::Local)
+            }
+            AlgoKind::Iceberg {
+                price,
+                display,
+                post_only,
+            } => {
+                let display = math::floor_to(display.0, rules.step);
+                if display < rules.min || display <= D::ZERO {
+                    return Err(invalid("the shown size is below the market's minimum"));
+                }
+                let price = math::to_tick(price.0, rules.tick, spec.side);
+                (
+                    Box::new(Iceberg::new(size, display, price, *post_only)),
+                    RunsOn::Local,
+                )
+            }
+            AlgoKind::Swarm {
+                orders,
+                spread_bps,
+                post_only,
+                give_up_bps,
+            } => {
+                let sizes = math::slices(size, *orders, &rules);
+                if sizes.len() < 2 {
+                    return Err(invalid("too small to split over that many orders"));
+                }
+                (
+                    Box::new(Swarm::new(sizes, *spread_bps, *post_only, *give_up_bps)),
+                    RunsOn::Local,
+                )
             }
         };
         let now = now_ms();

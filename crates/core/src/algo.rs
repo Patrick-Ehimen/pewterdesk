@@ -89,6 +89,27 @@ pub enum AlgoKind {
         distribution: Distribution,
         post_only: bool,
     },
+    /// A large limit order shown a slice at a time: each slice rests at
+    /// `price`, and the next goes up once it has filled.
+    Iceberg {
+        price: Decimal,
+        /// How much shows at once, in base units.
+        display: Decimal,
+        post_only: bool,
+    },
+    /// Several small limit orders kept near the top of the book, spread
+    /// over `spread_bps` from it, each moved with it until the size fills.
+    Swarm {
+        /// How many orders, 2 to 20.
+        orders: u32,
+        /// How far from the top the deepest one rests, in basis points.
+        spread_bps: u32,
+        post_only: bool,
+        /// Give up once the top is this far from where it started.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        give_up_bps: Option<u32>,
+    },
 }
 
 /// An algo as the page starts it.

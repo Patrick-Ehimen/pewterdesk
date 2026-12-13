@@ -9,7 +9,7 @@ use pewterdesk_core::{
 };
 use rust_decimal::Decimal as D;
 
-use super::math::{floor_to, Rules};
+use super::math::{floor_to, to_tick, Rules};
 
 /// How long a chaser leaves its order before moving it again.
 pub const REPRICE_EVERY_MS: u64 = 1_000;
@@ -188,17 +188,7 @@ impl Chaser {
 
     /// Whether the top of the book has run `give_up_bps` against us.
     fn gave_up(&self, cx: &Ctx<'_>, target: D) -> bool {
-        let (Some(limit), Some(start)) = (self.give_up_bps, cx.start_price) else {
-            return false;
-        };
-        if start <= D::ZERO {
-            return false;
-        }
-        let moved = match cx.spec.side {
-            Side::Buy => target - start,
-            Side::Sell => start - target,
-        };
-        moved / start * D::from(10_000) > D::from(limit)
+        ran_away(cx, self.give_up_bps, target)
     }
 }
 
@@ -540,6 +530,221 @@ impl Executor for Scaled {
     }
 }
 
+/// Whether `price` has run `limit` basis points against the algo since it
+/// started (up for a buy, down for a sell).
+fn ran_away(cx: &Ctx<'_>, limit: Option<u32>, price: D) -> bool {
+    let (Some(limit), Some(start)) = (limit, cx.start_price) else {
+        return false;
+    };
+    if start <= D::ZERO {
+        return false;
+    }
+    let moved = match cx.spec.side {
+        Side::Buy => price - start,
+        Side::Sell => start - price,
+    };
+    moved / start * D::from(10_000) > D::from(limit)
+}
+
+/// The ids of `mine` still resting, to cancel.
+fn cancel_all(mine: &[Mine]) -> Vec<Act> {
+    mine.iter()
+        .filter(|m| m.open)
+        .filter_map(|m| m.order_id.clone())
+        .map(|order_id| Act::Cancel { order_id })
+        .collect()
+}
+
+/// An iceberg: one limit price, shown `display` at a time. A slice that
+/// fills is followed by the next; one cancelled on the venue (it rested,
+/// then went without filling) stops it, as the trader taking it down.
+#[derive(Debug)]
+pub struct Iceberg {
+    size: D,
+    display: D,
+    price: D,
+    post_only: bool,
+    next_tag: u32,
+}
+
+impl Iceberg {
+    pub fn new(size: D, display: D, price: D, post_only: bool) -> Self {
+        Self {
+            size,
+            display,
+            price,
+            post_only,
+            next_tag: 0,
+        }
+    }
+}
+
+impl Executor for Iceberg {
+    fn decide(&mut self, cx: &Ctx<'_>) -> Decision {
+        let done: D = cx.mine.iter().map(|m| m.filled).sum();
+        let remaining = floor_to(self.size - done, cx.rules.step);
+        if remaining < cx.rules.min || remaining <= D::ZERO {
+            return Decision {
+                acts: cancel_all(cx.mine),
+                outcome: Some(Outcome::Finished),
+                ..Decision::default()
+            };
+        }
+        if cx.mine.iter().any(|m| m.open) {
+            return Decision {
+                wake: Some(cx.now + 2_000),
+                ..Decision::default()
+            };
+        }
+        if let Some(last) = cx.mine.iter().max_by_key(|m| m.sent_at) {
+            let unfilled = last.filled < last.size;
+            // It rested and went without filling: taken down on the venue.
+            if unfilled && last.order_id.is_some() {
+                return Decision {
+                    outcome: Some(Outcome::Stopped("cancelled")),
+                    ..Decision::default()
+                };
+            }
+            // The venue turned it down (post-only would cross): wait a little.
+            if unfilled && cx.now < last.sent_at + RETRY_AFTER_MS {
+                return Decision {
+                    wake: Some(last.sent_at + RETRY_AFTER_MS),
+                    ..Decision::default()
+                };
+            }
+        }
+        // The next slice; the last takes the rest rather than leave a
+        // remainder too small to place.
+        let mut slice = self.display.min(remaining);
+        if remaining - slice < cx.rules.min {
+            slice = remaining;
+        }
+        let tag = self.next_tag;
+        self.next_tag += 1;
+        Decision {
+            acts: vec![Act::Place {
+                tag,
+                request: cx.limit_order(slice, self.price, self.post_only),
+            }],
+            wake: Some(cx.now + 2_000),
+            ..Decision::default()
+        }
+    }
+
+    fn needs_book(&self) -> bool {
+        false
+    }
+}
+
+/// How long a swarm leaves each order before moving it again.
+pub const SWARM_REPRICE_MS: u64 = 2_000;
+
+/// A swarm: `sizes.len()` limit orders spread from the top of the book
+/// down (a buy) or up (a sell) over `spread_bps`, each kept at its distance
+/// from the top as it moves, until the size fills.
+#[derive(Debug)]
+pub struct Swarm {
+    sizes: Vec<D>,
+    spread_bps: u32,
+    post_only: bool,
+    give_up_bps: Option<u32>,
+    last_move: Vec<Option<u64>>,
+}
+
+impl Swarm {
+    pub fn new(sizes: Vec<D>, spread_bps: u32, post_only: bool, give_up_bps: Option<u32>) -> Self {
+        let last_move = vec![None; sizes.len()];
+        Self {
+            sizes,
+            spread_bps,
+            post_only,
+            give_up_bps,
+            last_move,
+        }
+    }
+
+    /// Where order `i` rests with the top of the book at `best`.
+    fn target(&self, cx: &Ctx<'_>, i: usize, best: D) -> D {
+        let n = self.sizes.len().max(2) - 1;
+        let bps = D::from(self.spread_bps) * D::from(i as u64) / D::from(n as u64);
+        let offset = best * bps / D::from(10_000);
+        let price = match cx.spec.side {
+            Side::Buy => best - offset,
+            Side::Sell => best + offset,
+        };
+        to_tick(price, cx.rules.tick, cx.spec.side)
+    }
+}
+
+impl Executor for Swarm {
+    fn decide(&mut self, cx: &Ctx<'_>) -> Decision {
+        let left: Vec<D> = self
+            .sizes
+            .iter()
+            .enumerate()
+            .map(|(i, size)| floor_to(*size - filled(cx, i as u32), cx.rules.step))
+            .collect();
+        let placeable = |rest: D| rest >= cx.rules.min && rest > D::ZERO;
+        if !left.iter().any(|rest| placeable(*rest)) {
+            return Decision {
+                acts: cancel_all(cx.mine),
+                outcome: Some(Outcome::Finished),
+                ..Decision::default()
+            };
+        }
+        let wake = Some(cx.now + SWARM_REPRICE_MS / 2);
+        let Some(best) = cx.best() else {
+            return Decision {
+                wake,
+                ..Decision::default()
+            };
+        };
+        if ran_away(cx, self.give_up_bps, best) {
+            return Decision {
+                acts: cancel_all(cx.mine),
+                outcome: Some(Outcome::Stopped("gaveUp")),
+                ..Decision::default()
+            };
+        }
+        let mut acts = Vec::new();
+        for (i, rest) in left.iter().enumerate() {
+            let tag = i as u32;
+            let target = self.target(cx, i, best);
+            match cx.of(tag).find(|m| m.open) {
+                None if placeable(*rest) => {
+                    let last = cx.of(tag).map(|m| m.sent_at).max();
+                    if last.is_some_and(|at| cx.now < at + RETRY_AFTER_MS) {
+                        continue;
+                    }
+                    acts.push(Act::Place {
+                        tag,
+                        request: cx.limit_order(*rest, target, self.post_only),
+                    });
+                }
+                None => {}
+                Some(order) => {
+                    let recent = self.last_move[i].is_some_and(|at| cx.now < at + SWARM_REPRICE_MS);
+                    if let (Some(order_id), false) = (&order.order_id, recent) {
+                        if order.price != Some(target) {
+                            self.last_move[i] = Some(cx.now);
+                            acts.push(Act::Amend {
+                                tag,
+                                order_id: order_id.clone(),
+                                price: target,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        Decision {
+            acts,
+            wake,
+            ..Decision::default()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use pewterdesk_core::{AlgoKind, BookLevel, VenueId};
@@ -864,5 +1069,212 @@ mod tests {
             },
         ];
         assert_eq!(ladder.decide(&cx(&gone)).outcome, Some(Outcome::Finished));
+    }
+
+    #[test]
+    fn an_iceberg_shows_a_slice_at_a_time_and_finishes() {
+        let spec = spec(Side::Buy);
+        let rules = rules();
+        let mut ice = Iceberg::new(d("1"), d("0.4"), d("100"), true);
+        assert!(!ice.needs_book());
+        let cx = |now, mine| Ctx {
+            now,
+            book: None,
+            mine,
+            rules: &rules,
+            spec: &spec,
+            start_price: None,
+        };
+        let first = ice.decide(&cx(0, &[]));
+        let [Act::Place { tag: 0, request }] = &first.acts[..] else {
+            panic!("{first:?}")
+        };
+        assert_eq!(request.size, Decimal(d("0.4")));
+        // Resting: nothing more shows.
+        let shown = [Mine {
+            size: d("0.4"),
+            ..resting(0, "100", "0.1")
+        }];
+        assert!(ice.decide(&cx(500, &shown)).acts.is_empty());
+        // Filled: the next slice.
+        let one = Mine {
+            size: d("0.4"),
+            open: false,
+            ..resting(0, "100", "0.4")
+        };
+        let first_done = [one.clone()];
+        let next = ice.decide(&cx(1_000, &first_done));
+        assert!(matches!(&next.acts[..], [Act::Place { tag: 1, .. }]));
+        // 0.2 left after two: the last slice takes exactly that.
+        let two = [
+            one.clone(),
+            Mine {
+                tag: 1,
+                sent_at: 1_000,
+                ..one.clone()
+            },
+        ];
+        let last = ice.decide(&cx(2_000, &two));
+        let [Act::Place { request, .. }] = &last.acts[..] else {
+            panic!("{last:?}")
+        };
+        assert_eq!(request.size, Decimal(d("0.2")));
+        let all = [
+            two[0].clone(),
+            two[1].clone(),
+            Mine {
+                tag: 2,
+                size: d("0.2"),
+                filled: d("0.2"),
+                open: false,
+                sent_at: 2_000,
+                ..one
+            },
+        ];
+        assert_eq!(
+            ice.decide(&cx(3_000, &all)).outcome,
+            Some(Outcome::Finished)
+        );
+    }
+
+    #[test]
+    fn an_iceberg_stops_when_its_slice_is_taken_down() {
+        let spec = spec(Side::Sell);
+        let rules = rules();
+        let mut ice = Iceberg::new(d("1"), d("0.5"), d("100"), false);
+        let cx = |mine| Ctx {
+            now: 5_000,
+            book: None,
+            mine,
+            rules: &rules,
+            spec: &spec,
+            start_price: None,
+        };
+        // Turned down by the venue (no order id): it tries again.
+        let refused = [Mine {
+            order_id: None,
+            open: false,
+            size: d("0.5"),
+            ..resting(0, "100", "0")
+        }];
+        assert_eq!(ice.decide(&cx(&refused)).acts.len(), 1);
+        // Rested, then cancelled unfilled: it stops.
+        let cancelled = [Mine {
+            open: false,
+            size: d("0.5"),
+            ..resting(0, "100", "0.1")
+        }];
+        assert_eq!(
+            ice.decide(&cx(&cancelled)).outcome,
+            Some(Outcome::Stopped("cancelled"))
+        );
+    }
+
+    #[test]
+    fn a_swarm_spreads_from_the_top_and_follows_it() {
+        let spec = spec(Side::Buy);
+        let rules = rules();
+        // 100 bps over three orders: at the top, 0.5% under, 1% under.
+        let mut swarm = Swarm::new(vec![d("0.3"), d("0.3"), d("0.4")], 100, true, None);
+        let top = book("100", "100.1");
+        let cx = |now, book, mine| Ctx {
+            now,
+            book,
+            mine,
+            rules: &rules,
+            spec: &spec,
+            start_price: Some(d("100.05")),
+        };
+        let first = swarm.decide(&cx(0, Some(&top), &[]));
+        let prices: Vec<OrderKind> = first
+            .acts
+            .iter()
+            .map(|a| match a {
+                Act::Place { request, .. } => request.kind.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let limit = |p: &str| OrderKind::Limit {
+            price: Decimal(d(p)),
+            time_in_force: Some(TimeInForce::PostOnly),
+        };
+        assert_eq!(prices, [limit("100"), limit("99.5"), limit("99")]);
+        // The top moves up a point: each order follows at its distance.
+        let higher = book("101", "101.1");
+        let mine = [
+            Mine {
+                size: d("0.3"),
+                ..resting(0, "100", "0")
+            },
+            Mine {
+                tag: 1,
+                order_id: Some("o2".into()),
+                size: d("0.3"),
+                ..resting(1, "99.5", "0")
+            },
+            Mine {
+                tag: 2,
+                order_id: Some("o3".into()),
+                size: d("0.4"),
+                ..resting(2, "99", "0")
+            },
+        ];
+        let moved = swarm.decide(&cx(3_000, Some(&higher), &mine));
+        let to: Vec<D> = moved
+            .acts
+            .iter()
+            .map(|a| match a {
+                Act::Amend { price, .. } => *price,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        // 101 less 0.5% is 100.495, floored to 100.4; less 1% is 99.99, to 99.9.
+        assert_eq!(to, [d("101"), d("100.4"), d("99.9")]);
+        // Not again straight away.
+        assert!(swarm.decide(&cx(3_500, Some(&top), &mine)).acts.is_empty());
+    }
+
+    #[test]
+    fn a_swarm_gives_up_and_finishes() {
+        let spec = spec(Side::Sell);
+        let rules = rules();
+        let mut swarm = Swarm::new(vec![d("0.5"), d("0.5")], 50, true, Some(50));
+        let low = book("98", "98.1");
+        let mine = [resting(0, "100", "0.2")];
+        let cx = Ctx {
+            now: 1_000,
+            book: Some(&low),
+            mine: &mine,
+            rules: &rules,
+            spec: &spec,
+            start_price: Some(d("100")),
+        };
+        let quit = swarm.decide(&cx);
+        assert_eq!(quit.outcome, Some(Outcome::Stopped("gaveUp")));
+        assert_eq!(
+            quit.acts,
+            [Act::Cancel {
+                order_id: "o1".into()
+            }]
+        );
+        let mut swarm = Swarm::new(vec![d("0.5"), d("0.5")], 50, true, None);
+        let filled = [
+            Mine {
+                open: false,
+                size: d("0.5"),
+                ..resting(0, "100", "0.5")
+            },
+            Mine {
+                tag: 1,
+                open: false,
+                size: d("0.5"),
+                ..resting(1, "100", "0.5")
+            },
+        ];
+        let cx = Ctx {
+            mine: &filled,
+            ..cx
+        };
+        assert_eq!(swarm.decide(&cx).outcome, Some(Outcome::Finished));
     }
 }

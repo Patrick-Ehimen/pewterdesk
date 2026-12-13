@@ -52,7 +52,23 @@ from: Decimal,
 /**
  * The far end.
  */
-to: Decimal, count: number, distribution: Distribution, postOnly: boolean, };
+to: Decimal, count: number, distribution: Distribution, postOnly: boolean, } | { "kind": "iceberg", price: Decimal, 
+/**
+ * How much shows at once, in base units.
+ */
+display: Decimal, postOnly: boolean, } | { "kind": "swarm", 
+/**
+ * How many orders, 2 to 20.
+ */
+orders: number, 
+/**
+ * How far from the top the deepest one rests, in basis points.
+ */
+spreadBps: number, postOnly: boolean, 
+/**
+ * Give up once the top is this far from where it started.
+ */
+giveUpBps?: number, };
 
 /**
  * An algo as the page starts it.
@@ -103,7 +119,23 @@ from: Decimal,
 /**
  * The far end.
  */
-to: Decimal, count: number, distribution: Distribution, postOnly: boolean, });
+to: Decimal, count: number, distribution: Distribution, postOnly: boolean, } | { "kind": "iceberg", price: Decimal, 
+/**
+ * How much shows at once, in base units.
+ */
+display: Decimal, postOnly: boolean, } | { "kind": "swarm", 
+/**
+ * How many orders, 2 to 20.
+ */
+orders: number, 
+/**
+ * How far from the top the deepest one rests, in basis points.
+ */
+spreadBps: number, postOnly: boolean, 
+/**
+ * Give up once the top is this far from where it started.
+ */
+giveUpBps?: number, });
 
 export type AlgoStatus = "running" | "paused" | "finished" | "stopped" | "failed";
 
@@ -683,7 +715,7 @@ export type OrderType = "market" | "limit" | "trigger" | "twap";
  * engine's event log. Only a label: it grants nothing, and every origin
  * goes through the same gate.
  */
-export type Origin = "ticket" | "quick-trade" | "palette" | "cli-panel" | "float" | "multichart" | "chart" | "multi-venue" | "activity" | "drawer" | "app" | "algo" | "engine" | "pd" | "bot";
+export type Origin = "ticket" | "quick-trade" | "palette" | "cli-panel" | "float" | "multichart" | "chart" | "multi-venue" | "activity" | "ladder" | "drawer" | "app" | "algo" | "engine" | "pd" | "bot";
 
 export type Position = { venue: VenueId, market: string, side: PositionSide, 
 /**

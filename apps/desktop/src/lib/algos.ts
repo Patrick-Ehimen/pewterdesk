@@ -9,7 +9,7 @@ import type {
   VenueId,
 } from "@pewterdesk/core";
 
-// Algo orders (chaser, TWAP, scaled) on the page: building what's sent to
+// Algo orders (chaser, TWAP, scaled, iceberg, swarm) on the page: building what's sent to
 // the engine, and reading what it reports. The engine runs them and sends
 // every order through the same gate as the ticket (`crates/engine`); this
 // file only prepares and describes. No React.
@@ -29,6 +29,9 @@ export const TWAP_MIN_MS = 10_000;
 export const TWAP_MAX_MS = 7 * 24 * 60 * 60_000;
 export const MAX_SLICES = 500;
 export const MAX_LEVELS = 50;
+/** A swarm: 2 to 20 orders, spread at most 5% from the top. */
+export const MAX_SWARM = 20;
+export const MAX_SWARM_SPREAD_BPS = 500;
 
 /**
  * Whether the venue would run `spec` itself: the same rule as the engine's
@@ -110,6 +113,30 @@ export interface ScaledInput {
   reduceOnly?: boolean;
 }
 
+export interface IcebergInput {
+  side: "buy" | "sell";
+  market: Market;
+  size: string;
+  price: string;
+  /** How much shows at once, in base units. */
+  display: string;
+  postOnly?: boolean;
+  reduceOnly?: boolean;
+}
+
+export interface SwarmInput {
+  side: "buy" | "sell";
+  market: Market;
+  size: string;
+  orders: number;
+  /** How far from the top the deepest order rests, in percent. */
+  spreadPct: number;
+  /** Give up this far from the start, in percent; unset to chase on. */
+  giveUpPct?: number;
+  postOnly?: boolean;
+  reduceOnly?: boolean;
+}
+
 function base(
   input: { side: "buy" | "sell"; market: Market; size: string; reduceOnly?: boolean },
   target: AlgoTarget,
@@ -165,6 +192,25 @@ export function scaledSpec(input: ScaledInput, target: AlgoTarget): AlgoSpec {
   });
 }
 
+export function icebergSpec(input: IcebergInput, target: AlgoTarget): AlgoSpec {
+  return base(input, target, {
+    kind: "iceberg",
+    price: input.price,
+    display: input.display,
+    postOnly: input.postOnly ?? false,
+  });
+}
+
+export function swarmSpec(input: SwarmInput, target: AlgoTarget): AlgoSpec {
+  return base(input, target, {
+    kind: "swarm",
+    orders: input.orders,
+    spreadBps: Math.round(input.spreadPct * 100),
+    postOnly: input.postOnly ?? true,
+    ...(input.giveUpPct !== undefined && { giveUpBps: Math.round(input.giveUpPct * 100) }),
+  });
+}
+
 /** What's wrong with `spec` before it's sent, as a message key's suffix; undefined if nothing. */
 export function specProblem(spec: AlgoSpec, market: Market): string | undefined {
   const size = Number(spec.size);
@@ -181,6 +227,17 @@ export function specProblem(spec: AlgoSpec, market: Market): string | undefined 
     if (!(Number(spec.from) > 0) || !(Number(spec.to) > 0)) return "price";
     if (spec.count < 2 || spec.count > MAX_LEVELS) return "count";
     if (size / spec.count < Number(market.minSize)) return "sliceSize";
+  }
+  if (spec.kind === "iceberg") {
+    if (!(Number(spec.price) > 0)) return "price";
+    const display = Number(spec.display);
+    if (!(display > 0) || display > size) return "display";
+    if (display < Number(market.minSize)) return "sliceSize";
+  }
+  if (spec.kind === "swarm") {
+    if (spec.orders < 2 || spec.orders > MAX_SWARM) return "swarmCount";
+    if (!(spec.spreadBps > 0) || spec.spreadBps > MAX_SWARM_SPREAD_BPS) return "spread";
+    if (size / spec.orders < Number(market.minSize)) return "sliceSize";
   }
   return undefined;
 }

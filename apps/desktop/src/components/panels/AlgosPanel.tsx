@@ -25,6 +25,7 @@ import {
   type AlgoTarget,
   chaserSpec,
   formatDuration,
+  icebergSpec,
   isLive,
   parseDuration,
   previewSlices,
@@ -33,19 +34,21 @@ import {
   scaledSpec,
   slippageOf,
   specProblem,
+  swarmSpec,
   timeLeft,
   twapSpec,
 } from "../../lib/algos";
 
-// Algo orders - a chaser, a TWAP, a scaled ladder - as a workspace panel:
+// Algo orders - a chaser, a TWAP, a scaled ladder, an iceberg, a swarm - as
+// a workspace panel:
 // what's running and how far along, what's over, and a form to start one on
 // the market on screen. The engine runs them (`crates/engine`); every order
 // goes through the same gate as the ticket's.
 
 const ALGO_TABS = ["running", "history"] as const;
 
-type AlgoKindId = "chaser" | "twap" | "scaled";
-const KINDS: readonly AlgoKindId[] = ["chaser", "twap", "scaled"];
+type AlgoKindId = "chaser" | "twap" | "scaled" | "iceberg" | "swarm";
+const KINDS: readonly AlgoKindId[] = ["chaser", "twap", "scaled", "iceberg", "swarm"];
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hour12: false };
 
 interface AlgosPanelProps {
@@ -305,6 +308,13 @@ function NewAlgo({
   const [to, setTo] = useState("");
   const [count, setCount] = useState("5");
   const [distribution, setDistribution] = useState<Distribution>("flat");
+  // Iceberg.
+  const [price, setPrice] = useState("");
+  const [display, setDisplay] = useState("");
+  // Swarm.
+  const [orders, setOrders] = useState("5");
+  const [spread, setSpread] = useState("0.2");
+  const [postOnly, setPostOnly] = useState(true);
   const { error, act } = useAct();
 
   const base = { side, market, size, reduceOnly };
@@ -332,7 +342,20 @@ function NewAlgo({
             },
             target,
           )
-        : scaledSpec({ ...base, from, to, count: Number(count) || 0, distribution }, target);
+        : kind === "scaled"
+          ? scaledSpec({ ...base, from, to, count: Number(count) || 0, distribution }, target)
+          : kind === "iceberg"
+            ? icebergSpec({ ...base, price, display, postOnly }, target)
+            : swarmSpec(
+                {
+                  ...base,
+                  orders: Number(orders) || 0,
+                  spreadPct: Number(spread) || 0,
+                  giveUpPct: giveUp ? Number(giveUp) : undefined,
+                  postOnly,
+                },
+                target,
+              );
   const problem = specProblem(spec, market);
   const venueRun = runsOnVenue(spec);
   const parts = spec.kind === "twap" && !venueRun ? previewSlices(spec, market) : [];
@@ -400,6 +423,29 @@ function NewAlgo({
             <Field label={t("algo.count")} value={count} onChange={setCount} />
           </>
         )}
+        {kind === "iceberg" && (
+          <>
+            <Field
+              label={t("algo.price")}
+              value={price}
+              onChange={setPrice}
+              suffix={market.quote}
+            />
+            <Field
+              label={t("algo.display")}
+              value={display}
+              onChange={setDisplay}
+              suffix={market.base}
+            />
+          </>
+        )}
+        {kind === "swarm" && (
+          <>
+            <Field label={t("algo.orders")} value={orders} onChange={setOrders} />
+            <Field label={t("algo.spread")} value={spread} onChange={setSpread} suffix="%" />
+            <Field label={t("algo.giveUp")} value={giveUp} onChange={setGiveUp} suffix="%" />
+          </>
+        )}
       </div>
       <div className="algo-form-options">
         {kind === "chaser" && giveUp && (
@@ -455,6 +501,12 @@ function NewAlgo({
             onChange={setDistribution}
           />
         )}
+        {(kind === "iceberg" || kind === "swarm") && (
+          <span className="algo-option">
+            <Switch checked={postOnly} onChange={setPostOnly} label={t("algo.postOnly")} />
+            {t("algo.postOnly")}
+          </span>
+        )}
         <span className="algo-option">
           <Switch checked={reduceOnly} onChange={setReduceOnly} label={t("ticket.reduceOnly")} />
           {t("ticket.reduceOnly")}
@@ -480,7 +532,18 @@ function NewAlgo({
                     from: formatNumber(spec.from),
                     to: formatNumber(spec.to),
                   })
-                : t("algo.preview.chaser")}
+                : spec.kind === "iceberg"
+                  ? t("algo.preview.iceberg", {
+                      display: formatNumber(spec.display),
+                      base: market.base,
+                      price: formatNumber(spec.price),
+                    })
+                  : spec.kind === "swarm"
+                    ? t("algo.preview.swarm", {
+                        count: spec.orders,
+                        spread: formatNumber(spec.spreadBps / 100),
+                      })
+                    : t("algo.preview.chaser")}
         </span>
       </div>
       {error && (
