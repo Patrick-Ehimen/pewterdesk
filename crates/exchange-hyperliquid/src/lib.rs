@@ -18,6 +18,7 @@ pub mod agent;
 pub mod constants;
 mod icons;
 mod orders;
+pub mod outcomes;
 mod stats;
 mod tape;
 mod wire;
@@ -358,6 +359,20 @@ impl HyperliquidAdapter {
             .as_str()
             .map(str::to_owned)
             .ok_or_else(|| VenueError::Network("unexpected userRole response".into()))
+    }
+
+    /// HIP-4 outcome markets read as odds: price and rate-decision events and
+    /// the probability the market gives each (its Yes side's mid). Read-only
+    /// and keyless; sports and unrecognised outcomes are left out
+    /// ([`outcomes`]).
+    pub async fn event_odds(&self) -> Result<Vec<outcomes::EventOdds>, VenueError> {
+        let (meta, mids) = tokio::join!(
+            self.info::<outcomes::OutcomeMeta>(json!({ "type": "outcomeMeta" })),
+            self.info::<HashMap<String, Value>>(json!({ "type": "allMids" })),
+        );
+        let mut odds = outcomes::parse(&meta?);
+        outcomes::price(&mut odds, &mids?);
+        Ok(odds)
     }
 
     /// "Mainnet" or "Testnet": what approvals for this adapter's endpoints sign.

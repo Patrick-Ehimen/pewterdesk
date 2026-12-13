@@ -381,3 +381,14 @@ async fn an_unapproved_wallets_order_is_refused_by_the_venue() {
         .unwrap_err();
     assert!(matches!(err, VenueError::InvalidRequest(_)), "{err:?}");
 }
+
+#[tokio::test]
+#[ignore = "hits Hyperliquid mainnet"]
+async fn reads_event_odds() {
+    let odds = adapter().event_odds().await.unwrap();
+    assert!(!odds.is_empty());
+    // Most outcomes are quoted, and every quote is a probability.
+    let quoted = odds.iter().filter_map(|o| o.yes).collect::<Vec<_>>();
+    assert!(quoted.len() * 2 > odds.len());
+    assert!(quoted.iter().all(|p| (0.0..=1.0).contains(p)));
+}
