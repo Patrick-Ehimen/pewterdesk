@@ -223,6 +223,11 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                     && cfg!(any(target_os = "macos", target_os = "windows")));
             if keep {
                 api.prevent_close();
+                #[cfg(target_os = "macos")]
+                if window.label() == "main" && window.is_fullscreen().unwrap_or(false) {
+                    fullscreen_close::leave_then_hide(window);
+                    return;
+                }
                 let _ = window.hide();
             } else if window.label() == "main" {
                 // Closing the main window quits here: its charts go too.
@@ -234,6 +239,87 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             tray::panel_blurred(window.app_handle());
         }
         _ => {}
+    }
+}
+
+/// A fullscreen window on macOS is a Space of its own: hiding it there
+/// leaves that Space behind, black. So closing it in fullscreen leaves
+/// fullscreen first and hides it once AppKit says the way out has finished
+/// (`NSWindowDidExitFullScreenNotification`, after the animation: the window
+/// loses its fullscreen style mask before that, mid-way). The menu bar item
+/// stays as it does after any close.
+#[cfg(target_os = "macos")]
+mod fullscreen_close {
+    use std::cell::RefCell;
+    use std::ptr::NonNull;
+    use std::time::Duration;
+
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
+    use objc2_app_kit::NSWindowDidExitFullScreenNotification;
+    use objc2_foundation::{NSNotification, NSNotificationCenter};
+    use tauri::Manager;
+
+    /// If AppKit never says it's done, the hide goes ahead after this.
+    const FALLBACK: Duration = Duration::from_secs(2);
+
+    thread_local! {
+        /// The observer of a close still waiting to hide; main thread only.
+        static WAITING: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>> =
+            const { RefCell::new(None) };
+    }
+
+    /// Called on the main thread, from the window's close request.
+    pub fn leave_then_hide(window: &tauri::Window) {
+        if WAITING.with(|w| w.borrow().is_some()) {
+            return; // a second close while the first is on its way out
+        }
+        let Ok(ptr) = window.ns_window() else {
+            let _ = window.hide();
+            return;
+        };
+        // SAFETY: tauri hands back the window's live NSWindow, which is
+        // only used here, on the main thread, to name the sender to watch.
+        let ns: &AnyObject = unsafe { &*(ptr as *const AnyObject) };
+        let on_exit = {
+            let window = window.clone();
+            RcBlock::new(move |_: NonNull<NSNotification>| finish(&window))
+        };
+        // SAFETY: the sender is the window's NSWindow, no queue means the
+        // block runs where AppKit posts (the main thread), and the observer
+        // is removed in `finish` before it's dropped.
+        let observer = unsafe {
+            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(NSWindowDidExitFullScreenNotification),
+                Some(ns),
+                None,
+                &on_exit,
+            )
+        };
+        WAITING.with(|w| *w.borrow_mut() = Some(observer));
+
+        if window.set_fullscreen(false).is_err() {
+            finish(window);
+            return;
+        }
+        let window = window.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(FALLBACK);
+            let app = window.app_handle().clone();
+            let _ = app.run_on_main_thread(move || finish(&window));
+        });
+    }
+
+    /// Main thread only. Hides the window once, whichever comes first.
+    fn finish(window: &tauri::Window) {
+        let Some(observer) = WAITING.with(|w| w.borrow_mut().take()) else {
+            return;
+        };
+        // SAFETY: the observer is the one `addObserverForName` returned.
+        let observer: &AnyObject = (*observer).as_ref();
+        unsafe { NSNotificationCenter::defaultCenter().removeObserver(observer) };
+        let _ = window.hide();
     }
 }
 
