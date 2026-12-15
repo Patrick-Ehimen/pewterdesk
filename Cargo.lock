@@ -3343,6 +3343,7 @@ dependencies = [
  "pewterdesk-exchange-hyperliquid",
  "pewterdesk-keychain",
  "pewterdesk-link",
+ "pewterdesk-net",
  "pewterdesk-protocol",
  "pewterdesk-strategy",
  "pewterdesk-traders",
@@ -3372,6 +3373,7 @@ dependencies = [
  "async-trait",
  "pewterdesk-core",
  "pewterdesk-engine",
+ "pewterdesk-net",
  "reqwest",
  "serde",
  "serde_json",
@@ -3466,6 +3468,7 @@ dependencies = [
  "futures-util",
  "k256",
  "pewterdesk-core",
+ "pewterdesk-net",
  "rand_core 0.6.4",
  "reqwest",
  "rust_decimal",
@@ -3486,6 +3489,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "pewterdesk-core",
+ "pewterdesk-net",
  "reqwest",
  "rust_decimal",
  "serde",
@@ -3507,6 +3511,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "pewterdesk-core",
+ "pewterdesk-net",
  "reqwest",
  "rust_decimal",
  "serde",
@@ -3526,6 +3531,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "pewterdesk-core",
+ "pewterdesk-net",
  "reqwest",
  "rust_decimal",
  "serde",
@@ -3544,6 +3550,7 @@ dependencies = [
  "futures-util",
  "k256",
  "pewterdesk-core",
+ "pewterdesk-net",
  "rand_core 0.6.4",
  "reqwest",
  "rust_decimal",
@@ -3580,6 +3587,15 @@ dependencies = [
  "pewterdesk-protocol",
  "serde",
  "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "pewterdesk-net"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
  "tokio",
  "tokio-tungstenite",
 ]
@@ -3630,6 +3646,7 @@ name = "pewterdesk-traders"
 version = "0.0.0"
 dependencies = [
  "pewterdesk-core",
+ "pewterdesk-net",
  "reqwest",
  "serde",
  "serde_json",

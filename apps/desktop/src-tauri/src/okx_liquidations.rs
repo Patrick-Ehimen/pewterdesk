@@ -162,6 +162,7 @@ pub struct OkxState {
 impl OkxState {
     pub fn new() -> Result<Self, VenueError> {
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(TIMEOUT)
             .user_agent(USER_AGENT)
             .gzip(true)

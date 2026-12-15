@@ -124,6 +124,7 @@ pub struct CloudState {
 impl CloudState {
     pub fn new() -> Result<Self, String> {
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(TIMEOUT)
             .gzip(true)
             .redirect(reqwest::redirect::Policy::none())

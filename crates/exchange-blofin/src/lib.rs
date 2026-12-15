@@ -614,6 +614,7 @@ impl BlofinAdapter {
     pub fn new(endpoints: &'static Endpoints) -> Result<Self, VenueError> {
         // No redirects: a request stays on its host.
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .gzip(true)
             .redirect(reqwest::redirect::Policy::none())

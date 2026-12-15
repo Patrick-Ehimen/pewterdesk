@@ -436,11 +436,13 @@ impl BybitAdapter {
         // Gzip: the instrument list and all-market tickers are most of a
         // megabyte as plain JSON, a tenth of that compressed.
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .gzip(true)
             .build()
             .map_err(|e| VenueError::Network(e.to_string()))?;
         let assets = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .build()

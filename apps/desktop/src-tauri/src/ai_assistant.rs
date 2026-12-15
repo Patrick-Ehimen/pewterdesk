@@ -521,6 +521,7 @@ pub struct AiState {
 impl AiState {
     pub fn new() -> Result<Self, VenueError> {
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .user_agent(USER_AGENT)
             .gzip(true)

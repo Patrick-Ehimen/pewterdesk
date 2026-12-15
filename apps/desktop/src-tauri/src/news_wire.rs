@@ -211,6 +211,7 @@ pub struct NewsWireState {
 impl NewsWireState {
     pub fn new() -> Result<Self, VenueError> {
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(CONNECT_TIMEOUT)
             .user_agent(USER_AGENT)
             .gzip(true)
@@ -597,7 +598,7 @@ async fn connect_once(
     config.max_message_size = Some(MAX_MESSAGE);
     config.max_frame_size = Some(MAX_MESSAGE);
     let connect =
-        tokio_tungstenite::connect_async_with_config(source.address(), Some(config), false);
+        pewterdesk_net::connect_ws(source.address(), Some(config));
     let Ok(Ok((mut ws, _))) = tokio::time::timeout(CONNECT_TIMEOUT, connect).await else {
         return tx.is_closed();
     };
