@@ -5,7 +5,6 @@ import {
   byRecent,
   imageType,
   isEmptyNote,
-  MAX_NOTE_IMAGES,
   mergeNotes,
   type Note,
   type NoteImage,
@@ -90,7 +89,16 @@ function keep() {
   }
 }
 
-if (typeof window !== "undefined") load();
+if (typeof window !== "undefined") {
+  load();
+  // The main window and the floating notes window keep one set of notes:
+  // a change kept by the other is read here too.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    load();
+    for (const listener of listeners) listener();
+  });
+}
 
 function failed(e: unknown): string {
   if (e instanceof CloudError && e.signedOut) {
@@ -277,19 +285,28 @@ export async function takeImages(
   return { images, refused };
 }
 
-/** `note` with `added` after its pictures, as many as fit. */
-export const withImages = (note: Note, added: readonly NoteImage[]): Note => ({
-  ...note,
-  images: [...note.images, ...added].slice(0, MAX_NOTE_IMAGES),
-  updatedAt: Date.now(),
-});
+/**
+ * Pictures taken out of a note's text a moment ago, by id: held (bytes and
+ * all) until the note is left, so Undo can put them back. `releaseImages`
+ * then lets go of those no note shows.
+ */
+const held = new Map<string, NoteImage>();
 
-/** Takes a picture out of `note` and saves it. */
-export function removeNoteImage(note: Note, id: string) {
-  const img = note.images.find((i) => i.id === id);
-  if (!img) return;
-  saveNote({ ...note, images: note.images.filter((i) => i.id !== id), updatedAt: Date.now() });
-  dropImage(img);
+/** Holds pictures a note no longer shows, for Undo. */
+export function holdImages(images: Iterable<NoteImage>) {
+  for (const img of images) held.set(img.id.toLowerCase(), img);
+}
+
+/** A picture held for Undo, by id. */
+export const heldImage = (id: string): NoteImage | undefined => held.get(id.toLowerCase());
+
+/** Lets go of held pictures that no note shows now: off this machine, and the cloud. */
+export function releaseImages() {
+  const shown = new Set(state.notes.flatMap((n) => n.images.map((i) => i.id.toLowerCase())));
+  for (const [id, img] of held) {
+    held.delete(id);
+    if (!shown.has(id)) dropImage(img);
+  }
 }
 
 /**

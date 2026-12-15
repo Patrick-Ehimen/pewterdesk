@@ -687,6 +687,7 @@ export const messages: Messages = {
   "chart.starredTools": "收藏的工具",
   "chart.collapseTools": "收起工具",
   "chart.expandTools": "展开工具",
+  "chart.pinTools": "保持工具栏展开",
   "chart.moveTools": "拖动以移动",
   "chart.news": "经济新闻",
   "chart.newsClose": "关闭",

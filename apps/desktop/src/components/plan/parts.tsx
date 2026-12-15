@@ -28,6 +28,7 @@ import {
 } from "../../lib/journal";
 import type { CurvePoint, Group } from "../../lib/journalStats";
 import { avgR, winRate } from "../../lib/journalStats";
+import { SuggestInput } from "./Dropdown";
 
 // The Plan page's building blocks. One page head per view, one strip of
 // figures under it, then sections - so each view reads top to bottom, most
@@ -117,7 +118,7 @@ export const tagStyle = (text: string) => ({ "--tag-h": tagHue(text) }) as CSSPr
 /** The trading plan's sessions: each weekday (Mon to Sun) a hue of its own. */
 export const WEEKDAY_HUES = [205, 235, 265, 295, 325, 355, 185] as const;
 /** A playbook's status, each a hue of its own (labels, as tags are). */
-export const STATUS_HUES = { draft: 85, active: 185, retired: 355 } as const;
+export const STATUS_HUES = { draft: 85, testing: 235, active: 185, retired: 355 } as const;
 
 /** The trading plan's headings, each a soft, cool hue of its own. */
 export const PLAN_HUES = {
@@ -1069,7 +1070,6 @@ export function TagEditor({
     if (clean && !tags.includes(clean)) onChange([...tags, clean]);
     setDraft("");
   };
-  const listId = useId();
   return (
     <div className="jr-chips">
       {tags.map((tag) => (
@@ -1085,28 +1085,17 @@ export function TagEditor({
           </button>
         </span>
       ))}
-      <input
+      <SuggestInput
         className="jr-tag-input"
-        aria-label={label}
+        label={label}
         placeholder={t("plan.addTag")}
         value={draft}
-        list={listId}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            add(draft);
-          }
-        }}
+        suggestions={suggestions.filter((x) => !tags.includes(x))}
+        onChange={setDraft}
+        onPick={add}
+        onEnter={() => add(draft)}
         onBlur={() => draft && add(draft)}
       />
-      <datalist id={listId}>
-        {suggestions
-          .filter((s) => !tags.includes(s))
-          .map((s) => (
-            <option key={s} value={s} />
-          ))}
-      </datalist>
     </div>
   );
 }

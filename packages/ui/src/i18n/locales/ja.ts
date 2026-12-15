@@ -697,6 +697,7 @@ export const messages: Messages = {
   "chart.starredTools": "お気に入りツール",
   "chart.collapseTools": "ツールを折りたたむ",
   "chart.expandTools": "ツールを展開",
+  "chart.pinTools": "ツールを開いたままにする",
   "chart.moveTools": "ドラッグして移動",
   "chart.news": "経済ニュース",
   "chart.newsClose": "閉じる",

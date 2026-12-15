@@ -713,6 +713,7 @@ export const en = {
   "chart.starredTools": "Starred tools",
   "chart.collapseTools": "Collapse tools",
   "chart.expandTools": "Expand tools",
+  "chart.pinTools": "Keep tools open",
   "chart.moveTools": "Drag to move",
   "chart.news": "Economic news",
   "chart.newsClose": "Close",

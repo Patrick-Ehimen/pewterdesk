@@ -33,6 +33,9 @@ mod live_trading;
 mod menubar;
 mod news_feeds;
 mod news_wire;
+mod note_links;
+#[cfg(desktop)]
+mod notes_window;
 mod notify;
 mod okx_liquidations;
 mod share;
@@ -46,7 +49,8 @@ mod updater;
 mod venues;
 mod wallet;
 
-/// Control+Option+Space shows or hides the floating window from any app.
+/// Control+Option+Space shows or hides the floating window from any app, and
+/// Control+Option+N the floating notes.
 #[cfg(desktop)]
 /// If another app already holds the shortcut, the window still opens from
 /// the menu bar and the main window: registering is best-effort.
@@ -56,15 +60,22 @@ fn float_shortcut(app: &tauri::App) {
     };
 
     let toggle = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+    let notes = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
     let plugin = Builder::new()
         .with_handler(move |app, shortcut, event| {
-            if shortcut == &toggle && event.state() == ShortcutState::Pressed {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            if shortcut == &toggle {
                 float::toggle(app);
+            } else if shortcut == &notes {
+                notes_window::toggle(app);
             }
         })
         .build();
     if app.handle().plugin(plugin).is_ok() {
         let _ = app.global_shortcut().register(toggle);
+        let _ = app.global_shortcut().register(notes);
     }
 }
 
@@ -177,6 +188,7 @@ pub fn run() {
                 updater::install(app.handle());
                 tray::install(app)?;
                 float::install(app)?;
+                notes_window::install(app)?;
                 float_shortcut(app);
                 splash::arm_fallback(app.handle());
             }
@@ -219,6 +231,7 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         tauri::WindowEvent::CloseRequested { api, .. } => {
             let keep = window.label() == tray::PANEL_LABEL
                 || window.label() == float::FLOAT_LABEL
+                || window.label() == notes_window::NOTES_LABEL
                 || (window.label() == "main"
                     && cfg!(any(target_os = "macos", target_os = "windows")));
             if keep {
@@ -380,6 +393,12 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         #[cfg(desktop)]
         float::toggle_float,
         #[cfg(desktop)]
+        notes_window::toggle_notes_window,
+        #[cfg(desktop)]
+        notes_window::show_notes_window,
+        #[cfg(desktop)]
+        notes_window::hide_notes_window,
+        #[cfg(desktop)]
         float::show_float,
         #[cfg(desktop)]
         float::show_float_notice,
@@ -404,6 +423,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         share::save_share_image,
         share::save_report_image,
         share::open_share,
+        note_links::open_note_link,
         venues::funding_payments,
         venues::order_history,
         venues::subscribe_order_book,

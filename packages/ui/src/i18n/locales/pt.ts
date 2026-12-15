@@ -703,6 +703,7 @@ export const messages: Messages = {
   "chart.starredTools": "Ferramentas favoritas",
   "chart.collapseTools": "Recolher ferramentas",
   "chart.expandTools": "Expandir ferramentas",
+  "chart.pinTools": "Manter ferramentas abertas",
   "chart.moveTools": "Arraste para mover",
   "chart.news": "Notícias econômicas",
   "chart.newsClose": "Fechar",

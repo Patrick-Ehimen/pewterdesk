@@ -5,7 +5,7 @@
  * runs with the app quit. Plain logic, no React.
  */
 
-import { lineMark } from "./notes";
+import { parseBlocks } from "./noteBlocks";
 
 /** How long between two quotes. */
 export const QUOTE_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -56,11 +56,10 @@ export function ownQuotes(texts: readonly string[]): Quote[] {
   const seen = new Set<string>();
   const out: Quote[] = [];
   for (const text of texts) {
-    for (const line of text.split("\n")) {
-      const mark = lineMark(line);
-      if (mark?.kind !== "quote") continue;
-      let words = line
-        .slice(mark.indent.length + mark.mark.length)
+    // Quote blocks only: a callout ("> [!tip] ...") isn't a quote.
+    for (const b of parseBlocks(text)) {
+      if (b.kind !== "quote") continue;
+      let words = b.text
         .trim()
         .replace(/^["“]|["”]$/g, "")
         .trim();

@@ -1,129 +1,184 @@
-import { dateFormat, Switch, t } from "@pewterdesk/ui";
-import { useMemo, useState } from "react";
+import { t } from "@pewterdesk/ui";
+import { type ReactNode, useMemo, useState } from "react";
 import {
+  LuActivity,
+  LuBook,
   LuBookOpen,
-  LuCopyPlus,
-  LuGripVertical,
+  LuFilter,
+  LuLayoutGrid,
+  LuPanelLeftClose,
   LuPencil,
   LuPlus,
-  LuTrash2,
-  LuX,
+  LuSearch,
+  LuTrophy,
 } from "react-icons/lu";
 import {
-  type Direction,
   newId,
   newPlaybook,
+  PLAYBOOK_STATUSES,
+  PLAYBOOK_STYLES,
   type Playbook,
-  skippedItems,
+  type PlaybookStatus,
+  REGIMES,
+  type Regime,
   type TradeNote,
 } from "../../lib/journal";
+import { avgR, cumulativeR, curveWithBook, groupOf, winRate } from "../../lib/journalStats";
 import {
-  avgR,
-  byPlaybook,
-  cumulativeR,
-  emptyGroup,
-  followedVsSkipped,
-  groupOf,
-  winRate,
-} from "../../lib/journalStats";
-import { MarketPicker } from "./MarketPicker";
+  byMarket,
+  type PlaybookRecord,
+  playbookRecord,
+  RECENT,
+  rBuckets,
+} from "../../lib/planBuilder";
+import {
+  PLAYBOOK_TEMPLATES,
+  playbookFromTemplate,
+  playbookTemplateDesc,
+  playbookTemplateName,
+} from "../../lib/planTemplates";
+import { Dropdown } from "./Dropdown";
+import { BookCurve, Diverge, Track } from "./insightParts";
 import type { PlanContext } from "./PlanPage";
+import { duplicateOf, PlaybookBuilder } from "./PlaybookBuilder";
 import {
-  ActionBar,
-  Bar,
   Blank,
   Card,
-  ChipGroup,
-  Compare,
-  ConfirmButton,
-  CumulativeChart,
-  CurveLegend,
-  distinctHues,
-  Field,
-  FormSection,
   formatR,
-  groupLine,
-  hueOf,
-  Kpis,
-  LinesEditor,
-  marketsLine,
-  NumberInput,
   PageHead,
-  Pill,
   pct,
   RText,
-  SECTION_HUES,
   Segment,
   Sparkline,
-  SpreadText,
-  Stat,
   StatusPill,
-  TextArea,
-  TIMEFRAMES,
-  tagHue,
-  timeframeHue,
-  timeframesOf,
   useKept,
 } from "./parts";
 
-const SHORT_DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: "UTC" };
-const DIRECTIONS: readonly Direction[] = ["long", "short", "both"];
+type GroupBy = "style" | "regime" | "status" | "none";
+type SortBy = "expect" | "trades" | "win" | "name" | "used";
+
+interface Filters {
+  status: PlaybookStatus[];
+  style: string[];
+  regime: Regime[];
+}
+const NO_FILTERS: Filters = { status: [], style: [], regime: [] };
+
+interface Row {
+  id: string;
+  p: Playbook;
+  notes: TradeNote[];
+  rec: PlaybookRecord;
+}
+
+const DAY = 86_400_000;
+function usedText(at: number | undefined): string {
+  if (at === undefined) return "-";
+  const days = Math.floor((Date.now() - at) / DAY);
+  return days <= 0 ? t("plan.b.today") : t("plan.b.daysAgo", { n: days });
+}
 
 /**
- * The trader's playbooks: where the R came from across them, then each one's
- * card - its record from the journal, its rules, and its curve.
+ * The trader's playbooks: the library (mockup 116) - a table of every
+ * playbook's record, grouped and filtered, with one opened on the right -
+ * and each one's builder (mockup 117).
  */
 export function PlaybooksView({ ctx }: { ctx: PlanContext }) {
   const [editing, setEditing] = useKept<{ id: string; draft: Playbook } | undefined>(
     `plan.pbEdit:${ctx.accountKey}`,
     undefined,
   );
-  const ids = [...ctx.playbooks.keys()];
-  const hues = useMemo(() => distinctHues([...ctx.playbooks.keys()]), [ctx.playbooks]);
   const [picked, setPicked] = useKept<string | undefined>(
     `plan.pbPicked:${ctx.accountKey}`,
-    ids[0],
+    undefined,
   );
-  const notes = useMemo(() => ctx.trades.map((x) => x.note), [ctx.trades]);
-  const stats = useMemo(() => byPlaybook(notes), [notes]);
+  const [templates, setTemplates] = useState(false);
+  // Drafts left open when the builder switched to another playbook, by id.
+  const [drafts, setDrafts] = useKept<Record<string, Playbook>>(
+    `plan.pbDrafts:${ctx.accountKey}`,
+    {},
+  );
 
-  if (editing)
+  if (editing) {
+    const stash = () => {
+      const stored = ctx.playbooks.get(editing.id);
+      const kept = { ...drafts };
+      if (JSON.stringify(stored) !== JSON.stringify(editing.draft))
+        kept[editing.id] = editing.draft;
+      else delete kept[editing.id];
+      return kept;
+    };
+    const ids = [
+      ...ctx.playbooks.keys(),
+      ...Object.keys(drafts).filter((id) => !ctx.playbooks.has(id)),
+    ];
+    if (!ids.includes(editing.id)) ids.push(editing.id);
+    const nameOf = (id: string) =>
+      (id === editing.id ? editing.draft : (drafts[id] ?? ctx.playbooks.get(id)))?.name ||
+      t("plan.playbook.untitled");
     return (
-      <PlaybookEditor
+      <PlaybookBuilder
         ctx={ctx}
         id={editing.id}
         draft={editing.draft}
         onDraft={(draft) => setEditing({ ...editing, draft })}
         onDone={(saved) => {
+          const kept = { ...drafts };
+          delete kept[editing.id];
+          setDrafts(kept);
           setEditing(undefined);
           if (saved) setPicked(editing.id);
         }}
+        onDuplicate={() => {
+          setDrafts(stash());
+          setEditing({ id: newId(), draft: duplicateOf(editing.draft) });
+        }}
+        playbookIds={ids.map((id) => ({
+          value: id,
+          label:
+            drafts[id] && id !== editing.id
+              ? `${nameOf(id)} · ${t("plan.b.draftShort")}`
+              : nameOf(id),
+        }))}
+        onSwitch={(id) => {
+          if (id === editing.id) return;
+          const draft = drafts[id] ?? ctx.playbooks.get(id);
+          if (!draft) return;
+          setDrafts(stash());
+          setEditing({ id, draft });
+        }}
       />
     );
+  }
 
   const startNew = () => setEditing({ id: newId(), draft: newPlaybook() });
-  const inPlan = new Set(ctx.plan?.playbookIds ?? []);
-  const none = stats.get("");
-  const current = picked && ctx.playbooks.has(picked) ? picked : ids[0];
-  const selected = current ? ctx.playbooks.get(current) : undefined;
-  const maxR = Math.max(1, ...[...stats.values()].map((s) => Math.abs(s.group.totalR)));
-  const split = followedVsSkipped(notes.filter((n) => n.playbookId));
-  const newButton = (
-    <button type="button" className="jr-button jr-primary" onClick={startNew}>
-      <LuPlus size={13} aria-hidden /> {t("plan.pb.new")}
-    </button>
+  const fromTemplate = (id: string) => {
+    const tpl = PLAYBOOK_TEMPLATES.find((x) => x.id === id);
+    if (!tpl) return;
+    setTemplates(false);
+    setEditing({ id: newId(), draft: playbookFromTemplate(tpl, ctx.plan?.riskPct ?? 0.5) });
+  };
+  const actions = (
+    <>
+      <button type="button" className="jr-button" onClick={() => setTemplates((x) => !x)}>
+        <LuLayoutGrid size={13} aria-hidden /> {t("plan.b.fromTemplate")}
+      </button>
+      <button type="button" className="jr-button jr-primary" onClick={startNew}>
+        <LuPlus size={13} aria-hidden /> {t("plan.pb.new")}
+      </button>
+    </>
+  );
+  const picker = templates && (
+    <TemplatePicker onPick={fromTemplate} onClose={() => setTemplates(false)} />
   );
 
-  if (ids.length === 0)
+  if (ctx.playbooks.size === 0)
     return (
       <div className="jr-view">
-        <PageHead eyebrow={t("plan.tab.playbooks")} title={t("plan.pb.yours")} />
+        <PageHead eyebrow={t("plan.tab.playbooks")} title={t("plan.pb.yours")} actions={actions} />
+        {picker}
         <Card className="jr-fill">
-          <Blank
-            icon={<LuBookOpen size={22} aria-hidden />}
-            title={t("plan.pb.emptyTitle")}
-            action={newButton}
-          >
+          <Blank icon={<LuBookOpen size={22} aria-hidden />} title={t("plan.pb.emptyTitle")}>
             {t("plan.pb.none")}
           </Blank>
         </Card>
@@ -131,155 +186,326 @@ export function PlaybooksView({ ctx }: { ctx: PlanContext }) {
     );
 
   return (
-    <div className="jr-view">
-      <PageHead
-        eyebrow={t("plan.tab.playbooks")}
-        title={t("plan.pb.yours")}
-        meta={<span>{t("plan.pb.rIs")}</span>}
-        actions={newButton}
-      />
+    <Library
+      ctx={ctx}
+      picked={picked}
+      onPick={setPicked}
+      onEdit={(id) => {
+        const p = ctx.playbooks.get(id);
+        if (p) setEditing({ id, draft: p });
+      }}
+      onDuplicate={(p) => setEditing({ id: newId(), draft: duplicateOf(p) })}
+      actions={actions}
+      picker={picker}
+    />
+  );
+}
 
-      {notes.length > 0 && (
-        <Card title={t("plan.pb.across")} sub={t("plan.tradesN", { n: notes.length })}>
-          <div className="jr-two">
-            <div>
-              <span className="jr-label">{t("plan.pb.whereR")}</span>
-              <ul className="jr-barlist">
-                {[...stats.entries()].map(([id, s]) => (
-                  <li key={id || "none"}>
-                    <span>
-                      {id
-                        ? (ctx.playbooks.get(id)?.name ?? t("plan.pb.deleted"))
-                        : t("plan.pb.noneLabel")}
-                    </span>
-                    <Bar value={s.group.totalR} max={maxR} />
-                    <RText r={s.group.withR ? s.group.totalR : undefined} digits={1} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <span className="jr-label">{t("plan.pb.didMatter")}</span>
-              <Compare
-                items={[
-                  {
-                    label: t("plan.pb.followedN", { n: split.followed.trades }),
-                    value: <RText r={avgR(split.followed)} />,
-                    note: groupLine(split.followed),
-                  },
-                  {
-                    label: t("plan.pb.skippedN", { n: split.skipped.trades }),
-                    value: <RText r={avgR(split.skipped)} />,
-                    note: groupLine(split.skipped),
-                  },
-                ]}
-              />
-              <p className="jr-hint">{t("plan.pb.patternNote")}</p>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      <div className="jr-master">
-        <div className="jr-pblist" role="listbox" aria-label={t("plan.pb.yours")}>
-          {ids.map((id) => {
-            const p = ctx.playbooks.get(id) as Playbook;
-            const s = stats.get(id);
-            const g = s?.group ?? emptyGroup();
-            const followed = g.trades ? (s?.followed ?? 0) / g.trades : undefined;
-            const mine = notes.filter((n) => n.playbookId === id);
-            return (
-              <button
-                key={id}
-                type="button"
-                role="option"
-                aria-selected={id === current}
-                className="jr-pbitem"
-                style={hueOf(hues.get(id) ?? tagHue(id))}
-                data-retired={p.status === "retired" || undefined}
-                onClick={() => setPicked(id)}
-              >
-                <span className="jr-pbitem-head">
-                  <strong>{p.name || t("plan.playbook.untitled")}</strong>
-                  {inPlan.has(id) ? (
-                    <Pill tone="strong">{t("plan.pb.inPlan")}</Pill>
-                  ) : (
-                    <StatusPill status={p.status} />
-                  )}
-                </span>
-                <span className="jr-pbitem-sub">
-                  {[
-                    t(`plan.dir.${p.direction}` as const),
-                    marketsLine(p.markets, ctx.markets, ctx.symbolFor, 3),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                <span className="jr-pbitem-tfs">
-                  {timeframesOf(p.timeframe).map((tf) => (
-                    <span key={tf} className="jr-tag" style={hueOf(timeframeHue(tf))}>
-                      {tf}
-                    </span>
-                  ))}
-                </span>
-                <span className="jr-pbitem-figures">
-                  <span>
-                    <span className="jr-label">{t("plan.trades")}</span>
-                    <span className="pd-num">{g.trades || "-"}</span>
-                  </span>
-                  <span>
-                    <span className="jr-label">{t("plan.win")}</span>
-                    <span className="pd-num">{g.trades ? pct(winRate(g)) : "-"}</span>
-                  </span>
-                  <span>
-                    <span className="jr-label">{t("plan.avgR")}</span>
-                    <RText r={avgR(g)} />
-                  </span>
-                  <span>
-                    <span className="jr-label">{t("plan.checklist")}</span>
-                    <span
-                      className="pd-num"
-                      data-tone={followed !== undefined && followed < 0.75 ? "warn" : undefined}
-                    >
-                      {followed === undefined ? "-" : pct(followed)}
-                    </span>
-                  </span>
-                  <Sparkline points={cumulativeR(mine)} />
-                </span>
-              </button>
-            );
-          })}
-          {none && (
-            <p className="jr-hint">
-              {t("plan.pb.noPlaybook", {
-                n: none.group.trades,
-                r: formatR(none.group.withR ? none.group.totalR : undefined),
-              })}
-            </p>
-          )}
-          <p className="jr-hint">{t("plan.pb.checklistFoot")}</p>
+function TemplatePicker({
+  onPick,
+  onClose,
+}: {
+  onPick: (id: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <section className="jx-panel jb-pbtpl" aria-label={t("plan.b.fromTemplate")}>
+      <header className="jx-head">
+        <span className="jx-icon">
+          <LuLayoutGrid size={15} aria-hidden />
+        </span>
+        <div className="jx-titles">
+          <h3>{t("plan.b.fromTemplate")}</h3>
+          <p>{t("plan.b.pbTemplatesSub")}</p>
         </div>
+        <div className="jx-actions">
+          <button type="button" className="jr-button jr-quiet" onClick={onClose}>
+            {t("plan.cancel")}
+          </button>
+        </div>
+      </header>
+      <div className="jb-pbtpl-list">
+        {PLAYBOOK_TEMPLATES.map((x) => (
+          <button key={x.id} type="button" className="jb-pbtpl-item" onClick={() => onPick(x.id)}>
+            <strong>{playbookTemplateName(x.id)}</strong>
+            <span className="jb-muted">{playbookTemplateDesc(x.id)}</span>
+            <span className="jb-pbtpl-tags">
+              <span className="jr-pill">{t(`plan.b.pbStyle.${x.style}` as const)}</span>
+              <span className="jr-pill">{t(`plan.dir.${x.direction}` as const)}</span>
+              <span className="jr-pill">{x.timeframe}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
-        {selected && current && (
-          <PlaybookCard
+function Library({
+  ctx,
+  picked,
+  onPick,
+  onEdit,
+  onDuplicate,
+  actions,
+  picker,
+}: {
+  ctx: PlanContext;
+  picked: string | undefined;
+  onPick: (id: string) => void;
+  onEdit: (id: string) => void;
+  onDuplicate: (p: Playbook) => void;
+  actions: ReactNode;
+  picker: ReactNode;
+}) {
+  const [filters, setFilters] = useKept<Filters>("plan.pbFilters", NO_FILTERS);
+  // The filters fold to a strip, giving the table their room; the detail stays.
+  const [folded, setFolded] = useKept<boolean>("plan.pbFiltersFolded", false);
+  const [groupBy, setGroupBy] = useKept<GroupBy>("plan.pbGroup", "style");
+  const [sortBy, setSortBy] = useKept<SortBy>("plan.pbSort", "expect");
+  const [search, setSearch] = useState("");
+  const notes = useMemo(() => ctx.trades.map((x) => x.note), [ctx.trades]);
+
+  const rows: Row[] = useMemo(
+    () =>
+      [...ctx.playbooks.entries()].map(([id, p]) => {
+        const mine = notes.filter((n) => n.playbookId === id);
+        return { id, p, notes: mine, rec: playbookRecord(mine) };
+      }),
+    [ctx.playbooks, notes],
+  );
+
+  const q = search.trim().toLowerCase();
+  const shown = rows.filter(
+    (r) =>
+      (!filters.status.length || filters.status.includes(r.p.status)) &&
+      (!filters.style.length || filters.style.includes(r.p.style || "none")) &&
+      (!filters.regime.length || filters.regime.includes(r.p.regime)) &&
+      (!q ||
+        r.p.name.toLowerCase().includes(q) ||
+        r.p.tags.some((x) => x.toLowerCase().includes(q))),
+  );
+  const sorted = [...shown].sort((a, b) => {
+    switch (sortBy) {
+      case "trades":
+        return b.rec.group.trades - a.rec.group.trades;
+      case "win":
+        return winRate(b.rec.group) - winRate(a.rec.group);
+      case "name":
+        return a.p.name.localeCompare(b.p.name);
+      case "used":
+        return (b.rec.lastAt ?? 0) - (a.rec.lastAt ?? 0);
+      default:
+        return (avgR(b.rec.group) ?? -99) - (avgR(a.rec.group) ?? -99);
+    }
+  });
+  const keyOf = (r: Row): string =>
+    groupBy === "style"
+      ? r.p.style || "none"
+      : groupBy === "regime"
+        ? r.p.regime
+        : groupBy === "status"
+          ? r.p.status
+          : "all";
+  const groups = new Map<string, Row[]>();
+  for (const r of sorted) groups.set(keyOf(r), [...(groups.get(keyOf(r)) ?? []), r]);
+  const groupLabel = (k: string) =>
+    groupBy === "style"
+      ? k === "none"
+        ? t("plan.b.noStyle")
+        : t(`plan.b.pbStyle.${k}` as "plan.b.pbStyle.pullback")
+      : groupBy === "regime"
+        ? t(`plan.b.regimeName.${k}` as "plan.b.regimeName.any")
+        : groupBy === "status"
+          ? t(`plan.pb.status.${k}` as "plan.pb.status.active")
+          : "";
+
+  const current = picked && ctx.playbooks.has(picked) ? picked : sorted[0]?.id;
+  const sel = rows.find((r) => r.id === current);
+  const toggle = <K extends keyof Filters>(k: K, v: Filters[K][number]) =>
+    setFilters((f) => {
+      const list = f[k] as string[];
+      return { ...f, [k]: list.includes(v) ? list.filter((x) => x !== v) : [...list, v] };
+    });
+  const applied = filters.status.length + filters.style.length + filters.regime.length;
+  const count = (pred: (r: Row) => boolean) => rows.filter(pred).length;
+
+  return (
+    <div className="jr-view jb">
+      <PageHead eyebrow={t("plan.tab.playbooks")} title={t("plan.pb.yours")} actions={actions} />
+      {picker}
+      <LibraryFigures rows={rows} notes={notes} onPick={onPick} />
+
+      <div className="jb-lib" data-folded={folded || undefined}>
+        {folded ? (
+          <aside className="jx-panel jb-filters jb-filters-folded">
+            <button
+              type="button"
+              className="jb-funfold"
+              aria-label={t("plan.b.showFilters")}
+              title={t("plan.b.showFilters")}
+              aria-expanded={false}
+              onClick={() => setFolded(false)}
+            >
+              <span className="jx-icon">
+                <LuFilter size={15} aria-hidden />
+              </span>
+              {applied > 0 && <span className="jb-fbadge pd-num">{applied}</span>}
+              <span className="jb-fvert">{t("plan.b.filters")}</span>
+            </button>
+          </aside>
+        ) : (
+          <aside className="jx-panel jb-filters">
+            <header className="jx-head">
+              <span className="jx-icon">
+                <LuFilter size={15} aria-hidden />
+              </span>
+              <div className="jx-titles">
+                <h3>{t("plan.b.filters")}</h3>
+                <p>{t("plan.b.nApplied", { n: applied })}</p>
+              </div>
+              <div className="jx-actions">
+                {applied > 0 && (
+                  <button type="button" className="jr-link" onClick={() => setFilters(NO_FILTERS)}>
+                    {t("plan.b.clear")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="jr-icon"
+                  aria-label={t("plan.b.hideFilters")}
+                  title={t("plan.b.hideFilters")}
+                  aria-expanded
+                  onClick={() => setFolded(true)}
+                >
+                  <LuPanelLeftClose size={14} aria-hidden />
+                </button>
+              </div>
+            </header>
+            <FilterGroup
+              label={t("col.status")}
+              items={PLAYBOOK_STATUSES.map((s) => ({
+                value: s,
+                label: t(`plan.pb.status.${s}` as const),
+                n: count((r) => r.p.status === s),
+                on: filters.status.includes(s),
+              }))}
+              onToggle={(v) => toggle("status", v as PlaybookStatus)}
+            />
+            <FilterGroup
+              label={t("plan.b.style")}
+              items={[...PLAYBOOK_STYLES, "none" as const].map((s) => ({
+                value: s,
+                label: s === "none" ? t("plan.b.noStyle") : t(`plan.b.pbStyle.${s}` as const),
+                n: count((r) => (r.p.style || "none") === s),
+                on: filters.style.includes(s),
+              }))}
+              onToggle={(v) => toggle("style", v)}
+            />
+            <FilterGroup
+              label={t("plan.b.regime")}
+              items={REGIMES.map((s) => ({
+                value: s,
+                label: t(`plan.b.regimeName.${s}` as const),
+                n: count((r) => r.p.regime === s),
+                on: filters.regime.includes(s),
+              }))}
+              onToggle={(v) => toggle("regime", v as Regime)}
+            />
+          </aside>
+        )}
+
+        <section className="jx-panel jb-table-panel">
+          <div className="jb-table-bar">
+            <label className="jb-search">
+              <LuSearch size={13} aria-hidden />
+              <input
+                value={search}
+                placeholder={t("plan.b.searchPlaybooks")}
+                aria-label={t("plan.b.searchPlaybooks")}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+            <Segment
+              label={t("plan.b.groupBy")}
+              size="sm"
+              value={groupBy}
+              options={(["style", "regime", "status", "none"] as const).map((g) => ({
+                value: g,
+                label: t(`plan.b.groupByName.${g}` as const),
+              }))}
+              onChange={setGroupBy}
+            />
+            <span className="jb-sort">
+              <span className="jb-muted">{t("plan.b.sort")}</span>
+              <Dropdown
+                look="quiet"
+                label={t("plan.b.sort")}
+                value={sortBy}
+                options={(["expect", "trades", "win", "used", "name"] as const).map((x) => ({
+                  value: x,
+                  label: t(`plan.b.sortName.${x}` as const),
+                }))}
+                onChange={setSortBy}
+              />
+            </span>
+          </div>
+          <div className="jb-table-wrap">
+            <table className="jb-table">
+              <thead>
+                <tr>
+                  <th>{t("plan.b.colPlaybook")}</th>
+                  <th>{t("plan.b.regime")}</th>
+                  <th title={t("plan.b.gradesHint")}>{t("plan.b.colGrades")}</th>
+                  <th className="jb-num">{t("plan.trades")}</th>
+                  <th>{t("plan.win")}</th>
+                  <th className="jb-num">{t("plan.b.expect")}</th>
+                  <th>{t("plan.b.lastN", { n: RECENT })}</th>
+                  <th>{t("col.status")}</th>
+                  <th className="jb-num">{t("plan.b.used")}</th>
+                  <th aria-label={t("plan.edit")} />
+                </tr>
+              </thead>
+              {[...groups.entries()].map(([k, list]) => {
+                const total = list.reduce((s, r) => s + r.rec.group.totalR, 0);
+                const withR = list.some((r) => r.rec.group.withR > 0);
+                return (
+                  <tbody key={k}>
+                    {groupBy !== "none" && (
+                      <tr className="jb-group-row">
+                        <th colSpan={9}>
+                          {groupLabel(k)}{" "}
+                          <span className="jb-muted">
+                            {t("plan.b.nPlaybooks", { n: list.length })}
+                          </span>
+                        </th>
+                        <th className="jb-num">{withR && <RText r={total} digits={1} />}</th>
+                      </tr>
+                    )}
+                    {list.map((r) => (
+                      <TableRow
+                        key={r.id}
+                        row={r}
+                        on={r.id === current}
+                        onPick={() => onPick(r.id)}
+                        onEdit={() => onEdit(r.id)}
+                      />
+                    ))}
+                  </tbody>
+                );
+              })}
+            </table>
+            {sorted.length === 0 && <p className="jb-hint jb-pad">{t("plan.b.noneMatch")}</p>}
+          </div>
+        </section>
+
+        {sel && (
+          <Detail
             ctx={ctx}
-            id={current}
-            hue={hues.get(current) ?? tagHue(current)}
-            playbook={selected}
-            notes={notes.filter((n) => n.playbookId === current)}
-            onEdit={() => setEditing({ id: current, draft: selected })}
-            onDuplicate={() =>
-              setEditing({
-                id: newId(),
-                draft: {
-                  ...selected,
-                  name: t("plan.pb.copyOf", { name: selected.name }),
-                  version: 1,
-                  versions: [],
-                  status: "draft",
-                },
-              })
-            }
+            row={sel}
+            inPlan={ctx.plan?.playbookIds.includes(sel.id) ?? false}
+            onEdit={() => onEdit(sel.id)}
+            onDuplicate={() => onDuplicate(sel.p)}
           />
         )}
       </div>
@@ -287,586 +513,315 @@ export function PlaybooksView({ ctx }: { ctx: PlanContext }) {
   );
 }
 
-function PlaybookCard({
-  ctx,
-  id,
-  hue,
-  playbook: p,
+function FilterGroup({
+  label,
+  items,
+  onToggle,
+}: {
+  label: string;
+  items: { value: string; label: string; n: number; on: boolean }[];
+  onToggle: (v: string) => void;
+}) {
+  return (
+    <fieldset className="jb-fgroup">
+      <legend className="jb-label">{label}</legend>
+      {items.map((i) => (
+        <label key={i.value} className="jb-fitem" data-empty={i.n === 0 || undefined}>
+          <input
+            type="checkbox"
+            className="jb-checkbox"
+            checked={i.on}
+            onChange={() => onToggle(i.value)}
+          />
+          <span>{i.label}</span>
+          <span className="pd-num jb-muted">{i.n}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function GradeMix({ grades, n }: { grades: PlaybookRecord["grades"]; n: number }) {
+  if (!n) return <span className="jb-muted">-</span>;
+  const parts = [
+    ["a", grades.A],
+    ["b", grades.B],
+    ["c", grades.C + grades.D + grades.F],
+  ] as const;
+  return (
+    <span
+      className="jb-gmix"
+      title={t("plan.b.gradeMix", { a: grades.A, b: grades.B, c: grades.C + grades.D + grades.F })}
+    >
+      {parts.map(([k, v]) => (v ? <i key={k} data-g={k} style={{ flexGrow: v }} /> : null))}
+    </span>
+  );
+}
+
+function TableRow({
+  row: r,
+  on,
+  onPick,
+  onEdit,
+}: {
+  row: Row;
+  on: boolean;
+  onPick: () => void;
+  onEdit: () => void;
+}) {
+  const g = r.rec.group;
+  const recent = cumulativeR(r.notes).slice(-RECENT);
+  const base = recent.length ? (cumulativeR(r.notes).at(-RECENT - 1)?.r ?? 0) : 0;
+  return (
+    <tr className="jb-row" aria-selected={on} onClick={onPick} onDoubleClick={onEdit}>
+      <td>
+        <button type="button" className="jb-row-name" onClick={onPick}>
+          <span className="jb-row-icon">
+            <LuBook size={13} aria-hidden />
+          </span>
+          <span>
+            <strong>{r.p.name || t("plan.playbook.untitled")}</strong>
+            <span className="jb-muted">
+              {t(`plan.dir.${r.p.direction}` as const)} · {r.p.timeframe.replace(/, /g, " / ")}
+            </span>
+          </span>
+        </button>
+      </td>
+      <td className="jb-muted">{t(`plan.b.regimeName.${r.p.regime}` as const)}</td>
+      <td>
+        <GradeMix grades={r.rec.grades} n={g.trades} />
+      </td>
+      <td className="jb-num pd-num">{g.trades || "-"}</td>
+      <td>
+        {g.trades ? (
+          <span className="jb-win">
+            <Track share={winRate(g)} />
+            <span className="pd-num">{pct(winRate(g))}</span>
+          </span>
+        ) : (
+          <span className="jb-muted">-</span>
+        )}
+      </td>
+      <td className="jb-num">
+        <RText r={avgR(g)} />
+      </td>
+      <td>
+        <Sparkline points={recent.map((p) => ({ ...p, r: p.r - base }))} />
+      </td>
+      <td>
+        <StatusPill status={r.p.status} />
+      </td>
+      <td className="jb-num jb-muted">{usedText(r.rec.lastAt)}</td>
+      <td>
+        <button
+          type="button"
+          className="jr-icon"
+          aria-label={t("plan.b.editName", { name: r.p.name })}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
+          }}
+        >
+          <LuPencil size={13} aria-hidden />
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+/** The four figures over the library: the whole, what's active, the best edge, what's fading. */
+function LibraryFigures({
+  rows,
   notes,
+  onPick,
+}: {
+  rows: readonly Row[];
+  notes: readonly TradeNote[];
+  onPick: (id: string) => void;
+}) {
+  const withBook = notes.filter((n) => n.playbookId);
+  const all = groupOf(withBook);
+  const curve = cumulativeR(withBook);
+  const by = (s: PlaybookStatus) => rows.filter((r) => r.p.status === s).length;
+  const best = rows
+    .filter((r) => r.rec.group.withR >= 5)
+    .sort((a, b) => (avgR(b.rec.group) ?? 0) - (avgR(a.rec.group) ?? 0))[0];
+  const fading = rows.filter((r) => r.rec.fading);
+  return (
+    <div className="jb-libfigs">
+      <div className="jx-panel jb-libfig jb-libfig-wide">
+        <span className="jb-label">{t("plan.b.allPlaybooks")}</span>
+        <strong className="jb-big">
+          <RText r={all.withR ? all.totalR : undefined} digits={1} />
+        </strong>
+        <span className="jb-muted">
+          {t("plan.b.allLine", {
+            n: all.trades,
+            win: pct(winRate(all)),
+            avg: formatR(avgR(all)),
+          })}
+        </span>
+        <span className="jb-libfig-spark">
+          <Sparkline points={curve} />
+        </span>
+      </div>
+      <div className="jx-panel jb-libfig">
+        <span className="jb-label">{t("plan.pb.status.active")}</span>
+        <strong className="jb-big pd-num">
+          {by("active")} <small>{t("plan.b.ofN", { n: rows.length })}</small>
+        </strong>
+        <span className="jb-muted">
+          {t("plan.b.activeLine", { testing: by("testing"), drafts: by("draft") })}
+        </span>
+      </div>
+      <button
+        type="button"
+        className="jx-panel jb-libfig"
+        disabled={!best}
+        onClick={() => best && onPick(best.id)}
+      >
+        <span className="jb-label">
+          <LuTrophy size={11} aria-hidden /> {t("plan.b.bestEdge")}
+        </span>
+        <strong className="jb-mid">
+          {best ? best.p.name || t("plan.playbook.untitled") : "-"}
+        </strong>
+        <span className="jb-muted">
+          {best ? (
+            <>
+              <RText r={avgR(best.rec.group)} /> · {t("plan.tradesN", { n: best.rec.group.trades })}
+              {best.p.status === "testing" && ` · ${t("plan.b.stillTesting")}`}
+            </>
+          ) : (
+            t("plan.b.bestEdgeNone")
+          )}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="jx-panel jb-libfig"
+        disabled={!fading.length}
+        onClick={() => fading[0] && onPick(fading[0].id)}
+      >
+        <span className="jb-label">
+          <LuActivity size={11} aria-hidden /> {t("plan.b.needsLook")}
+        </span>
+        <strong className="jb-mid">
+          {fading.length ? t("plan.b.nFading", { n: fading.length }) : t("plan.b.noneFading")}
+        </strong>
+        <span className="jb-muted">
+          {fading.length
+            ? fading.map((r) => r.p.name).join(", ")
+            : t("plan.b.fadingLine", { n: RECENT })}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/** One playbook opened beside the table: its curve, figures, results and where it works. */
+function Detail({
+  ctx,
+  row: r,
+  inPlan,
   onEdit,
   onDuplicate,
 }: {
   ctx: PlanContext;
-  id: string;
-  /** The playbook's own hue, the one its list card has. */
-  hue: number;
-  playbook: Playbook;
-  notes: TradeNote[];
+  row: Row;
+  inPlan: boolean;
   onEdit: () => void;
   onDuplicate: () => void;
 }) {
-  const g = groupOf(notes);
-  const curve = cumulativeR(notes);
-  const followed = groupOf(notes.filter((n) => skippedItems(n) === 0));
-  const skipped = groupOf(notes.filter((n) => skippedItems(n) > 0));
-  const rs = curve.map((c, i) => c.r - (curve[i - 1]?.r ?? 0));
-  const required = p.checklist.filter((c) => c.required).length;
+  const g = r.rec.group;
+  const points = useMemo(() => curveWithBook(r.notes), [r.notes]);
+  const buckets = rBuckets(r.rec.rs);
+  const top = Math.max(1, ...buckets.map((b) => b.n));
+  const markets = byMarket(r.notes);
+  const maxR = Math.max(0.1, ...markets.map((m) => Math.abs(avgR(m.group) ?? 0)));
   return (
-    <section className="jr-card jr-pbdetail" style={hueOf(hue)}>
-      <header className="jr-pbdetail-head">
-        <div>
-          <span className="jr-eyebrow">
-            {ctx.plan?.playbookIds.includes(id)
-              ? t("plan.pb.inPlan")
-              : t(`plan.pb.status.${p.status}` as const)}{" "}
-            · v{p.version}
-          </span>
-          <h3>{p.name || t("plan.playbook.untitled")}</h3>
-        </div>
-        <div className="jr-head-actions">
+    <aside className="jx-panel jb-detail">
+      <div className="jb-detail-head">
+        <span className="jb-detail-pills">
+          <StatusPill status={r.p.status} />
+          <span className="jr-pill">v{r.p.version}</span>
+          {inPlan && (
+            <span className="jr-pill" data-tone="strong">
+              {t("plan.pb.inPlan")}
+            </span>
+          )}
+        </span>
+        <span className="jx-actions">
           <button type="button" className="jr-button jr-quiet" onClick={onDuplicate}>
-            <LuCopyPlus size={13} aria-hidden /> {t("plan.duplicate")}
+            {t("plan.duplicate")}
           </button>
           <button type="button" className="jr-button" onClick={onEdit}>
             <LuPencil size={13} aria-hidden /> {t("plan.edit")}
           </button>
-        </div>
-      </header>
-
-      {p.thesis.trim() && (
-        <SpreadText label={t("plan.pb.thesis")} hue={SECTION_HUES.basics} text={p.thesis} />
+        </span>
+      </div>
+      <h3 className="jb-detail-name">{r.p.name || t("plan.playbook.untitled")}</h3>
+      {r.p.thesis.trim() && <p className="jb-detail-thesis">{r.p.thesis}</p>}
+      {points.length > 1 ? (
+        <BookCurve points={points} />
+      ) : (
+        <p className="jb-hint">{t("plan.b.noTradesYet")}</p>
       )}
-
-      <Kpis className="jr-kpis-inset">
-        <Stat label={t("plan.trades")} value={g.trades} />
-        <Stat label={t("plan.winRate")} value={g.trades ? pct(winRate(g)) : "-"} />
-        <Stat label={t("plan.avgR")} value={<RText r={avgR(g)} />} />
-        <Stat
-          label={t("plan.total")}
-          value={<RText r={g.withR ? g.totalR : undefined} digits={1} />}
-        />
-        <Stat
-          label={t("plan.pb.bestWorst")}
-          value={
-            rs.length ? (
-              <span className="jr-bestworst">
-                <RText r={Math.max(...rs)} digits={1} />
-                <RText r={Math.min(...rs)} digits={1} />
-              </span>
-            ) : (
-              "-"
-            )
-          }
-        />
-      </Kpis>
-
-      <div className="jr-pbdetail-body">
-        <div className="jr-pbdetail-chart">
-          <div className="jr-chart-head">
-            <span className="jr-label">{t("plan.pb.cumulative", { n: notes.length })}</span>
-            <CurveLegend />
-          </div>
-          <CumulativeChart points={curve} height={190} width={480} />
-          <Compare
-            items={[
-              {
-                label: t("plan.pb.followedN", { n: followed.trades }),
-                value: <RText r={avgR(followed)} />,
-                note: followed.trades ? t("plan.winPct", { v: pct(winRate(followed)) }) : undefined,
-              },
-              {
-                label: t("plan.pb.skippedN", { n: skipped.trades }),
-                value: <RText r={avgR(skipped)} />,
-                note: skipped.trades ? t("plan.winPct", { v: pct(winRate(skipped)) }) : undefined,
-              },
-            ]}
-          />
-          {notes.length > 0 && notes.length < 30 && (
-            <p className="jr-hint">{t("plan.pb.smallSample")}</p>
-          )}
-        </div>
-
-        <dl className="jr-spec">
-          <div>
-            <dt style={hueOf(SECTION_HUES.context)}>{t("plan.pb.context")}</dt>
-            <dd>
-              {p.context.length ? (
-                <ul className="jr-ticks">
-                  {p.context.map((c) => (
-                    <li key={c}>{c}</li>
-                  ))}
-                </ul>
-              ) : (
-                "-"
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt style={hueOf(SECTION_HUES.trigger)}>{t("plan.pb.trigger")}</dt>
-            <dd>{p.trigger || "-"}</dd>
-          </div>
-          <div>
-            <dt style={hueOf(SECTION_HUES.invalidIf)}>{t("plan.pb.invalidIf")}</dt>
-            <dd>{p.invalidIf || "-"}</dd>
-          </div>
-          <div>
-            <dt style={hueOf(SECTION_HUES.risk)}>{t("plan.pb.risk")}</dt>
-            <dd>
-              {[
-                p.stop && t("plan.pb.stopIs", { v: p.stop }),
-                p.target && t("plan.pb.targetIs", { v: p.target }),
-                `${p.riskPct}%`,
-                p.minRR ? `≥ ${p.minRR} : 1` : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </dd>
-          </div>
-          <div>
-            <dt style={hueOf(SECTION_HUES.checklist)}>
-              {t("plan.checklist")}{" "}
-              <span className="jr-muted">
-                {t("plan.pb.items", { n: p.checklist.length, required })}
-              </span>
-            </dt>
-            <dd>
-              <ul className="jr-ticks">
-                {p.checklist.map((c) => (
-                  <li key={c.id} data-optional={!c.required || undefined}>
-                    {c.text}
-                    {!c.required && <span className="jr-muted"> · {t("plan.optional")}</span>}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-          {p.management.length > 0 && (
-            <div>
-              <dt style={hueOf(SECTION_HUES.management)}>{t("plan.pb.management")}</dt>
-              <dd>
-                <ul className="jr-ticks">
-                  {p.management.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
-          )}
-        </dl>
+      <div className="jb-detail-figs">
+        <span>
+          <span className="jb-label">{t("plan.trades")}</span>
+          <strong className="pd-num">{g.trades || "-"}</strong>
+        </span>
+        <span>
+          <span className="jb-label">{t("plan.win")}</span>
+          <strong className="pd-num">{g.trades ? pct(winRate(g)) : "-"}</strong>
+        </span>
+        <span>
+          <span className="jb-label">{t("plan.b.expect")}</span>
+          <strong>
+            <RText r={avgR(g)} />
+          </strong>
+        </span>
       </div>
-    </section>
-  );
-}
-
-function PlaybookEditor({
-  ctx,
-  id,
-  draft,
-  onDraft,
-  onDone,
-}: {
-  ctx: PlanContext;
-  id: string;
-  draft: Playbook;
-  onDraft: (p: Playbook) => void;
-  onDone: (saved: boolean) => void;
-}) {
-  const stored = ctx.playbooks.get(id);
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const set = <K extends keyof Playbook>(key: K, value: Playbook[K]) =>
-    onDraft({ ...draft, [key]: value });
-  const changed = JSON.stringify(stored) !== JSON.stringify(draft);
-  const used = ctx.trades.filter((x) => x.note.playbookId === id);
-
-  const save = async () => {
-    setBusy(true);
-    setError(undefined);
-    const version = stored ? stored.version + 1 : 1;
-    const next: Playbook = {
-      ...draft,
-      checklist: draft.checklist.filter((c) => c.text.trim()),
-      version,
-      versions: [
-        ...draft.versions,
-        {
-          version,
-          at: Date.now(),
-          note: note.trim() || (stored ? t("plan.plan.edited") : t("plan.pb.firstVersion")),
-        },
-      ],
-    };
-    try {
-      await ctx.journal.savePlaybook(id, next);
-      onDone(true);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const remove = async () => {
-    try {
-      await ctx.journal.removePlaybook(id);
-      onDone(false);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-
-  return (
-    <div className="jr-view jr-editor">
-      <PageHead
-        back={{ label: t("plan.tab.playbooks"), onClick: () => onDone(false) }}
-        title={draft.name || t("plan.pb.new")}
-        meta={
-          <>
-            <StatusPill status={draft.status} />
-            <span>{t("plan.pb.editsApply")}</span>
-          </>
-        }
-        actions={
-          stored && (
-            <ConfirmButton
-              className="jr-button jr-danger"
-              title={t("plan.confirm.playbookTitle", {
-                name: draft.name || t("plan.playbook.untitled"),
-              })}
-              body={t("plan.confirm.playbookBody")}
-              action={t("plan.delete")}
-              danger
-              onConfirm={() => void remove()}
-            >
-              <LuTrash2 size={13} aria-hidden /> {t("plan.delete")}
-            </ConfirmButton>
-          )
-        }
-      />
-      {error && <p className="jr-error">{error}</p>}
-
-      <div className="jr-split">
-        <div className="jr-form">
-          <FormSection hue={SECTION_HUES.basics} title={t("plan.plan.basics")}>
-            <Field label={t("plan.name")}>
-              <input
-                className="pd-input"
-                value={draft.name}
-                onChange={(e) => set("name", e.target.value)}
+      {r.rec.rs.length > 0 && (
+        <div className="jb-detail-block">
+          <span className="jb-label">{t("plan.b.resultsInR")}</span>
+          <div className="jb-hist" aria-hidden>
+            {buckets.map((b) => (
+              <i
+                key={b.from}
+                data-tone={b.from < 0 ? "down" : "up"}
+                style={{ height: `${(b.n / top) * 100}%` }}
+                title={`${b.n}`}
               />
-            </Field>
-            <Field label={t("plan.pb.thesis")}>
-              <TextArea
-                value={draft.thesis}
-                rows={3}
-                onChange={(v) => set("thesis", v)}
-                placeholder={t("plan.pb.thesisPh")}
-              />
-            </Field>
-            <div className="jr-fields-inline">
-              <Field label={t("plan.pb.direction")}>
-                <Segment
-                  label={t("plan.pb.direction")}
-                  value={draft.direction}
-                  options={DIRECTIONS.map((d) => ({
-                    value: d,
-                    label: t(`plan.dir.${d}` as const),
-                  }))}
-                  onChange={(v) => set("direction", v)}
-                />
-              </Field>
-              <Field label={t("col.status")}>
-                <span className="jr-statusseg">
-                  <Segment
-                    label={t("col.status")}
-                    value={draft.status}
-                    options={(["draft", "active", "retired"] as const).map((s) => ({
-                      value: s,
-                      label: t(`plan.pb.status.${s}` as const),
-                    }))}
-                    onChange={(v) => set("status", v)}
-                  />
-                </span>
-              </Field>
-            </div>
-            <Field label={t("plan.pb.timeframe")} hint={t("plan.pb.timeframesHint")}>
-              <ChipGroup className="jr-chips" label={t("plan.pb.timeframe")}>
-                {TIMEFRAMES.map((tf) => {
-                  const on = timeframesOf(draft.timeframe).includes(tf);
-                  return (
-                    <button
-                      key={tf}
-                      type="button"
-                      className="jr-chip jr-tfchip"
-                      data-pick=""
-                      style={hueOf(timeframeHue(tf))}
-                      aria-pressed={on}
-                      onClick={() => {
-                        const now = timeframesOf(draft.timeframe);
-                        const next = on ? now.filter((x) => x !== tf) : [...now, tf];
-                        // At least one: the last one stays picked.
-                        if (next.length) set("timeframe", timeframesOf(next.join(", ")).join(", "));
-                      }}
-                    >
-                      {tf}
-                    </button>
-                  );
-                })}
-              </ChipGroup>
-            </Field>
-            <Field label={t("plan.plan.markets")}>
-              <MarketPicker ctx={ctx} picked={draft.markets} onChange={(m) => set("markets", m)} />
-            </Field>
-          </FormSection>
-
-          <FormSection
-            hue={SECTION_HUES.context}
-            title={t("plan.pb.setup")}
-            hint={t("plan.pb.contextFoot")}
-          >
-            <Field hue={SECTION_HUES.context} label={t("plan.pb.context")}>
-              <LinesEditor
-                lines={draft.context}
-                label={t("plan.pb.context")}
-                placeholder={t("plan.pb.addCondition")}
-                onChange={(v) => set("context", v)}
-              />
-            </Field>
-            <Field hue={SECTION_HUES.trigger} label={t("plan.pb.trigger")}>
-              <TextArea
-                value={draft.trigger}
-                onChange={(v) => set("trigger", v)}
-                placeholder={t("plan.pb.triggerPh")}
-                label={t("plan.pb.trigger")}
-              />
-            </Field>
-            <Field hue={SECTION_HUES.invalidIf} label={t("plan.pb.invalidIf")}>
-              <TextArea
-                value={draft.invalidIf}
-                onChange={(v) => set("invalidIf", v)}
-                placeholder={t("plan.pb.invalidPh")}
-                label={t("plan.pb.invalidIf")}
-              />
-            </Field>
-            <Field label={t("plan.pb.cancelAfter")}>
-              <NumberInput
-                label={t("plan.pb.cancelAfter")}
-                unit={t("plan.pb.candles")}
-                min={0}
-                max={1000}
-                step={1}
-                value={draft.cancelAfter}
-                onChange={(v) => set("cancelAfter", v ?? 0)}
-              />
-            </Field>
-          </FormSection>
-
-          <FormSection hue={SECTION_HUES.checklist} title={t("plan.pb.checklistTitle")}>
-            <div className="jr-lines">
-              {draft.checklist.map((c, i) => (
-                <div key={c.id} className="jr-check-row">
-                  <LuGripVertical size={13} aria-hidden className="jr-muted" />
-                  <input
-                    className="pd-input"
-                    value={c.text}
-                    aria-label={t("plan.pb.itemN", { n: i + 1 })}
-                    onChange={(e) =>
-                      set(
-                        "checklist",
-                        draft.checklist.map((x) =>
-                          x.id === c.id ? { ...x, text: e.target.value } : x,
-                        ),
-                      )
-                    }
-                  />
-                  <span className="jr-check-req">
-                    <Switch
-                      checked={c.required}
-                      label={t("plan.required")}
-                      onChange={(required) =>
-                        set(
-                          "checklist",
-                          draft.checklist.map((x) => (x.id === c.id ? { ...x, required } : x)),
-                        )
-                      }
-                    />
-                    <span className="jr-muted">
-                      {c.required ? t("plan.required") : t("plan.optional")}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className="jr-icon"
-                    aria-label={t("plan.remove", { name: c.text || String(i + 1) })}
-                    onClick={() =>
-                      set(
-                        "checklist",
-                        draft.checklist.filter((x) => x.id !== c.id),
-                      )
-                    }
-                  >
-                    <LuX size={13} aria-hidden />
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                className="jr-add"
-                onClick={() =>
-                  set("checklist", [
-                    ...draft.checklist,
-                    { id: newId().slice(0, 8), text: "", required: true },
-                  ])
-                }
-              >
-                <LuPlus size={12} aria-hidden /> {t("plan.pb.item")}
-              </button>
-            </div>
-          </FormSection>
-
-          <FormSection hue={SECTION_HUES.risk} title={t("plan.pb.riskTitle")}>
-            <div className="jr-fields-2">
-              <Field label={t("plan.pb.stop")}>
-                <input
-                  className="pd-input"
-                  value={draft.stop}
-                  placeholder={t("plan.pb.stopPh")}
-                  onChange={(e) => set("stop", e.target.value)}
-                />
-              </Field>
-              <Field label={t("plan.pb.target")}>
-                <input
-                  className="pd-input"
-                  value={draft.target}
-                  placeholder={t("plan.pb.targetPh")}
-                  onChange={(e) => set("target", e.target.value)}
-                />
-              </Field>
-              <Field
-                label={t("plan.riskPerTrade")}
-                hint={
-                  ctx.plan && draft.riskPct > ctx.plan.riskPct ? (
-                    <span className="jr-warn">
-                      {t("plan.pb.planCaps", { v: ctx.plan.riskPct })}
-                    </span>
-                  ) : undefined
-                }
-              >
-                <NumberInput
-                  label={t("plan.riskPerTrade")}
-                  unit="%"
-                  min={0}
-                  max={100}
-                  value={draft.riskPct}
-                  onChange={(v) => set("riskPct", v ?? 0)}
-                />
-              </Field>
-              <Field label={t("plan.pb.minRR")}>
-                <NumberInput
-                  label={t("plan.pb.minRR")}
-                  unit=": 1"
-                  min={0}
-                  max={100}
-                  value={draft.minRR}
-                  onChange={(v) => set("minRR", v ?? 0)}
-                />
-              </Field>
-            </div>
-            <Field label={t("plan.pb.management")}>
-              <LinesEditor
-                lines={draft.management}
-                label={t("plan.pb.management")}
-                placeholder={t("plan.pb.managementPh")}
-                onChange={(v) => set("management", v)}
-              />
-            </Field>
-          </FormSection>
-
-          {stored && (
-            <FormSection hue={SECTION_HUES.changes} title={t("plan.plan.whatChanged")}>
-              <input
-                className="pd-input"
-                value={note}
-                aria-label={t("plan.plan.whatChanged")}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder={t("plan.plan.whatChangedPh")}
-              />
-            </FormSection>
-          )}
+            ))}
+          </div>
+          <span className="jb-hist-axis" aria-hidden>
+            <span>−1R</span>
+            <span>0</span>
+            <span>+1R</span>
+            <span>+2R</span>
+            <span>+3R</span>
+          </span>
         </div>
-
-        <aside className="jr-rail jr-rail-sticky">
-          <Card title={t("plan.pb.inTicket")} sub={t("plan.pb.preview")}>
-            <div className="jr-ticket">
-              <strong>{draft.name || t("plan.pb.new")}</strong>
-              {draft.checklist.length === 0 ? (
-                <p className="jr-muted">-</p>
-              ) : (
-                <ul className="jr-checks">
-                  {draft.checklist.map((c) => (
-                    <li key={c.id}>
-                      <span className="jr-checkbox" aria-hidden />
-                      <span>{c.text || <span className="jr-muted">…</span>}</span>
-                      {!c.required && <span className="jr-muted">{t("plan.optional")}</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </Card>
-          <Card title={t("plan.pb.usedBy")}>
-            {ctx.plan?.playbookIds.includes(id) ? (
-              <p>
-                {ctx.plan.name} ·{" "}
-                <span className="jr-muted">{t("plan.pb.riskCap", { v: ctx.plan.riskPct })}</span>
-              </p>
-            ) : (
-              <p className="jr-muted">{t("plan.pb.notInPlan")}</p>
-            )}
-            <p className="jr-muted">{t("plan.tradesN", { n: used.length })}</p>
-          </Card>
-          {stored && (
-            <Card title={t("plan.pb.versions")}>
-              <ol className="jr-timeline">
-                <li data-current>
-                  <span className="jr-timeline-head">
-                    <strong>v{stored.version + 1}</strong>
-                    <span className="jr-muted">{t("plan.pb.appliesNew")}</span>
-                  </span>
-                </li>
-                {[...stored.versions].reverse().map((v) => (
-                  <li key={v.version}>
-                    <span className="jr-timeline-head">
-                      <strong>v{v.version}</strong>
-                      <span className="jr-muted">
-                        {dateFormat(SHORT_DATE).format(v.at)} ·{" "}
-                        {t("plan.tradesN", {
-                          n: used.filter((x) => x.note.playbookVersion === v.version).length,
-                        })}
-                      </span>
-                    </span>
-                    {v.note && <p>{v.note}</p>}
-                  </li>
-                ))}
-              </ol>
-            </Card>
-          )}
-        </aside>
-      </div>
-
-      <ActionBar note={changed ? t("plan.unsaved") : undefined}>
-        <button type="button" className="jr-button" onClick={() => onDone(false)}>
-          {t("plan.discard")}
-        </button>
-        <button
-          type="button"
-          className="jr-button jr-primary"
-          disabled={busy || !draft.name.trim() || !changed}
-          onClick={() => void save()}
-        >
-          {busy ? t("plan.saving") : t("plan.save")}
-        </button>
-      </ActionBar>
-    </div>
+      )}
+      {markets.length > 0 && (
+        <div className="jb-detail-block">
+          <span className="jb-label">{t("plan.b.whereWorks")}</span>
+          <ul className="jb-where">
+            {markets.map((m) => (
+              <li key={m.market}>
+                <span>{ctx.symbolFor(m.market)}</span>
+                <Diverge value={avgR(m.group) ?? 0} max={maxR} />
+                <RText r={avgR(m.group)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {r.rec.group.trades > 0 && r.rec.group.trades < 30 && (
+        <p className="jb-hint">{t("plan.pb.smallSample")}</p>
+      )}
+    </aside>
   );
 }

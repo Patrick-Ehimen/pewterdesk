@@ -29,7 +29,9 @@ import {
 import {
   byEntryHour,
   cumulativeR,
+  curveWithBook,
   daySummaries,
+  daysBetween,
   edgeDecay,
   followedVsSkipped,
   journalStreak,
@@ -345,5 +347,27 @@ describe("a list cut before market rules", () => {
     expect(normalizePlaybook({ ...newPlaybook(), markets: some }).markets).toHaveLength(49);
     const mixed = [...Array.from({ length: 49 }, (_, i) => `M${i}USDT`), "BTCPERP"];
     expect(normalizePlaybook({ ...newPlaybook(), markets: mixed }).markets).toHaveLength(50);
+  });
+});
+
+describe("review curves", () => {
+  it("runs a by-the-book line that leaves the rule-breaking trades out", () => {
+    const won = note({}, { pnl: 210.6, closedAt: NOV4_1312 });
+    const broke = note({ breaks: ["movedStop"] }, { pnl: -421.2, closedAt: NOV4_1312 + 1 });
+    const later = note({}, { pnl: 210.6, closedAt: NOV4_1951 });
+    const points = curveWithBook([later, broke, won]);
+    expect(points.map((p) => p.broke)).toEqual([false, true, false]);
+    expect(points.map((p) => Number(p.r.toFixed(2)))).toEqual([1, -1, 0]);
+    expect(points.map((p) => Number(p.book.toFixed(2)))).toEqual([1, 1, 2]);
+  });
+
+  it("lists each day of a range", () => {
+    expect(daysBetween(Date.UTC(2026, 11, 29, 18), Date.UTC(2027, 0, 2, 3))).toEqual([
+      "2026-12-29",
+      "2026-12-30",
+      "2026-12-31",
+      "2027-01-01",
+      "2027-01-02",
+    ]);
   });
 });

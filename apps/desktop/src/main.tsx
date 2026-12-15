@@ -8,6 +8,8 @@ import "./styles/ai.css";
 import "./styles/paper.css";
 import "./styles/watchlist.css";
 import "./styles/plan.css";
+import "./styles/planInsights.css";
+import "./styles/planBuilder.css";
 import "./styles/traders.css";
 import "./styles/settings.css";
 import "./styles/multiVenue.css";
@@ -26,6 +28,7 @@ import { App } from "./App";
 import { appClient } from "./api/appClient";
 import { ChartWindow } from "./chart/ChartWindow";
 import { KeychainNotice } from "./components/KeychainNotice";
+import { NotesWindow } from "./components/notes/NotesWindow";
 import { SPLASH_FADE_MS, Splash, SWITCH_SPLASH_MS } from "./components/Splash";
 import { FloatWindow } from "./float/FloatWindow";
 import { applyStoredAppearance } from "./hooks/useAppearance";
@@ -126,6 +129,19 @@ async function startFloatWindow() {
   );
 }
 
+/** The floating notes: the same frontend, in its own window at #notes. */
+async function startNotesWindow() {
+  applyStoredAppearance();
+  const locale = storedLanguage();
+  await loadLocale(locale);
+  document.documentElement.lang = locale;
+  root.render(
+    <StrictMode>
+      <NotesWindow />
+    </StrictMode>,
+  );
+}
+
 /** A popped-out chart: the same frontend once more, at #chart?… */
 async function startChartWindow() {
   applyStoredAppearance();
@@ -143,6 +159,8 @@ void (location.hash === "#tray"
   ? startTrayPanel()
   : location.hash === "#float"
     ? startFloatWindow()
-    : location.hash.startsWith("#chart?")
-      ? startChartWindow()
-      : start());
+    : location.hash === "#notes"
+      ? startNotesWindow()
+      : location.hash.startsWith("#chart?")
+        ? startChartWindow()
+        : start());

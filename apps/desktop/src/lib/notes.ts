@@ -1,3 +1,5 @@
+import { hasText, imageLine, imageRefs, parseBlocks, plainInline } from "./noteBlocks";
+
 /**
  * The notes panel's notes: the trader's own free text, kept on this machine
  * and, signed in, in PewterDesk Cloud (`notes`). Plain logic, no React.
@@ -71,6 +73,33 @@ export function newNote(now = Date.now()): Note {
   return { id: newNoteId(), text: "", images: [], createdAt: now, updatedAt: now };
 }
 
+/**
+ * `text` with a line for each picture it doesn't show yet: notes from
+ * before pictures sat in the text kept them in a strip below it, and now
+ * show them at the end, where that strip was.
+ */
+export function withLooseImages(text: string, images: readonly NoteImage[]): string {
+  const shown = new Set(imageRefs(text));
+  const loose = images.filter((i) => !shown.has(i.id.toLowerCase()));
+  if (loose.length === 0) return text;
+  const lines = loose.map((i) => imageLine(i.id.toLowerCase()));
+  return [text.replace(/\n+$/, ""), ...lines].filter((l, i) => i > 0 || l !== "").join("\n");
+}
+
+/**
+ * The pictures `text` shows, in its order: each from `known` (the note's
+ * own, and any taken out a moment ago and put back by Undo). A line naming
+ * a picture none of them has shows as missing and holds nothing here.
+ */
+export function imagesIn(text: string, known: ReadonlyMap<string, NoteImage>): NoteImage[] {
+  return imageRefs(text)
+    .flatMap((id) => {
+      const img = known.get(id);
+      return img ? [img] : [];
+    })
+    .slice(0, MAX_NOTE_IMAGES);
+}
+
 /** A note from storage or the cloud, or nothing if it isn't one. */
 export function restoreNote(id: unknown, data: unknown): Note | undefined {
   if (typeof id !== "string" || !UUID.test(id)) return undefined;
@@ -90,35 +119,39 @@ export function restoreNote(id: unknown, data: unknown): Note | undefined {
     .slice(0, MAX_NOTE_IMAGES);
   return {
     id,
-    text: d.text.slice(0, MAX_NOTE),
+    text: withLooseImages(d.text.slice(0, MAX_NOTE), images),
     images,
     createdAt: num(d.createdAt, updatedAt),
     updatedAt,
   };
 }
 
-/** A note's title: its first line that has words, without list or heading marks. */
+/** A note's title: its first block with words, without its marks. */
 export function noteTitle(text: string): string {
-  for (const line of text.split("\n")) {
-    const words = line
-      .replace(/^\s*(#{1,6}\s+|[-*]\s+\[[ xX]\]\s+|[-*]\s+|\d+[.)]\s+|>\s+)/, "")
-      .trim();
+  for (const b of parseBlocks(text)) {
+    if (!hasText(b) || b.kind === "code") continue;
+    const words = plainInline(b.text.split("\n")[0] ?? "").trim();
     if (words) return words.length > 80 ? `${words.slice(0, 79)}…` : words;
   }
   return "";
 }
 
-/** The text after the title, in one line, for the list. */
+/** The words after the title, in one line, for the list. */
 export function notePreview(text: string): string {
-  const title = noteTitle(text);
-  const at = title ? text.indexOf(title.replace(/…$/, "")) : -1;
-  const rest = at === -1 ? text : text.slice(at + title.length);
-  return rest
-    .split("\n")
-    .map((l) => l.replace(/^\s*(#{1,6}\s+|[-*]\s+\[[ xX]\]\s+|[-*]\s+|\d+[.)]\s+|>\s+)/, "").trim())
-    .filter(Boolean)
-    .join(" · ")
-    .slice(0, 120);
+  let titled = false;
+  const parts: string[] = [];
+  for (const b of parseBlocks(text)) {
+    if (!hasText(b)) continue;
+    const words = plainInline(b.text.replace(/\n/g, " ")).trim();
+    if (!words) continue;
+    if (!titled && b.kind !== "code") {
+      titled = true;
+      continue;
+    }
+    parts.push(words);
+    if (parts.join(" · ").length > 120) break;
+  }
+  return parts.join(" · ").slice(0, 120);
 }
 
 /** Newest change first. */
@@ -132,152 +165,6 @@ export function searchNotes(notes: readonly Note[], query: string): Note[] {
     const text = n.text.toLowerCase();
     return words.every((w) => text.includes(w));
   });
-}
-
-// --- Lists and headings, as typed -----------------------------------------
-
-/** What starts a line: a list's mark, a heading's, a quote's, and the indent before it. */
-export interface LineMark {
-  indent: string;
-  kind: "number" | "bullet" | "check" | "heading" | "quote";
-  /** The mark as typed, with its space: "1. ", "- ", "- [ ] ", "## ". */
-  mark: string;
-  /** For a numbered line, its number. */
-  n?: number;
-}
-
-export function lineMark(line: string): LineMark | undefined {
-  let m = /^(\s*)(\d+)([.)])\s/.exec(line);
-  if (m)
-    return {
-      indent: m[1] ?? "",
-      kind: "number",
-      mark: m[0].slice((m[1] ?? "").length),
-      n: Number(m[2]),
-    };
-  m = /^(\s*)([-*])\s\[([ xX])\]\s/.exec(line);
-  if (m) return { indent: m[1] ?? "", kind: "check", mark: m[0].slice((m[1] ?? "").length) };
-  m = /^(\s*)([-*])\s/.exec(line);
-  if (m) return { indent: m[1] ?? "", kind: "bullet", mark: m[0].slice((m[1] ?? "").length) };
-  m = /^(#{1,3})\s/.exec(line);
-  if (m) return { indent: "", kind: "heading", mark: m[0] };
-  m = /^(\s*)>\s/.exec(line);
-  if (m) return { indent: m[1] ?? "", kind: "quote", mark: m[0].slice((m[1] ?? "").length) };
-  return undefined;
-}
-
-/** A text edit: the new text and where the caret goes. */
-export interface Edit {
-  text: string;
-  caret: number;
-}
-
-const lineStart = (text: string, at: number) => text.lastIndexOf("\n", at - 1) + 1;
-const lineEnd = (text: string, at: number) => {
-  const end = text.indexOf("\n", at);
-  return end === -1 ? text.length : end;
-};
-
-/**
- * Enter inside a list: the next line gets the next mark ("2. ", "- ",
- * "- [ ] "); Enter on an empty item ends the list instead. Nothing (undefined)
- * where Enter should just break the line.
- */
-export function continueList(text: string, caret: number): Edit | undefined {
-  const start = lineStart(text, caret);
-  const line = text.slice(start, lineEnd(text, caret));
-  const mark = lineMark(line);
-  if (!mark || mark.kind === "heading") return undefined;
-  const body = line.slice(mark.indent.length + mark.mark.length);
-  if (body.trim() === "" && caret >= start + mark.indent.length + mark.mark.length) {
-    // An empty item: the mark goes, and the list ends here.
-    const out = text.slice(0, start) + text.slice(start + line.length);
-    return { text: out, caret: start };
-  }
-  const next =
-    mark.kind === "number"
-      ? mark.mark.replace(/^\d+/, String((mark.n ?? 0) + 1))
-      : mark.kind === "check"
-        ? mark.mark.replace(/\[[xX]\]/, "[ ]")
-        : mark.mark;
-  const insert = `\n${mark.indent}${next}`;
-  const out = text.slice(0, caret) + insert + text.slice(caret);
-  return { text: renumber(out, caret + insert.length), caret: caret + insert.length };
-}
-
-/**
- * Numbered lines that follow one another at the same indent, numbered again
- * from the first one's number, around `at`.
- */
-export function renumber(text: string, at: number): string {
-  const lines = text.split("\n");
-  let pos = 0;
-  let row = 0;
-  for (; row < lines.length; row++) {
-    const len = (lines[row] ?? "").length + 1;
-    if (pos + len > at) break;
-    pos += len;
-  }
-  const here = lineMark(lines[row] ?? "");
-  if (here?.kind !== "number") return text;
-  const same = (i: number) => {
-    const m = lineMark(lines[i] ?? "");
-    return m?.kind === "number" && m.indent === here.indent;
-  };
-  let first = row;
-  while (first > 0 && same(first - 1)) first--;
-  let n = lineMark(lines[first] ?? "")?.n ?? 1;
-  for (let i = first; i < lines.length && same(i); i++) {
-    lines[i] = (lines[i] ?? "").replace(/^(\s*)\d+/, `$1${n}`);
-    n++;
-  }
-  return lines.join("\n");
-}
-
-export type Format = "heading" | "bullet" | "number" | "check";
-
-/**
- * The selected lines (or the caret's) turned into a list or heading, or
- * back to plain text when every one of them already is that.
- */
-export function toggleFormat(text: string, from: number, to: number, format: Format): Edit {
-  const start = lineStart(text, from);
-  const end = lineEnd(text, Math.max(from, to));
-  const lines = text.slice(start, end).split("\n");
-  const kind = format === "heading" ? "heading" : format;
-  const all = lines.every((l) => lineMark(l)?.kind === kind || l.trim() === "");
-  let n = 0;
-  const out = lines.map((l) => {
-    const m = lineMark(l);
-    const indent = m?.indent ?? /^\s*/.exec(l)?.[0] ?? "";
-    const body = m ? l.slice(indent.length + m.mark.length) : l.slice(indent.length);
-    if (all) return `${indent}${body}`;
-    if (l.trim() === "" && lines.length > 1) return l;
-    n++;
-    const mark =
-      format === "heading"
-        ? "## "
-        : format === "bullet"
-          ? "- "
-          : format === "check"
-            ? "- [ ] "
-            : `${n}. `;
-    return `${format === "heading" ? "" : indent}${mark}${body}`;
-  });
-  const joined = out.join("\n");
-  const next = text.slice(0, start) + joined + text.slice(end);
-  return { text: next, caret: start + joined.length };
-}
-
-/** Ticks or unticks the checklist item on the line holding `at`. */
-export function toggleCheck(text: string, at: number): Edit | undefined {
-  const start = lineStart(text, at);
-  const line = text.slice(start, lineEnd(text, at));
-  const m = /^(\s*[-*]\s\[)([ xX])(\]\s)/.exec(line);
-  if (!m) return undefined;
-  const ticked = m[2] !== " ";
-  const at2 = start + (m[1] ?? "").length;
-  return { text: text.slice(0, at2) + (ticked ? " " : "x") + text.slice(at2 + 1), caret: at };
 }
 
 // --- Keeping the two copies together ---------------------------------------
