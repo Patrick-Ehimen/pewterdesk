@@ -61,6 +61,12 @@ a key before storing it.
   a 127.0.0.1 WebSocket to paired clients
 - `apps/cli` (`pd`) - the command line
 - `crates/keychain` - the OS keychain bridge and `KeychainKeySource`
+- `crates/net` - how the venue and data clients connect: a host's
+  addresses raced, the whole handshake each (`connect_ws`), and the
+  `CONNECT_TIMEOUT` every reqwest client sets, so an unreachable CDN edge
+  (some Nigerian networks can't reach a few of CloudFront's) costs a moment
+  instead of the connection. It picks an address only: never a host, and
+  TLS is tokio-tungstenite's own
 - `crates/exchange-hyperliquid`, `-aster`, `-bybit`, `-binance`, `-blofin` - one adapter per venue
 - `packages/core` - the generated TS domain types and the `SecretStore` contract
 - `packages/ui` - shared React components (order ticket, position table, chart wrapper, hotkeys)

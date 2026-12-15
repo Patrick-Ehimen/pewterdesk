@@ -268,12 +268,14 @@ pub struct CoinInfoState {
 impl CoinInfoState {
     pub fn new() -> Result<Self, VenueError> {
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(TIMEOUT)
             .user_agent(USER_AGENT)
             .gzip(true)
             .build()
             .map_err(|e| VenueError::Network(e.to_string()))?;
         let images = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(TIMEOUT)
             .user_agent(USER_AGENT)
             .redirect(reqwest::redirect::Policy::none())

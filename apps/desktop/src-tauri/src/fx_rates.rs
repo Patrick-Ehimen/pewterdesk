@@ -98,6 +98,7 @@ pub struct FxState {
 impl FxState {
     pub fn new() -> Result<Self, VenueError> {
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(TIMEOUT)
             .gzip(true)
             // Never sent anywhere but the host asked for.

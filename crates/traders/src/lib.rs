@@ -177,6 +177,7 @@ pub struct TraderDetail {
 /// An HTTP client for one fixed host: no redirects, a timeout, gzip.
 fn client() -> Result<reqwest::Client, VenueError> {
     reqwest::Client::builder()
+        .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
         .timeout(TIMEOUT)
         .user_agent(USER_AGENT)
         .gzip(true)

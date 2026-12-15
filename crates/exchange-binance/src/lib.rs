@@ -677,6 +677,7 @@ impl BinanceAdapter {
         // Gzip: `exchangeInfo` and the all-market tickers are most of a
         // megabyte as plain JSON. No redirects: a request stays on its host.
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .gzip(true)
             .redirect(reqwest::redirect::Policy::none())

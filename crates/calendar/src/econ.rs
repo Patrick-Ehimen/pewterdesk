@@ -215,6 +215,7 @@ impl CalendarState {
     /// host's own version: the app's or the daemon's).
     pub fn new(version: &str) -> Result<Self, VenueError> {
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(TIMEOUT)
             .user_agent(format!("pewterdesk/{version}"))
             .gzip(true)

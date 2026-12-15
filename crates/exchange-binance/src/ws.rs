@@ -18,7 +18,7 @@ use tokio::net::TcpStream;
 use tokio::sync::mpsc::{self, error::TrySendError};
 use tokio::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -107,7 +107,7 @@ where
 }
 
 async fn connect(url: &str) -> Result<Socket, VenueError> {
-    let (socket, _) = timeout(IO_TIMEOUT, connect_async(url))
+    let (socket, _) = timeout(IO_TIMEOUT, pewterdesk_net::connect_ws(url, None))
         .await
         .map_err(|_| VenueError::Network("connection timed out".into()))?
         .map_err(|e| VenueError::Network(e.to_string()))?;

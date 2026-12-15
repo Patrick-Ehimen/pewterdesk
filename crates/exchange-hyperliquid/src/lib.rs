@@ -204,10 +204,12 @@ impl HyperliquidAdapter {
     /// URL supplied by a caller.
     pub fn new(endpoints: &'static Endpoints) -> Result<Self, VenueError> {
         let http = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(|e| VenueError::Network(e.to_string()))?;
         let assets = reqwest::Client::builder()
+            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .build()
