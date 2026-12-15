@@ -48,9 +48,54 @@ export interface ChecklistItem {
   required: boolean;
 }
 
+export const PLAYBOOK_STATUSES = ["active", "testing", "draft", "retired"] as const;
+export type PlaybookStatus = (typeof PLAYBOOK_STATUSES)[number];
+/** What kind of setup a playbook is, for the library's groups and filters. */
+export const PLAYBOOK_STYLES = [
+  "pullback",
+  "breakout",
+  "reversal",
+  "range",
+  "momentum",
+  "liquidity",
+  "funding",
+  "event",
+] as const;
+export type PlaybookStyle = (typeof PLAYBOOK_STYLES)[number];
+/** The market a playbook is meant for. */
+export const REGIMES = ["trending", "ranging", "volatile", "any"] as const;
+export type Regime = (typeof REGIMES)[number];
+export const ENTRY_TYPES = ["limit", "close", "stop"] as const;
+export type EntryType = (typeof ENTRY_TYPES)[number];
+
+/**
+ * One thing that must be true to enter, in parts ("Price" "closes above"
+ * "the level" "1h"). Consecutive `anyOf` conditions are one group: any one of
+ * them is enough. The trader checks them; the app doesn't read them.
+ */
+export interface Condition {
+  id: string;
+  subject: string;
+  relation: string;
+  value: string;
+  timeframe: string;
+  anyOf: boolean;
+}
+
+/** Something that makes a setup better, and how much it counts (the weights add to 100). */
+export interface Confluence {
+  id: string;
+  text: string;
+  weight: number;
+}
+
 export interface Playbook {
   name: string;
-  status: "active" | "draft" | "retired";
+  status: PlaybookStatus;
+  /** "" where it isn't set. */
+  style: PlaybookStyle | "";
+  regime: Regime;
+  tags: string[];
   direction: Direction;
   timeframe: string;
   markets: string[];
@@ -58,6 +103,10 @@ export interface Playbook {
   /** "In play when" conditions. */
   context: string[];
   trigger: string;
+  conditions: Condition[];
+  confluences: Confluence[];
+  entryType: EntryType;
+  entry: string;
   invalidIf: string;
   /** Cancel an unfilled entry after this many candles; 0 for never. */
   cancelAfter: number;
@@ -68,8 +117,43 @@ export interface Playbook {
   riskPct: number;
   minRR: number;
   management: string[];
+  /** Mistakes this setup invites, to watch for. */
+  mistakes: string[];
+  /** Look at it again after this many trades; 0 for no set point. */
+  reviewAfter: number;
+  retireIf: string;
   version: number;
   versions: { version: number; at: number; note: string }[];
+}
+
+export const PLAN_STYLES = ["scalper", "day", "swing", "position", "prop", "news"] as const;
+export type PlanStyle = (typeof PLAN_STYLES)[number];
+export const HOLDINGS = ["seconds", "minutes", "hours", "days", "weeks"] as const;
+export type Holding = (typeof HOLDINGS)[number];
+export const SIZINGS = ["fraction", "amount", "volatility", "kelly"] as const;
+export type Sizing = (typeof SIZINGS)[number];
+
+/**
+ * A grade of setup: from what score (a playbook's confluences, out of 100) it
+ * counts, and what it may risk. Below the lowest grade, no trade.
+ */
+export interface Grade {
+  id: string;
+  name: string;
+  /** What it takes, in words. */
+  when: string;
+  minScore: number;
+  /** Share of the account, in percent. */
+  riskPct: number;
+  /** The target it aims for, in R; 0 for none. */
+  targetR: number;
+}
+
+/** A section the trader added to their plan. */
+export interface PlanSection {
+  id: string;
+  title: string;
+  body: string;
 }
 
 export interface PlanSessions {
@@ -94,6 +178,28 @@ export interface Plan {
   /** In quote; 0 for none. */
   dailyStop: number;
   maxLossesInRow: number;
+  /** In quote; 0 for none. */
+  weeklyStop: number;
+  styles: PlanStyle[];
+  holding: Holding;
+  /** Its timeframes, as a playbook's ("15m, 1h"). */
+  timeframes: string;
+  direction: Direction;
+  /** The weekly review's day, Monday 0; -1 for none. */
+  reviewDay: number;
+  sizing: Sizing;
+  /** For `amount` sizing: what a trade risks, in quote. */
+  riskAmount: number;
+  grades: Grade[];
+  entries: string[];
+  exits: string[];
+  /** When the trader stops, steps back or trades smaller. */
+  psychology: string[];
+  /** What the weekly review looks at. */
+  kpis: string[];
+  sections: PlanSection[];
+  /** The template it started from, where one was used. */
+  template: string;
   sessions: PlanSessions;
   markets: string[];
   playbookIds: string[];
@@ -264,6 +370,21 @@ export const newPlan = (): Plan => ({
   maxTradesPerDay: 4,
   dailyStop: 0,
   maxLossesInRow: 2,
+  weeklyStop: 0,
+  styles: [],
+  holding: "hours",
+  timeframes: "15m, 1h",
+  direction: "both",
+  reviewDay: 6,
+  sizing: "fraction",
+  riskAmount: 0,
+  grades: defaultGrades(0.5),
+  entries: [],
+  exits: [],
+  psychology: [],
+  kpis: [],
+  sections: [],
+  template: "",
   sessions: { days: [true, true, true, true, true, false, false], start: "12:00", end: "16:00" },
   markets: [],
   playbookIds: [],
@@ -274,15 +395,45 @@ export const newPlan = (): Plan => ({
   changes: [],
 });
 
+/** Grades scaled from a base risk: A+ doubles it, B halves it, C sits out. */
+export function defaultGrades(riskPct: number): Grade[] {
+  const r = (x: number) => Math.round(x * 100) / 100;
+  return [
+    { id: "aplus", name: "A+", when: "", minScore: 85, riskPct: r(riskPct * 2), targetR: 3 },
+    { id: "a", name: "A", when: "", minScore: 65, riskPct: r(riskPct), targetR: 2 },
+    { id: "b", name: "B", when: "", minScore: 45, riskPct: r(riskPct / 2), targetR: 1.5 },
+  ];
+}
+
+/** The grade a score earns: the highest whose floor it reaches, or none. */
+export function gradeFor(score: number, grades: readonly Grade[]): Grade | undefined {
+  return [...grades].sort((a, b) => b.minScore - a.minScore).find((g) => score >= g.minScore);
+}
+
+/** The score the ticked confluences add up to, out of 100. */
+export function confluenceScore(list: readonly Confluence[], ticked: ReadonlySet<string>): number {
+  const total = list.reduce((s, c) => s + c.weight, 0);
+  if (total <= 0) return 0;
+  const got = list.reduce((s, c) => s + (ticked.has(c.id) ? c.weight : 0), 0);
+  return Math.round((got / total) * 100);
+}
+
 export const newPlaybook = (): Playbook => ({
   name: "",
   status: "draft",
+  style: "",
+  regime: "any",
+  tags: [],
   direction: "long",
   timeframe: "1h",
   markets: [],
   thesis: "",
   context: [],
   trigger: "",
+  conditions: [],
+  confluences: [],
+  entryType: "limit",
+  entry: "",
   invalidIf: "",
   cancelAfter: 3,
   checklist: [],
@@ -291,6 +442,9 @@ export const newPlaybook = (): Playbook => ({
   riskPct: 0.5,
   minRR: 2,
   management: [],
+  mistakes: [],
+  reviewAfter: 20,
+  retireIf: "",
   version: 1,
   versions: [],
 });
@@ -352,6 +506,38 @@ const checklist = (raw: unknown): ChecklistItem[] =>
     const o = obj(c);
     return { id: str(o.id, 40) || `c${i}`, text: str(o.text, 300), required: o.required !== false };
   });
+const ident = (raw: unknown, i: number, prefix: string) => str(raw, 40) || `${prefix}${i}`;
+const conditions = (raw: unknown): Condition[] =>
+  (Array.isArray(raw) ? raw : []).slice(0, 20).map((c, i) => {
+    const o = obj(c);
+    return {
+      id: ident(o.id, i, "k"),
+      subject: str(o.subject, 120),
+      relation: str(o.relation, 120),
+      value: str(o.value, 200),
+      timeframe: str(o.timeframe, 20),
+      anyOf: o.anyOf === true,
+    };
+  });
+const confluences = (raw: unknown): Confluence[] =>
+  (Array.isArray(raw) ? raw : []).slice(0, 20).map((c, i) => {
+    const o = obj(c);
+    return { id: ident(o.id, i, "f"), text: str(o.text, 300), weight: num(o.weight, 0, 100) ?? 0 };
+  });
+const grades = (raw: unknown, fallback: Grade[]): Grade[] =>
+  Array.isArray(raw)
+    ? raw.slice(0, 8).map((g, i) => {
+        const o = obj(g);
+        return {
+          id: ident(o.id, i, "g"),
+          name: str(o.name, 12),
+          when: str(o.when, 300),
+          minScore: num(o.minScore, 0, 100) ?? 0,
+          riskPct: num(o.riskPct, 0, 100) ?? 0,
+          targetR: num(o.targetR, 0, 100) ?? 0,
+        };
+      })
+    : fallback;
 const hhmm = (raw: unknown, fallback: string) =>
   typeof raw === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw) ? raw : fallback;
 
@@ -397,6 +583,25 @@ export function normalizePlan(raw: unknown): Plan {
     maxTradesPerDay: num(o.maxTradesPerDay, 0, 1000) ?? base.maxTradesPerDay,
     dailyStop: num(o.dailyStop, 0) ?? 0,
     maxLossesInRow: num(o.maxLossesInRow, 0, 100) ?? base.maxLossesInRow,
+    weeklyStop: num(o.weeklyStop, 0) ?? 0,
+    styles: some(o.styles, PLAN_STYLES),
+    holding: oneOf(o.holding, HOLDINGS, base.holding),
+    timeframes: str(o.timeframes, 60) || base.timeframes,
+    direction: oneOf(o.direction, ["long", "short", "both"] as const, base.direction),
+    reviewDay: num(o.reviewDay, -1, 6) ?? base.reviewDay,
+    sizing: oneOf(o.sizing, SIZINGS, base.sizing),
+    riskAmount: num(o.riskAmount, 0) ?? 0,
+    // A plan written before grades had none: its own risk, scaled.
+    grades: grades(o.grades, defaultGrades(num(o.riskPct, 0, 100) ?? base.riskPct)),
+    entries: strs(o.entries, 30, 300),
+    exits: strs(o.exits, 30, 300),
+    psychology: strs(o.psychology, 30, 300),
+    kpis: strs(o.kpis, 30, 300),
+    sections: (Array.isArray(o.sections) ? o.sections : []).slice(0, 12).map((x, i) => {
+      const s = obj(x);
+      return { id: ident(s.id, i, "s"), title: str(s.title, 120), body: str(s.body, 4000) };
+    }),
+    template: str(o.template, 40),
     sessions: {
       days,
       start: hhmm(sessions.start, base.sessions.start),
@@ -420,13 +625,20 @@ export function normalizePlaybook(raw: unknown): Playbook {
   const base = newPlaybook();
   return {
     name: str(o.name, 120),
-    status: oneOf(o.status, ["active", "draft", "retired"] as const, "draft"),
+    status: oneOf(o.status, PLAYBOOK_STATUSES, "draft"),
+    style: oneOf(o.style, ["", ...PLAYBOOK_STYLES] as const, ""),
+    regime: oneOf(o.regime, REGIMES, "any"),
+    tags: strs(o.tags, 12, 40),
     direction: oneOf(o.direction, ["long", "short", "both"] as const, "long"),
     timeframe: str(o.timeframe, 60) || base.timeframe,
     markets: allMarketsRule(repairCut(strs(o.markets, 1000, 80), 50)),
     thesis: str(o.thesis, 2000),
     context: strs(o.context, 20, 300),
     trigger: str(o.trigger, 1000),
+    conditions: conditions(o.conditions),
+    confluences: confluences(o.confluences),
+    entryType: oneOf(o.entryType, ENTRY_TYPES, "limit"),
+    entry: str(o.entry, 1000),
     invalidIf: str(o.invalidIf, 500),
     cancelAfter: num(o.cancelAfter, 0, 1000) ?? base.cancelAfter,
     checklist: checklist(o.checklist),
@@ -435,6 +647,9 @@ export function normalizePlaybook(raw: unknown): Playbook {
     riskPct: num(o.riskPct, 0, 100) ?? base.riskPct,
     minRR: num(o.minRR, 0, 100) ?? base.minRR,
     management: strs(o.management, 20, 300),
+    mistakes: strs(o.mistakes, 20, 300),
+    reviewAfter: num(o.reviewAfter, 0, 10000) ?? base.reviewAfter,
+    retireIf: str(o.retireIf, 500),
     version: num(o.version, 1, 1e6) ?? 1,
     versions: versions(o.versions),
   };

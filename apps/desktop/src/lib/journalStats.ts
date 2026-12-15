@@ -313,3 +313,45 @@ export function findings(notes: readonly TradeNote[]): Finding[] {
   if (lucky > 0) out.push({ kind: "luckyWins", count: lucky });
   return out;
 }
+
+export interface BookPoint {
+  at: number;
+  /** Running total of every trade. */
+  r: number;
+  /** Running total leaving out the trades that broke a rule. */
+  book: number;
+  /** This trade broke a rule. */
+  broke: boolean;
+}
+
+/**
+ * Cumulative R twice over, one point per trade with a known R: every trade,
+ * and the same run with the rule-breaking trades left out (what following the
+ * rules would have come to, those trades not taken).
+ */
+export function curveWithBook(notes: readonly TradeNote[]): BookPoint[] {
+  let r = 0;
+  let book = 0;
+  const out: BookPoint[] = [];
+  for (const note of chronological(notes)) {
+    const x = rOf(note);
+    if (x === undefined) continue;
+    const broke = note.breaks.length > 0;
+    r += x;
+    if (!broke) book += x;
+    out.push({ at: note.trade.closedAt, r, book, broke });
+  }
+  return out;
+}
+
+/** Each UTC day from `from` to `to` (inclusive), oldest first. */
+export function daysBetween(from: number, to: number): string[] {
+  const out: string[] = [];
+  let at = Date.parse(`${utcDay(from)}T00:00:00Z`);
+  const end = Date.parse(`${utcDay(to)}T00:00:00Z`);
+  while (at <= end && out.length < 400) {
+    out.push(utcDay(at));
+    at += 86_400_000;
+  }
+  return out;
+}

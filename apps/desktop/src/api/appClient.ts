@@ -154,6 +154,17 @@ export const appClient = {
     isDesktop() ? await invoke<boolean>("show_float_notice") : false,
 
   /** Floating window: hides itself. */
+  /** The floating notes window: shown over everything, or hidden. Desktop only. */
+  showNotesWindow: async () => {
+    if (isDesktop()) await invoke("show_notes_window");
+  },
+  hideNotesWindow: async () => {
+    if (isDesktop()) await invoke("hide_notes_window");
+  },
+  toggleNotesWindow: async () => {
+    if (isDesktop()) await invoke("toggle_notes_window");
+  },
+
   hideFloat: async () => {
     if (isDesktop()) await invoke("hide_float");
   },
@@ -230,6 +241,23 @@ export const appClient = {
     if (!isTauri()) throw new Error("not in the desktop app");
     try {
       await invoke("open_share", { target, text });
+    } catch (err) {
+      throw new Error(typeof err === "string" ? err : "couldn't open the browser");
+    }
+  },
+
+  /**
+   * Opens a link the trader wrote in a note, in the system browser. Rust
+   * checks it (http or https, nothing a shell reads specially) and refuses
+   * anything else.
+   */
+  openNoteLink: async (url: string): Promise<void> => {
+    if (!isTauri()) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    try {
+      await invoke("open_note_link", { url });
     } catch (err) {
       throw new Error(typeof err === "string" ? err : "couldn't open the browser");
     }

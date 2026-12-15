@@ -704,6 +704,7 @@ export const messages: Messages = {
   "chart.starredTools": "Избранные инструменты",
   "chart.collapseTools": "Свернуть инструменты",
   "chart.expandTools": "Развернуть инструменты",
+  "chart.pinTools": "Не сворачивать инструменты",
   "chart.moveTools": "Перетащите, чтобы переместить",
   "chart.news": "Экономические новости",
   "chart.newsClose": "Закрыть",

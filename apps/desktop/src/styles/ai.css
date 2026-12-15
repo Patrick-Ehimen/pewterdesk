@@ -1268,7 +1268,7 @@
   background: var(--pd-surface-raised);
 }
 .ai-suggest-list button:focus-visible {
-  outline: 2px solid var(--pd-focus);
+  outline: 2px solid var(--pd-brass);
   outline-offset: 2px;
 }
 .ai-suggest-list button:disabled {

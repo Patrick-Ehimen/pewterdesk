@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notes",
+  "description": "Permissions for the floating notes window: the defaults, plus being dragged by its own header",
+  "windows": ["notes"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}

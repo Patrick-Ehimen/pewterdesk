@@ -3234,7 +3234,7 @@ span[data-tone="warn"]:not(.jr-chip):not(.jr-pill) {
   cursor: zoom-in;
 }
 .jr-thumb-open:focus-visible {
-  outline: 2px solid var(--pd-focus);
+  outline: 2px solid var(--pd-brass);
   outline-offset: -2px;
 }
 /* A screenshot opened large, over the page. */

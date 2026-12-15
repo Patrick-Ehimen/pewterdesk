@@ -3825,7 +3825,7 @@ input {
 }
 .pd-quick-qty:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 1px var(--pd-focus);
+  box-shadow: inset 0 0 0 1px var(--pd-brass);
 }
 
 /* The builder exchange (HIP-3) that listed a market, e.g. "xyz" */
@@ -5025,7 +5025,7 @@ fieldset.pd-alerts-chips {
   cursor: grabbing;
 }
 .pd-pnl-card:focus-visible {
-  outline: 2px solid var(--pd-focus);
+  outline: 2px solid var(--pd-brass);
   outline-offset: 2px;
 }
 .pd-pnl-cols {

@@ -1,7 +1,7 @@
 import { drawingShortcuts } from "openalgo-charts/draw";
 import { toolGlyph, toolName, type Widget } from "openalgo-charts/widget";
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LuChevronLeft, LuChevronRight, LuGripVertical } from "react-icons/lu";
+import { LuChevronLeft, LuChevronRight, LuGripVertical, LuPin } from "react-icons/lu";
 import { t } from "../../i18n";
 import { type ChartToolsPrefs, loadChartTools, saveChartTools } from "../../lib/chartTools";
 
@@ -54,6 +54,10 @@ export function ChartTools({ widget }: { widget: Widget }) {
   const keptRef = useRef(kept);
   keptRef.current = kept;
   const [menu, setMenu] = useState<string>();
+  // Folded, the bar opens while the pointer is over it and folds again once it leaves.
+  const [peek, setPeek] = useState(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(leaving.current), []);
   const bar = useRef<HTMLDivElement>(null);
   const grip = useRef<{ x: number; y: number }>(undefined);
 
@@ -125,20 +129,48 @@ export function ChartTools({ widget }: { widget: Widget }) {
       y: along(e.clientY - grip.current.y - stage.top, stage.height - at.height),
     });
   };
-  const endDrag = () => {
+  const endDrag = (e: PointerEvent<HTMLElement>) => {
     if (grip.current) saveChartTools(place);
     grip.current = undefined;
+    // Dropped with the pointer off the bar: folds as if it had just left.
+    const at = bar.current?.getBoundingClientRect();
+    if (
+      at &&
+      (e.clientX < at.left || e.clientX > at.right || e.clientY < at.top || e.clientY > at.bottom)
+    )
+      leave();
   };
 
   const toggle = () => {
-    setCollapsed(!collapsed);
-    saveChartTools({ collapsed: !collapsed });
+    // Opened by the pointer, a click keeps it open; open for good, it folds.
+    const next = collapsed && peek ? false : !collapsed;
+    clearTimeout(leaving.current);
+    setPeek(false);
+    setCollapsed(next);
+    saveChartTools({ collapsed: next });
+  };
+  const enter = (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType === "touch") return;
+    clearTimeout(leaving.current);
+    if (collapsed) setPeek(true);
+  };
+  const leave = () => {
+    clearTimeout(leaving.current);
+    // A moment's grace, so a pointer that slips off the edge doesn't fold it.
+    leaving.current = setTimeout(() => {
+      if (grip.current) return;
+      setPeek(false);
+      setMenu(undefined);
+    }, 350);
   };
 
   if (tools.length === 0) return null;
   // Folded, a tool still armed stays in sight, and can be let go.
-  const shown = collapsed ? tools.filter((tool) => tool === armed) : tools;
-  const toggleLabel = t(collapsed ? "chart.expandTools" : "chart.collapseTools");
+  const folded = collapsed && !peek;
+  const shown = folded ? tools.filter((tool) => tool === armed) : tools;
+  const toggleLabel = t(
+    collapsed && peek ? "chart.pinTools" : collapsed ? "chart.expandTools" : "chart.collapseTools",
+  );
   return (
     <div
       ref={bar}
@@ -147,6 +179,9 @@ export function ChartTools({ widget }: { widget: Widget }) {
       aria-label={t("chart.starredTools")}
       // Low on the chart, tool names open upward.
       data-low={place.y > LOW_ON_CHART || undefined}
+      data-peek={(collapsed && peek) || undefined}
+      onPointerEnter={enter}
+      onPointerLeave={leave}
       style={{
         left: `${place.x * 100}%`,
         top: `${place.y * 100}%`,
@@ -213,7 +248,9 @@ export function ChartTools({ widget }: { widget: Widget }) {
         data-tip={toggleLabel}
         onClick={toggle}
       >
-        {collapsed ? (
+        {collapsed && peek ? (
+          <LuPin size={13} aria-hidden />
+        ) : collapsed ? (
           <LuChevronRight size={15} aria-hidden />
         ) : (
           <LuChevronLeft size={15} aria-hidden />

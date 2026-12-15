@@ -91,72 +91,6 @@
   text-overflow: ellipsis;
 }
 
-/* The editor: a textarea over a copy of its text that colours the marks. */
-.notes-editor {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-.notes-shade,
-.notes-area {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 18px 22px;
-  border: 0;
-  font-family: var(--pd-font-sans, inherit);
-  font-size: 16px;
-  line-height: 1.6;
-  letter-spacing: normal;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  word-break: normal;
-  tab-size: 2;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-.notes-shade {
-  color: var(--pd-text);
-  pointer-events: none;
-  overflow: hidden;
-}
-.notes-shade .title {
-  color: var(--pd-text);
-}
-.notes-shade .mark {
-  color: var(--pd-brass-text);
-}
-.notes-shade .mark.heading,
-.notes-shade .mark.quote {
-  color: var(--pd-pewter-dim);
-}
-.notes-shade .heading .body {
-  color: var(--pd-text);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--pd-brass) 45%, transparent);
-  text-underline-offset: 5px;
-}
-.notes-shade .done .body {
-  color: var(--pd-pewter-dim);
-  text-decoration: line-through;
-}
-.notes-area {
-  width: 100%;
-  height: 100%;
-  resize: none;
-  background: transparent;
-  color: transparent;
-  caret-color: var(--pd-text);
-  outline: none;
-}
-.notes-area::placeholder {
-  color: var(--pd-pewter-dim);
-}
-.notes-area::selection {
-  background: color-mix(in srgb, var(--pd-brass) 30%, transparent);
-  color: transparent;
-}
-
 /* Every note */
 .notes-list {
   flex: 1;
@@ -319,31 +253,6 @@
   align-items: center;
   gap: 2px;
 }
-.notes-formats {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  margin-right: 4px;
-  border: 1px solid var(--pd-border);
-  border-radius: 7px;
-  background: var(--pd-bg);
-}
-.notes-formats button {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 24px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--pd-pewter);
-  cursor: pointer;
-}
-.notes-formats button:hover {
-  background: var(--pd-surface-raised);
-  color: var(--pd-text);
-}
-
 /* Pictures in a note: a strip under the text, a drop target, a full-size viewer. */
 .notes-body {
   position: relative;
@@ -352,75 +261,6 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-}
-.notes-pics {
-  margin: 0;
-  list-style: none;
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 8px;
-  max-height: 42%;
-  overflow-y: auto;
-  padding: 10px 22px 12px;
-  border-top: 1px solid var(--pd-border);
-}
-.notes-thumb {
-  position: relative;
-  margin: 0;
-  aspect-ratio: 1;
-  border: 1px solid var(--pd-border);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--pd-surface-raised);
-}
-.notes-thumb .pd-skel {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.notes-thumb-open {
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: zoom-in;
-}
-.notes-thumb-open img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.notes-thumb-gone {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  color: var(--pd-pewter-dim);
-}
-.notes-thumb-del {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid var(--pd-border-strong);
-  border-radius: 50%;
-  background: var(--pd-surface);
-  color: var(--pd-text);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 120ms;
-}
-.notes-thumb:hover .notes-thumb-del,
-.notes-thumb-del:focus-visible {
-  opacity: 1;
 }
 .notes-img-note {
   flex: none;
@@ -507,4 +347,818 @@
   margin-right: 6px;
   color: var(--pd-pewter-dim);
   vertical-align: -1px;
+}
+
+/* The editor: a note as blocks, after Notion and Obsidian. */
+.notes-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+.note-editor {
+  --nb-size: 15px;
+  --nb-line: 1.6;
+  --nb-mark-w: 1.6em;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 20px 22px 0 46px;
+  font-family: var(--pd-font-sans, inherit);
+  font-size: var(--nb-size);
+  line-height: var(--nb-line);
+  color: var(--pd-text);
+}
+.nb {
+  position: relative;
+  padding: 2px 0;
+  border-radius: 4px;
+}
+/* The hover gutter: add a block, and the handle to drag or open its menu. */
+.nb-gutter {
+  position: absolute;
+  top: 2px;
+  left: -42px;
+  display: flex;
+  align-items: flex-start;
+  height: calc(var(--nb-size) * var(--nb-line));
+  opacity: 0;
+  transition: opacity 100ms;
+}
+.nb-k-h1 > .nb-gutter {
+  height: calc(var(--nb-size) * 1.5 * 1.3);
+}
+.nb-k-h2 > .nb-gutter {
+  height: calc(var(--nb-size) * 1.25 * 1.35);
+}
+.nb-k-callout > .nb-gutter,
+.nb-k-code > .nb-gutter {
+  top: 13px;
+}
+.nb:hover > .nb-gutter,
+.nb.menu-open > .nb-gutter,
+.nb-gutter:focus-within {
+  opacity: 1;
+}
+.note-editor.dragging .nb-gutter {
+  opacity: 0;
+}
+.nb-gutter button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 100%;
+  max-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--pd-pewter-dim);
+  cursor: pointer;
+}
+.nb-gutter button:hover {
+  background: var(--pd-surface-raised);
+  color: var(--pd-text);
+}
+.nb-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.nb-grip:active {
+  cursor: grabbing;
+}
+.nb.lifted {
+  opacity: 0.4;
+}
+.nb-drop {
+  height: 2px;
+  margin: -1px 0;
+  border-radius: 1px;
+  background: var(--pd-brass);
+}
+
+/* Text: the drawn copy and the textarea share every metric, so nothing moves
+   when a block starts being edited. Long words and links break anywhere
+   rather than pushing the block onto a line of its own. */
+.nb-text {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  tab-size: 2;
+}
+.nb-area {
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  caret-color: var(--pd-text);
+}
+.nb-area:focus,
+.nb-area:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.nb-area::placeholder,
+.nb-view.empty[data-ph]::before {
+  color: var(--pd-pewter-dim);
+}
+.nb-area::selection {
+  background: color-mix(in srgb, var(--pd-brass) 32%, transparent);
+}
+.nb-view {
+  cursor: text;
+}
+.nb-view.empty[data-ph]::before {
+  content: attr(data-ph);
+  position: absolute;
+  pointer-events: none;
+}
+.nb-title {
+  font-size: 1.6em;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.nb-k-p:first-child {
+  margin-bottom: 6px;
+}
+.nb-k-h1 .nb-text {
+  font-size: 1.5em;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.nb-k-h2 .nb-text {
+  font-size: 1.25em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.nb-k-h3 .nb-text {
+  font-size: 1.08em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.nb-k-h1 {
+  margin-top: 14px;
+}
+.nb-k-h2 {
+  margin-top: 10px;
+}
+.nb-k-h3 {
+  margin-top: 6px;
+}
+
+/* Inline marks */
+.nb-view strong {
+  font-weight: 650;
+}
+.nb-view code,
+.nb-code .nb-text {
+  font-family: var(--pd-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+.nb-view :not(pre) > code,
+.nb-view > code:only-child:not(.nb-code *) {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--pd-surface-raised);
+  color: var(--pd-brass-text);
+  font-size: 0.88em;
+}
+.nb-view mark {
+  padding: 0 0.15em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pd-brass) 28%, transparent);
+  color: inherit;
+}
+.nb-link,
+.nb-wiki {
+  color: var(--pd-info);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--pd-info) 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.nb-link:hover,
+.nb-wiki:hover {
+  text-decoration-color: currentColor;
+}
+.nb-wiki {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--pd-brass-text);
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in srgb, var(--pd-brass) 55%, transparent);
+}
+
+/* Lists and to-dos: the mark in a column of its own, the words hanging
+   beside it, so a long line wraps under its words, never under the mark. */
+.nb-item {
+  display: grid;
+  grid-template-columns: var(--nb-mark-w) minmax(0, 1fr);
+  align-items: start;
+  margin-left: calc(var(--indent, 0) * var(--nb-mark-w));
+}
+.nb-mark {
+  display: flex;
+  justify-content: center;
+  height: calc(1em * var(--nb-line));
+  align-items: center;
+  color: var(--pd-brass-text);
+  user-select: none;
+}
+.nb-mark.bullet {
+  font-size: 1.15em;
+  line-height: 1;
+}
+.nb-mark.number {
+  justify-content: flex-end;
+  padding-right: 0.4em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Two-digit numbers widen the column a little, not onto the words. */
+.nb-k-number .nb-item {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.nb-k-number .nb-mark.number {
+  min-width: var(--nb-mark-w);
+}
+.nb-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+}
+.nb-check svg {
+  position: absolute;
+  color: var(--pd-on-brass);
+  pointer-events: none;
+}
+.nb-box {
+  appearance: none;
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1.5px solid var(--pd-pewter-dim);
+  border-radius: 4px;
+  background: none;
+  color: var(--pd-on-brass);
+  cursor: pointer;
+}
+.nb-box:hover {
+  border-color: var(--pd-brass);
+}
+.nb-box:checked {
+  border-color: var(--pd-brass);
+  background: var(--pd-brass);
+}
+.nb-item.done .nb-view {
+  color: var(--pd-pewter-dim);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--pd-pewter-dim) 70%, transparent);
+}
+
+/* Quote */
+.nb-k-quote {
+  margin: 2px 0;
+  padding-left: 14px;
+}
+.nb-k-quote::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--pd-border-strong);
+}
+.nb-k-quote .nb-text {
+  color: var(--pd-pewter);
+  font-style: italic;
+}
+
+/* Callouts: a tinted card, its kind's colour from the tokens (never market green or red). */
+.nb-callout {
+  --nb-tone: var(--pd-info);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  margin: 4px 0;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid color-mix(in srgb, var(--nb-tone) 30%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--nb-tone) 9%, var(--pd-surface));
+}
+.nb-callout.tip {
+  --nb-tone: var(--pd-brass);
+}
+.nb-callout.warning {
+  --nb-tone: var(--pd-warning);
+}
+.nb-callout.important {
+  --nb-tone: oklch(var(--pd-tag-l, 0.75) var(--pd-tag-c, 0.1) 300);
+}
+.nb-callout-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: calc(1em * var(--nb-line));
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--nb-tone);
+  cursor: pointer;
+}
+.nb-callout-icon:hover {
+  background: color-mix(in srgb, var(--nb-tone) 16%, transparent);
+}
+
+/* Code */
+.nb-code {
+  position: relative;
+  margin: 4px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--pd-border);
+  border-radius: 8px;
+  background: var(--pd-bg);
+}
+.nb-code .nb-text {
+  font-size: 0.86em;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.nb-code .nb-view code {
+  padding: 0;
+  background: none;
+  color: var(--pd-text);
+  font-size: inherit;
+}
+.nb-lang {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  color: var(--pd-pewter-dim);
+  font-size: 10.5px;
+  text-transform: lowercase;
+}
+
+/* Divider */
+.nb-hr {
+  display: block;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  border-radius: 4px;
+  outline: none;
+  cursor: default;
+}
+.nb-hr-line {
+  display: block;
+  border-top: 1px solid var(--pd-border-strong);
+}
+.nb.active .nb-hr,
+.nb-hr:focus-visible {
+  background: color-mix(in srgb, var(--pd-brass) 14%, transparent);
+}
+
+/* Pictures, in place in the note */
+.nb-figure {
+  display: block;
+  margin: 6px 0;
+  outline: none;
+}
+.nb-pic {
+  position: relative;
+  max-width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  line-height: 0;
+  background: var(--pd-surface-raised);
+}
+.nb-pic img {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: zoom-in;
+}
+.nb-figure.on .nb-pic,
+.nb-figure:focus-visible .nb-pic {
+  box-shadow: 0 0 0 2px var(--pd-brass);
+}
+.nb-pic-wait {
+  display: block;
+  width: 100%;
+  height: 160px;
+}
+.nb-pic-gone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px dashed var(--pd-border-strong);
+  border-radius: 8px;
+  color: var(--pd-pewter-dim);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.nb-pic-gone svg {
+  flex: none;
+}
+.nb-resize {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 44px;
+  max-height: 40%;
+  border: 1px solid color-mix(in srgb, var(--pd-bg) 50%, transparent);
+  border-radius: 4px;
+  background: var(--pd-text);
+  opacity: 0;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+  touch-action: none;
+  transition: opacity 120ms;
+}
+.nb-resize.l {
+  left: 6px;
+}
+.nb-resize.r {
+  right: 6px;
+}
+.nb-pic-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.nb-pic-tools button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pd-surface) 90%, transparent);
+  color: var(--pd-text);
+  cursor: pointer;
+}
+.nb-pic:hover .nb-resize,
+.nb-pic:hover .nb-pic-tools,
+.nb-figure.on .nb-resize,
+.nb-figure.on .nb-pic-tools {
+  opacity: 0.85;
+}
+.nb-caption {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--pd-pewter);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  outline: none;
+  opacity: 0;
+}
+.nb-caption::placeholder {
+  color: var(--pd-pewter-dim);
+}
+.nb-caption.has,
+.nb-caption:focus,
+.nb-figure:hover .nb-caption,
+.nb-figure.on .nb-caption {
+  opacity: 1;
+}
+.nb-caption:focus,
+.nb-caption:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.nb-tail {
+  flex: 1;
+  min-height: 96px;
+  cursor: text;
+}
+
+/* Floating menus: the "/" menu, a block's menu, the link box, the format bar. */
+.nb-pop {
+  position: absolute;
+  z-index: 5;
+  min-width: 220px;
+  max-width: 280px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 9px;
+  background: var(--pd-surface);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--pd-bg) 70%, transparent);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.nb-pop-head {
+  padding: 6px 8px 4px;
+  color: var(--pd-pewter-dim);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.nb-pop-empty {
+  padding: 8px;
+  color: var(--pd-pewter-dim);
+}
+.nb-pop button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--pd-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nb-pop button:hover:not(:disabled),
+.nb-pop button.on {
+  background: var(--pd-surface-raised);
+}
+.nb-pop button:disabled {
+  color: var(--pd-pewter-dim);
+  cursor: default;
+}
+.nb-pop button.danger:hover {
+  color: var(--pd-warning);
+}
+.nb-pop-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 1px solid var(--pd-border);
+  border-radius: 6px;
+  background: var(--pd-bg);
+  color: var(--pd-pewter);
+}
+.nb-pop-icon.note {
+  color: var(--pd-info);
+}
+.nb-pop-icon.tip {
+  color: var(--pd-brass);
+}
+.nb-pop-icon.warning {
+  color: var(--pd-warning);
+}
+.nb-pop-icon.important {
+  color: oklch(var(--pd-tag-l, 0.75) var(--pd-tag-c, 0.1) 300);
+}
+.nb-pop-label {
+  flex: 1;
+  min-width: 0;
+}
+.nb-pop kbd {
+  color: var(--pd-pewter-dim);
+  font-family: var(--pd-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+.nb-pop-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--pd-border);
+}
+.nb-menu {
+  top: 26px;
+  left: -42px;
+}
+.nb-linkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 260px;
+  padding: 4px 4px 4px 10px;
+  overflow: visible;
+  color: var(--pd-pewter-dim);
+}
+.nb-linkbox input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  background: none;
+  color: var(--pd-text);
+  font: inherit;
+  outline: none;
+}
+.nb-linkbox input:focus,
+.nb-linkbox input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.nb-linkbox button {
+  width: auto;
+  padding: 6px;
+}
+.nb-bar {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 8px;
+  background: var(--pd-surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--pd-bg) 70%, transparent);
+}
+.nb-bar button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--pd-pewter);
+  cursor: pointer;
+}
+.nb-bar button:hover {
+  background: var(--pd-surface-raised);
+  color: var(--pd-text);
+}
+.nb-bar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--pd-border);
+}
+
+/* Coloured and highlighted words: pewter, brass and the tag palette's hues
+   (`--pd-tag-l` / `--pd-tag-c`), never green or red, which mean market data. */
+.note-editor,
+.nb-colors {
+  --nb-hue-yellow: oklch(var(--pd-tag-l, 0.8) var(--pd-tag-c, 0.1) 95);
+  --nb-hue-teal: oklch(var(--pd-tag-l, 0.8) var(--pd-tag-c, 0.1) 185);
+  --nb-hue-blue: oklch(var(--pd-tag-l, 0.8) var(--pd-tag-c, 0.1) 235);
+  --nb-hue-purple: oklch(var(--pd-tag-l, 0.8) var(--pd-tag-c, 0.1) 295);
+  --nb-hue-pink: oklch(var(--pd-tag-l, 0.8) var(--pd-tag-c, 0.1) 325);
+}
+.nb-fg-gray {
+  color: var(--pd-pewter);
+}
+.nb-fg-brass {
+  color: var(--pd-brass-text);
+}
+.nb-fg-yellow {
+  color: var(--nb-hue-yellow);
+}
+.nb-fg-teal {
+  color: var(--nb-hue-teal);
+}
+.nb-fg-blue {
+  color: var(--nb-hue-blue);
+}
+.nb-fg-purple {
+  color: var(--nb-hue-purple);
+}
+.nb-fg-pink {
+  color: var(--nb-hue-pink);
+}
+[class*="nb-bg-"] {
+  padding: 0.05em 0.2em;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.nb-bg-gray {
+  background: color-mix(in srgb, var(--pd-pewter) 22%, transparent);
+}
+.nb-bg-brass {
+  background: color-mix(in srgb, var(--pd-brass) 28%, transparent);
+}
+.nb-bg-yellow {
+  background: color-mix(in srgb, var(--nb-hue-yellow) 30%, transparent);
+}
+.nb-bg-teal {
+  background: color-mix(in srgb, var(--nb-hue-teal) 26%, transparent);
+}
+.nb-bg-blue {
+  background: color-mix(in srgb, var(--nb-hue-blue) 26%, transparent);
+}
+.nb-bg-purple {
+  background: color-mix(in srgb, var(--nb-hue-purple) 26%, transparent);
+}
+.nb-bg-pink {
+  background: color-mix(in srgb, var(--nb-hue-pink) 26%, transparent);
+}
+
+/* The picker: a row of swatches for the words' colour, one for a highlight. */
+.nb-bar {
+  overflow: visible;
+}
+.nb-bar button.on {
+  background: var(--pd-surface-raised);
+  color: var(--pd-text);
+}
+.nb-colors-pop {
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 0;
+  max-height: none;
+}
+.nb-colors {
+  padding: 0 2px 4px;
+}
+.nb-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 26px);
+  gap: 4px;
+  padding: 2px 6px;
+}
+.nb-pop .nb-swatch {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--pd-border);
+  border-radius: 6px;
+  background: var(--pd-bg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+.nb-pop .nb-swatch:hover {
+  border-color: var(--pd-border-strong);
+  outline: 2px solid color-mix(in srgb, var(--pd-brass) 40%, transparent);
+}
+.nb-pop .nb-swatch.none {
+  color: var(--pd-text);
+}
+.nb-pop .nb-swatch.bg.none {
+  background: var(--pd-bg);
+}
+.nb-pop .nb-swatch.bg {
+  color: var(--pd-text);
+  padding: 0;
+}
+
+/* The floating notes window (notes_window.rs): transparent, filled by the card. */
+html:has(.notes-window),
+html:has(.notes-window) body {
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+html:has(.notes-window) #root {
+  height: 100%;
+}
+.notes-window {
+  position: fixed;
+  inset: 0;
+}
+.notes-panel.floating {
+  inset: 0;
+  top: 0;
+  right: 0;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  border-color: var(--pd-border-strong);
+  box-shadow: none;
+  animation: none;
+}
+.notes-panel.floating .notes-head {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
 }

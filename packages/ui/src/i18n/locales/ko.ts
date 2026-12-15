@@ -696,6 +696,7 @@ export const messages: Messages = {
   "chart.starredTools": "즐겨찾는 도구",
   "chart.collapseTools": "도구 접기",
   "chart.expandTools": "도구 펼치기",
+  "chart.pinTools": "도구 계속 펼치기",
   "chart.moveTools": "드래그하여 이동",
   "chart.news": "경제 뉴스",
   "chart.newsClose": "닫기",

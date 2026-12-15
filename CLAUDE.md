@@ -664,6 +664,22 @@ discover it on their own. The reasoning behind the rules is in
   fixed set of sites and passes a caption, and Rust builds the URL itself,
   the caption percent-encoded into its one query value - never a URL from
   the UI. The image goes by the clipboard, not through any site link.
+- `apps/desktop/src-tauri/src/note_links.rs` - opening a link the trader
+  wrote in a note (`open_note_link`). The one command that takes a URL from
+  the page: the trader's own text, so it is opened only if `safe_url` passes
+  it (http or https, a plain host, nothing a shell reads specially) - never
+  fetched, nothing else accepted. Widening what it opens is a
+  security-relevant change.
+- `apps/desktop/src-tauri/src/notes_window.rs` and
+  `components/notes/NotesWindow.tsx` - the floating notes window: a third
+  window (the same frontend at `#notes`, `capabilities/notes.json`) that
+  stays over other apps, on every Space and over full-screen ones (an
+  NSPanel on macOS, as the tray panel), opened by Control+Option+N, the
+  Window menu's Floating Notes or the notes panel's pop-out button. Its page
+  draws the notes panel only, sharing `pd.notes` with the main window
+  (`storage` events); its own commands only show, hide and toggle it. It
+  holds no key and has no order button. Giving it anything the notes panel
+  can't do is a security-relevant change.
 - `apps/desktop/src-tauri/src/dictation.rs` - dictation, and the app's only
   use of the microphone (`Info.plist` says why, for macOS's prompts). macOS
   only: `AVAudioEngine` feeds Apple's Speech framework with
@@ -833,7 +849,8 @@ them off (the Trade chart's view settings, each Multi-chart cell's settings).
 Drawing tools starred in the rail's menus sit in a bar of their own that can
 be dragged anywhere on the chart and folded away, an armed tool staying in
 sight (`ChartTools.tsx`, `lib/chartTools.ts`, kept under `pd.chartTools`), not
-on the rail. The Trade, Multi-chart and pop-out chart toolbars also list every chart with drawings, on any venue, with a count (`DrawnChartsButton`, `lib/drawnCharts.ts`, read from `pd.drawings:`): a row opens that market, its venue first (on Multi-chart, in the chart it was picked on; a pop-out window shows it in place), or deletes its drawings on a second press. The toolbar's Object tree button lists a chart's drawings and studies; drawings
+on the rail; folded, it opens while the pointer is over it and folds again
+when it leaves, and its pin button keeps it open. The Trade, Multi-chart and pop-out chart toolbars also list every chart with drawings, on any venue, with a count (`DrawnChartsButton`, `lib/drawnCharts.ts`, read from `pd.drawings:`): a row opens that market, its venue first (on Multi-chart, in the chart it was picked on; a pop-out window shows it in place), or deletes its drawings on a second press. The toolbar's Object tree button lists a chart's drawings and studies; drawings
 take saved templates and a default look per tool (`lib/drawingTemplates.ts`,
 `pd.drawingTemplates:`, styles only), managed from the drawing toolbar's More
 menu (Manage templates…, `templateManager.ts`: rename, take the selected
@@ -1540,8 +1557,11 @@ risk and management; versioned), Journal (a card per day with its
 discipline score, every trade with its note, and Insights: what habits
 cost, process against outcome, mood, sleep, entry hour, edge decay; a day's
 entry - pre-market, live session notes, end-of-day review, finalize) and
-Review (a week, the plan, or 90 days: cumulative R, by playbook, followed
-against skipped, rule breaks, findings). A trade opens its own page
+Review (a week, the plan, or 90 days: the range's days one by one against
+the target, cumulative R beside the by-the-book line - `curveWithBook` -
+by playbook, followed against skipped, rule breaks, findings). Insights and
+Review follow mockups 118 and 119 (`InsightsView.tsx`, `ReviewView.tsx`,
+their charts in `insightParts.tsx`, `styles/planInsights.css`). A trade opens its own page
 (`TradeDetail.tsx`), from the journal or Portfolio's closed trades
 ("Details"): net P&L, R, MFE / MAE from its candles, held, fees and funding
 from the venue, its fills on a chart of its own (`TradeChart.tsx`, an SVG:
@@ -1568,6 +1588,29 @@ only warns, the router's gate refuses), lockable and unlockable; then the
 live session (the day's closed trades and, today, the open positions) and
 the end-of-day review. Tags take a hue each from their text (`tagHue`).
 
+The plan and playbook editors follow mockups 114-117 (`PlanBuilder.tsx`,
+`PlanTemplates.tsx`, `PlaybookBuilder.tsx`, `builderParts.tsx`,
+`styles/planBuilder.css`; the arithmetic in `lib/planBuilder.ts`, the
+templates in `lib/planTemplates.ts`, tested in `lib/planBuilder.test.ts`).
+The plan builder is sections in four groups with a nav marking each done,
+half or empty, and a rail with the plan's health (`planChecks`: a grade
+risking more than the trading rules allow, no daily stop, a playbook with no
+invalidation; a plan with no name can't be published) and what this version
+changes (`planChanges`). It adds the style and horizon, a weekly stop, a
+sizing method and grades (A+ / A / B: a confluence score and the risk and
+target each earns, `defaultGrades`, `gradeFor`), entries, exits, psychology,
+KPIs and the trader's own sections. With no plan, or from Templates, it opens
+on 11 templates (`planFromTemplate`; on an existing plan `mergeTemplate`
+keeps the name, goal, markets, playbooks and history) and the account's
+other plans to copy here. The playbook library is a table filtered by
+status (active, testing, draft, retired), style and market regime, grouped
+and sorted, beside the picked one's curve, results in R and markets; the
+builder adds its trigger as conditions (any-of steps), weighted confluences
+that score a setup into the plan's grades (`confluenceScore`), the entry
+order, mistakes and a review count. All of it is fields in the plan's and
+playbook's JSON: the trader confirms conditions, the app reads none, and
+nothing reaches the ticket or the trading rules.
+
 ## Dictation
 
 Hold the right Option key a moment (`HOLD_MS`, so a tap or an Option
@@ -1586,26 +1629,46 @@ Hotkeys lists it. The main window only; macOS only.
 The notes panel (`components/notes/NotesPanel.tsx`, `lib/notes.ts`,
 `hooks/useNotes.ts`), after Raycast Notes: the header's notebook button,
 among the actions always in reach, opens a card at the right, over the
-workspace's edge rather than a page, so the chart stays in sight. Notes are
-the trader's own text, titled by their first line; typing a list continues
-it (numbered, bulleted, checklists, whose boxes tick on a click), and the
-format menu or ⇧⌘1 / 7 / 8 / 9 turns lines into a heading or a list. The
-text is drawn twice, a transparent textarea over a copy that colours the
-marks, so only colour may differ between them. Every change is kept on this
-machine at once (`pd.notes`), signed in or not; signed in to PewterDesk
-Cloud (`notes`, behind the Plan page's sign-in) each is written there a
-moment later, and on sign-in the two copies merge (`mergeNotes`: the later
-change wins, a note deleted here stays deleted). An empty note is never
-written. A note also keeps pictures (a goal, a chart; up to 20, PNG or
-JPEG up to 5 MB, checked by their bytes), shown in a strip under the text
-and full size on a click, added by the footer's button, a paste or a drop.
-Each is kept on this machine in IndexedDB (`lib/noteImages.ts`, as a `data:`
-URL, which the CSP allows), signed in or not; signed in, it goes up to the
-`journal` bucket and the note keeps the path Rust picked (`images` in the
-note's data), so another machine fetches it (`hooks/useNotes.ts`); a picture
-removed while signed out is deleted there on the next sign-in. Its strings are `notepad.*` (`locales/notes/en.ts`; `notes.*` is
+workspace's edge rather than a page, so the chart stays in sight. A note is
+edited as blocks, after Notion and Obsidian (`components/notes/NoteEditor.tsx`,
+the model in `lib/noteBlocks.ts`): a title, paragraphs, three headings,
+bulleted, numbered and to-do lists (nested with Tab), quotes, callouts (note,
+tip, warning, important), code, dividers and pictures in place. The block with
+the caret is a textarea showing its Markdown; every other one is drawn, with
+bold, italic, struck, highlighted and inline code, coloured words and
+highlights (`[words]{.blue}`, `[words]{.bg-yellow}`: pewter, brass and the tag
+palette's hues, never green or red; `setColor`, from the format bar's colour
+button or a block's menu), links (`[text](url)` and
+bare addresses) and `[[Note]]` links to another note. "/" opens the block
+menu, Markdown typed at a line's start makes its block, a selection gets a
+format bar (⌘B, ⌘I, ⇧⌘X, ⌘E, ⇧⌘H, ⌘K for a link - the palette's ⌘K is
+stopped there), and each block has a handle to drag it or turn it into
+another kind; Undo is the note's own. The note is still kept as Markdown
+text (`Note.text`: one line a block, code and callouts more, a picture as
+`![caption|width](img:<id>)`), so titles, search, the cloud's copy and the
+trading quotes (quote blocks only, not callouts) read it as before; a note's
+`images` follow what its text shows (`imagesIn`), pictures from before sat in
+the strip below the text are put at its end (`withLooseImages`), and one taken
+out is held until the note is left (`holdImages`, `releaseImages`) so Undo can
+put it back. A link opens in the browser only through `open_note_link`
+(`note_links.rs`), which takes it only if `safe_url` passes it. Every change
+is kept on this machine at once (`pd.notes`), signed in or not; signed in to
+PewterDesk Cloud (`notes`, behind the Plan page's sign-in) each is written
+there a moment later, and on sign-in the two copies merge (`mergeNotes`: the
+later change wins, a note deleted here stays deleted). An empty note is never
+written. A note keeps up to 20 pictures, PNG or JPEG up to 5 MB, checked by
+their bytes, added by the footer's button, the "/" menu, a paste or a drop
+(where it lands). Each is kept on this machine in IndexedDB
+(`lib/noteImages.ts`, as a `data:` URL, which the CSP allows), signed in or
+not; signed in, it goes up to the `journal` bucket and the note keeps the
+path Rust picked (`images` in the note's data), so another machine fetches it
+(`hooks/useNotes.ts`); a picture removed while signed out is deleted there on
+the next sign-in. Its strings are `notepad.*` (`locales/notes/en.ts`; `notes.*` is
 the notification centre's), English in every language until translated.
 It writes notes and nothing else: it places nothing and reads no account.
+The panel's pop-out button (or Control+Option+N, or Window › Floating Notes)
+opens the same notes in a floating window over every app and Space
+(`notes_window.rs`, above); not on a tablet.
 
 Settings › Layout shows every preset and saved layout as a card
 (`components/layout/LayoutGallery.tsx`), each with a miniature drawn from

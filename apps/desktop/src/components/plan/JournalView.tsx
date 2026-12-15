@@ -14,24 +14,12 @@ import {
   LuWaypoints,
   LuX,
 } from "react-icons/lu";
-import { gradeOf, isBlankDay, type JournalDay, rOf, skippedItems, utcDay } from "../../lib/journal";
-import {
-  avgR,
-  byEntryHour,
-  byMood,
-  bySleep,
-  type DaySummary,
-  daySummaries,
-  edgeDecay,
-  type Group,
-  groupOf,
-  habitCosts,
-  journalStreak,
-  processOutcome,
-} from "../../lib/journalStats";
+import { gradeOf, isBlankDay, rOf, skippedItems, utcDay } from "../../lib/journal";
+import { daySummaries, groupOf, journalStreak } from "../../lib/journalStats";
 import { openKey } from "../../lib/journalTrades";
 import { ClearDialog } from "./ClearDialog";
 import { DayEntry } from "./DayEntry";
+import { Insights } from "./InsightsView";
 import {
   activeFilters,
   DayCards,
@@ -48,24 +36,18 @@ import {
 } from "./JournalDays";
 import type { PlanContext } from "./PlanPage";
 import {
-  Bar,
   Blank,
-  breakLabel,
   Card,
-  Compare,
   formatR,
-  groupLine,
   Kpis,
   Money,
   moodLabel,
   PageHead,
-  pct,
   RText,
   Segment,
   Stat,
   tagStyle,
   useKept,
-  weekStartOf,
 } from "./parts";
 
 const VIEWS = ["cards", "list", "calendar", "timeline", "trades", "insights"] as const;
@@ -79,7 +61,7 @@ const VIEW_ICONS = {
   insights: LuChartLine,
 } as const;
 const VIEW_KEY = "pd.journal.view";
-const SHORT_DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: "UTC" };
+const _SHORT_DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: "UTC" };
 const TRADE_TIME: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
@@ -557,288 +539,5 @@ function ClosedTrades({ ctx, search }: { ctx: PlanContext; search: string }) {
         </tbody>
       </table>
     </Card>
-  );
-}
-
-function Insights({
-  ctx,
-  summaries,
-  days,
-}: {
-  ctx: PlanContext;
-  summaries: DaySummary[];
-  days: ReadonlyMap<string, JournalDay>;
-}) {
-  const notes = ctx.trades.map((x) => x.note);
-  const all = groupOf(notes);
-  const book = groupOf(
-    notes.filter((n) => n.playbookId && n.breaks.length === 0 && skippedItems(n) === 0),
-  );
-  const written = ctx.trades.filter((x) => x.written).length;
-  const traded = summaries.filter((s) => s.notes.length > 0);
-  const discipline = traded.length
-    ? Math.round(traded.reduce((s, d) => s + d.score, 0) / traded.length)
-    : undefined;
-  const habits = habitCosts(notes);
-  const maxHabit = Math.max(1, ...habits.map((h) => Math.abs(h.group.totalR)));
-  const cells = processOutcome(notes);
-  const moods = byMood(notes, days);
-  const maxMood = Math.max(0.1, ...moods.map((m) => Math.abs(avgR(m.group) ?? 0)));
-  const hours = byEntryHour(notes);
-  const maxHour = Math.max(0.1, ...hours.map((h) => Math.abs(avgR(h.group) ?? 0)));
-  const sleep = bySleep(notes, days);
-  const decay = edgeDecay(notes);
-  const recent = [...traded].reverse().slice(-14);
-
-  if (notes.length === 0)
-    return (
-      <Card>
-        <Blank icon={<LuNotebookPen size={22} aria-hidden />} title={t("plan.j.noTrades")} />
-      </Card>
-    );
-  return (
-    <div className="jr-stack">
-      <Kpis>
-        <Stat
-          label={t("plan.j.disciplineAvg")}
-          value={discipline ?? "-"}
-          note={t("plan.j.tradingDaysN", { n: traded.length })}
-        />
-        <Stat
-          label={t("plan.j.complete")}
-          value={pct(written / Math.max(1, notes.length))}
-          note={t("plan.j.gradedN", { n: written, of: notes.length })}
-        />
-        <Stat
-          label={t("plan.j.expectancy")}
-          value={<RText r={avgR(all)} />}
-          note={groupLine(all)}
-        />
-        <Stat
-          label={t("plan.net")}
-          value={<Money value={all.pnl} />}
-          note={t("plan.tradesN", { n: all.trades })}
-        />
-        <Stat
-          label={t("plan.j.byTheBook")}
-          value={<Money value={book.pnl} />}
-          note={t("plan.j.ofTrades", { n: book.trades, of: all.trades })}
-        />
-      </Kpis>
-      <div className="jr-grid-2">
-        <Card title={t("plan.j.habits")} sub={t("plan.j.habitsSub")}>
-          {habits.length === 0 ? (
-            <p className="jr-muted">{t("plan.j.noHabits")}</p>
-          ) : (
-            <ul className="jr-barlist jr-barlist-wide">
-              {habits.map((h) => (
-                <li key={h.habit.kind === "skipped" ? "skipped" : `${h.habit.kind}:${h.habit.key}`}>
-                  <span>
-                    {h.habit.kind === "skipped"
-                      ? t("plan.checklistSkipped")
-                      : h.habit.kind === "break"
-                        ? breakLabel(h.habit.key)
-                        : h.habit.key}
-                    <span className="jr-muted"> · {h.group.trades}</span>
-                  </span>
-                  <Bar value={h.group.totalR} max={maxHabit} neutral />
-                  <RText r={h.group.withR ? h.group.totalR : undefined} />
-                  <Money value={h.group.pnl} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card
-          title={t("plan.j.process")}
-          sub={t("plan.j.processSub")}
-          foot={t("plan.j.luckyFirst")}
-        >
-          <div className="jr-matrix">
-            <span />
-            <span className="jr-label">{t("plan.j.won")}</span>
-            <span className="jr-label">{t("plan.j.lost")}</span>
-            <span className="jr-label jr-matrix-row">{t("plan.j.byTheBook")}</span>
-            <Cell n={cells.earned.trades} label={t("plan.j.earned")} r={cells.earned.totalR} />
-            <Cell
-              n={cells.goodLoss.trades}
-              label={t("plan.j.goodLoss")}
-              r={cells.goodLoss.totalR}
-            />
-            <span className="jr-label jr-matrix-row">{t("plan.j.broke")}</span>
-            <Cell n={cells.lucky.trades} label={t("plan.j.lucky")} r={cells.lucky.totalR} warn />
-            <Cell n={cells.paid.trades} label={t("plan.j.paid")} r={cells.paid.totalR} warn />
-          </div>
-        </Card>
-      </div>
-      <Card title={t("plan.j.byDay")} sub={t("plan.j.byDaySub")}>
-        <DisciplineChart days={recent} />
-      </Card>
-      <div className="jr-grid-2">
-        <Card title={t("plan.j.moodTitle")} sub={t("plan.j.avgRPerTrade")}>
-          {moods.length === 0 ? (
-            <p className="jr-muted">{t("plan.j.noMoods")}</p>
-          ) : (
-            <ul className="jr-barlist">
-              {moods.map((m) => (
-                <li key={m.mood}>
-                  <span>
-                    {moodLabel(m.mood)}
-                    <span className="jr-muted"> · {t("plan.j.daysN", { n: m.days })}</span>
-                  </span>
-                  <Bar value={avgR(m.group) ?? 0} max={maxMood} />
-                  <RText r={avgR(m.group)} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card title={t("plan.j.entryHour")} sub={t("plan.j.avgR")}>
-          <ul className="jr-barlist">
-            {hours.map((h) => (
-              <li key={h.hour}>
-                <span className="pd-num">
-                  {String(h.hour).padStart(2, "0")}:00
-                  <span className="jr-muted"> · {t("plan.j.trShort", { n: h.group.trades })}</span>
-                </span>
-                <Bar value={avgR(h.group) ?? 0} max={maxHour} />
-                <RText r={avgR(h.group)} />
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <Card title={t("plan.sleep")}>
-          <Compare
-            items={[
-              {
-                label: t("plan.j.sleepUnder", { n: sleep.short.days.size }),
-                value: <RText r={avgR(sleep.short.group)} />,
-                note: t("plan.j.perTrade", { n: sleep.short.group.trades }),
-              },
-              {
-                label: t("plan.j.sleepOver", { n: sleep.rested.days.size }),
-                value: <RText r={avgR(sleep.rested.group)} />,
-                note: t("plan.j.perTrade", { n: sleep.rested.group.trades }),
-              },
-            ]}
-          />
-          {sleep.short.days.size + sleep.rested.days.size < 10 && (
-            <p className="jr-hint">{t("plan.j.fewDays")}</p>
-          )}
-        </Card>
-        <Card
-          title={t("plan.j.decay")}
-          sub={t("plan.j.decaySub")}
-          foot={t("plan.j.decayFoot")}
-          flush
-        >
-          <table className="pd-table jr-table">
-            <thead>
-              <tr>
-                <th>{t("plan.pb.playbook")}</th>
-                <th className="pd-num">{t("plan.j.all")}</th>
-                <th className="pd-num">{t("plan.j.last8")}</th>
-                <th className="pd-num">{t("plan.j.change")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {decay.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    {ctx.playbooks.get(d.id)?.name ?? "-"}{" "}
-                    <span className="jr-muted">{d.all.trades}</span>
-                  </td>
-                  <td className="pd-num">
-                    <RText r={avgR(d.all)} />
-                  </td>
-                  <td className="pd-num">
-                    <RText r={avgR(d.recent)} />
-                  </td>
-                  <td
-                    className="pd-num"
-                    data-tone={d.change !== undefined && d.change <= -0.3 ? "warn" : undefined}
-                  >
-                    {d.change === undefined
-                      ? "-"
-                      : `${d.change >= 0 ? "+" : "−"}${Math.abs(d.change).toFixed(2)}`}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
-function Cell({ n, label, r, warn }: { n: number; label: string; r: number; warn?: boolean }) {
-  return (
-    <div className="jr-cell" data-tone={warn ? "warn" : undefined}>
-      <strong className="pd-num">{n}</strong>
-      <span>{label}</span>
-      <RText r={n ? r : undefined} digits={1} />
-    </div>
-  );
-}
-
-/** Each day's score as a line over its R as bars. */
-function DisciplineChart({ days }: { days: DaySummary[] }) {
-  if (days.length === 0) return <p className="jr-muted">{t("plan.j.noTrades")}</p>;
-  const W = 900;
-  const H = 200;
-  const pad = 24;
-  const step = (W - pad * 2) / days.length;
-  const maxR = Math.max(1, ...days.map((d) => Math.abs(d.group.totalR)));
-  const mid = H / 2 + 10;
-  const barH = (r: number) => (Math.abs(r) / maxR) * (H / 2 - 30);
-  const scoreY = (s: number) => 14 + ((100 - s) / 100) * (H / 2 - 20);
-  const label = dateFormat({ month: "short", day: "numeric", timeZone: "UTC" });
-  return (
-    <svg
-      className="jr-curve"
-      viewBox={`0 0 ${W} ${H + 18}`}
-      role="img"
-      aria-label={t("plan.j.byDay")}
-    >
-      <line x1={pad} x2={W - pad} y1={mid} y2={mid} className="jr-axis-zero" />
-      {days.map((d, i) => {
-        const x = pad + step * i + step / 2;
-        const h = barH(d.group.totalR);
-        return (
-          <g key={d.day}>
-            <rect
-              x={x - Math.min(14, step / 4)}
-              width={Math.min(28, step / 2)}
-              y={d.group.totalR >= 0 ? mid - h : mid}
-              height={h}
-              rx={2}
-              className="jr-daybar"
-              data-tone={d.group.totalR >= 0 ? "up" : "down"}
-            >
-              <title>{`${d.day} · ${formatR(d.group.totalR)} · ${d.score}`}</title>
-            </rect>
-            <text x={x} y={H + 14} textAnchor="middle" className="jr-tick">
-              {label.format(Date.parse(d.day))}
-            </text>
-          </g>
-        );
-      })}
-      <path
-        className="jr-score-line"
-        d={days
-          .map((d, i) => `${i ? "L" : "M"}${pad + step * i + step / 2},${scoreY(d.score)}`)
-          .join(" ")}
-      />
-      {days.map((d, i) => (
-        <circle
-          key={d.day}
-          cx={pad + step * i + step / 2}
-          cy={scoreY(d.score)}
-          r={3.5}
-          className="jr-score-dot"
-        />
-      ))}
-    </svg>
   );
 }
