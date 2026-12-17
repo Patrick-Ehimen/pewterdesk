@@ -2,11 +2,13 @@
 // the colophon.
 import type { ReactNode } from "react";
 import {
+  APP_URL,
   closing,
   footer,
   masthead,
   nav,
   notice,
+  OPEN_APP,
   type PageId,
   paths,
   RELEASES_URL,
@@ -41,9 +43,16 @@ export function Layout({ page, children }: { page: PageId; children: ReactNode }
               </a>
             ))}
           </div>
-          <a href={paths.download} className="ed-btn ed-btn-brass ed-btn-small">
-            Download
-          </a>
+          <div className="ed-nav-actions">
+            {APP_URL && (
+              <a href={APP_URL} className="ed-btn ed-btn-outline ed-btn-small ed-open-app">
+                {OPEN_APP}
+              </a>
+            )}
+            <a href={paths.download} className="ed-btn ed-btn-brass ed-btn-small">
+              Download
+            </a>
+          </div>
         </nav>
         <div className="ed-strip ed-mono">
           {masthead.map((item) => (

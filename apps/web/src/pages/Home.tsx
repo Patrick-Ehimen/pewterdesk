@@ -6,7 +6,7 @@ import tradeShot from "../assets/trade.png";
 import { Plate, Prose, Section, Terminal } from "../components/blocks";
 import { VenueIcon } from "../components/VenueIcon";
 import { callouts, figure, hero, inside, install, status, venues, why } from "../content/home";
-import { ISSUES_URL, paths, RELEASES_URL } from "../site";
+import { APP_URL, ISSUES_URL, OPEN_APP, paths, RELEASES_URL } from "../site";
 
 const insideShots = {
   depth: depthShot,
@@ -33,6 +33,11 @@ export function Home() {
             <a href={RELEASES_URL} className="ed-btn ed-btn-ink">
               {hero.download}
             </a>
+            {APP_URL && (
+              <a href={APP_URL} className="ed-btn ed-btn-outline ed-open-app">
+                {OPEN_APP}
+              </a>
+            )}
             <a href={paths.download} className="ed-underlined">
               {hero.source}
             </a>

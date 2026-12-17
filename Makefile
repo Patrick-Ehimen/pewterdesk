@@ -91,7 +91,7 @@ dev-terminal: wasm ## Run the web terminal (apps/terminal, port 5180)
 	$(PNPM) --filter @pewterdesk/terminal run dev
 
 .PHONY: dev-web
-dev-web: ## Run the landing page (apps/web; the web terminal is deferred)
+dev-web: ## Run the landing site (apps/web), which links to the web terminal
 	$(PNPM) --filter $(WEB_PKG) run dev
 
 .PHONY: stop
