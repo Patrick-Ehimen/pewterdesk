@@ -26,7 +26,7 @@ mod ws;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use pewterdesk_core::{
@@ -36,6 +36,8 @@ use pewterdesk_core::{
     OrderAmend, OrderBook, OrderRequest, OrderType, PositionProtection, Trade, TradeSettings,
     TradingAccount, VenueError, VenueId,
 };
+use pewterdesk_net::clock::{SystemTime, UNIX_EPOCH};
+use pewterdesk_net::{http_client, Dispatch, Redirects};
 use serde::de::DeserializeOwned;
 use tokio::sync::mpsc;
 
@@ -97,7 +99,7 @@ struct Rest {
     base: &'static str,
     /// Bybit's clock minus ours (ms), and when that was measured: signed
     /// requests are stamped by Bybit's clock, re-read every `CLOCK_EVERY`.
-    clock: Arc<std::sync::Mutex<Option<(i64, std::time::Instant)>>>,
+    clock: Arc<std::sync::Mutex<Option<(i64, pewterdesk_net::clock::Instant)>>>,
 }
 
 impl Rest {
@@ -111,7 +113,7 @@ impl Rest {
             .get(format!("{}{path}", self.base))
             .query(&[("category", "linear")])
             .query(query)
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
@@ -143,7 +145,7 @@ impl Rest {
         match self.server_time().await {
             Ok(server) => {
                 let offset = server as i64 - now_ms() as i64;
-                *self.clock.lock().unwrap() = Some((offset, std::time::Instant::now()));
+                *self.clock.lock().unwrap() = Some((offset, pewterdesk_net::clock::Instant::now()));
                 offset
             }
             Err(_) => 0,
@@ -233,10 +235,10 @@ impl Rest {
             .header("X-BAPI-TIMESTAMP", timestamp.to_string())
             .header("X-BAPI-RECV-WINDOW", auth::RECV_WINDOW.to_string())
             .header("X-BAPI-SIGN", signature)
-            .send()
+            .dispatch()
             .await
             .map_err(|e| {
-                if writes && !e.is_connect() {
+                if writes && !pewterdesk_net::never_sent(&e) {
                     VenueError::Network(
                         "the connection dropped after sending; check your open orders before trying again".into(),
                     )
@@ -370,7 +372,7 @@ impl Rest {
 /// seed before any stream update.
 fn with_first<T: Send + 'static>(first: T, mut live: mpsc::Receiver<T>) -> mpsc::Receiver<T> {
     let (tx, rx) = mpsc::channel(16);
-    tokio::spawn(async move {
+    pewterdesk_net::spawn(async move {
         if tx.send(first).await.is_err() {
             return;
         }
@@ -421,7 +423,7 @@ enum LogoList {
     #[default]
     Unread,
     Read(Arc<HashMap<String, String>>),
-    Failed(std::time::Instant),
+    Failed(pewterdesk_net::clock::Instant),
 }
 
 /// Logos fetched at once, at most.
@@ -435,17 +437,9 @@ impl BybitAdapter {
     pub fn new(endpoints: &'static Endpoints) -> Result<Self, VenueError> {
         // Gzip: the instrument list and all-market tickers are most of a
         // megabyte as plain JSON, a tenth of that compressed.
-        let http = reqwest::Client::builder()
-            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .gzip(true)
-            .build()
+        let http = http_client(REQUEST_TIMEOUT, Redirects::Follow)
             .map_err(|e| VenueError::Network(e.to_string()))?;
-        let assets = reqwest::Client::builder()
-            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
+        let assets = http_client(REQUEST_TIMEOUT, Redirects::Refuse)
             .map_err(|e| VenueError::Network(e.to_string()))?;
         Ok(Self {
             assets,
@@ -606,7 +600,7 @@ impl BybitAdapter {
                 Ok(urls)
             }
             Err(e) => {
-                *list = LogoList::Failed(std::time::Instant::now());
+                *list = LogoList::Failed(pewterdesk_net::clock::Instant::now());
                 Err(e)
             }
         }
@@ -622,7 +616,7 @@ impl BybitAdapter {
         let response = self
             .assets
             .get(url)
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
@@ -742,7 +736,8 @@ async fn fetch_account(
     ))
 }
 
-#[async_trait]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 impl ExchangeAdapter for BybitAdapter {
     fn venue(&self) -> VenueId {
         VenueId::Bybit
@@ -979,14 +974,14 @@ impl ExchangeAdapter for BybitAdapter {
         let first = wire::market_summaries(self.rest.tickers(None).await?, &meta);
         let (tx, rx) = mpsc::channel(4);
         let rest = self.rest.clone();
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             if tx.send(first).await.is_err() {
                 return;
             }
             loop {
                 tokio::select! {
                     _ = tx.closed() => return,
-                    _ = tokio::time::sleep(SUMMARY_EVERY) => {}
+                    _ = pewterdesk_net::time::sleep(SUMMARY_EVERY) => {}
                 }
                 // A failed poll keeps the last summaries; the next one retries.
                 let Ok(tickers) = rest.tickers(None).await else {
@@ -1013,12 +1008,12 @@ impl ExchangeAdapter for BybitAdapter {
         let mut order = wire::by_volume(&rest.tickers(None).await?, &meta);
 
         let (tx, rx) = mpsc::channel(8);
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 for market in &order {
                     tokio::select! {
                         _ = tx.closed() => return,
-                        _ = tokio::time::sleep(HISTORY_PACE) => {}
+                        _ = pewterdesk_net::time::sleep(HISTORY_PACE) => {}
                     }
                     let Ok(candles) = rest
                         .candles(market, CandleInterval::OneHour, HISTORY_HOURS, None)
@@ -1096,7 +1091,7 @@ impl ExchangeAdapter for BybitAdapter {
         for mut feed in feeds {
             let tx = tx.clone();
             // Each connection closes once nobody is listening, quiet or not.
-            tokio::spawn(async move {
+            pewterdesk_net::spawn(async move {
                 loop {
                     tokio::select! {
                         _ = tx.closed() => return,
@@ -1263,11 +1258,11 @@ impl ExchangeAdapter for BybitAdapter {
         self.remember_for_logos(address);
         let (tx, rx) = mpsc::channel(4);
         let uid = address.to_owned();
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 tokio::select! {
                     _ = tx.closed() => return,
-                    _ = tokio::time::sleep(ACCOUNT_EVERY) => {}
+                    _ = pewterdesk_net::time::sleep(ACCOUNT_EVERY) => {}
                 }
                 if let Ok(next) = fetch_account(&rest, keys.as_ref(), &uid).await {
                     if tx.send(next).await.is_err() {
