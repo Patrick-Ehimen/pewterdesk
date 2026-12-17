@@ -1121,9 +1121,13 @@ first-run setup, or on the web, which has none, on the first visit
 until it's finished or skipped, then `done`; with nothing there (a trader from
 before it) it doesn't open by itself. `tourSteps` lists the steps, each a page
 and the CSS selectors of what it points at: rename one of those classes and
-change it there too, or the card shows in the middle with nothing lit. The web
-leaves out the Plan step (no cloud there) and says accounts need the desktop
-app. It's a modal dialog, so the app's shortcuts and buttons wait while it's
+change it there too, or the card shows in the middle with nothing lit. It goes
+through the Trade page, then every page of the menu but Venues - four Maps
+views (`map`, the view it was on put back after), Plan & journal's tabs
+(`plan`), Trading rules, Backtest - each page's steps together, with a "Skip
+to" the next page (`nextPage`). A new page gets steps in `STEPS`. The web
+leaves out AI, Top traders and Ideas (`desktopOnly`), and where a page needs
+the desktop app its step says so (`webBody`). It's a modal dialog, so the app's shortcuts and buttons wait while it's
 open; it places nothing and changes no setting. Its strings
 (`locales/tour/en.ts`) are English in every language until translated.
 

@@ -1033,6 +1033,9 @@ export function App() {
     return () => clearTimeout(timer);
   }, [tour, setup.done, marketsSettled]);
   const tourPlan = useMemo(() => tourSteps(isWeb()), []);
+  // What it moved and puts back when it closes: the map that was on screen,
+  // and the Plan page's tab.
+  const tourMoved = useRef<{ map?: string; plan?: true }>({});
   // The status badge's heartbeat: one tick per BEAT_MS of order-book time
   // while it streams, so it stops as soon as the feed does.
   const beat = book.status === "live" ? Math.floor(book.data.time / BEAT_MS) : undefined;
@@ -2949,11 +2952,23 @@ export function App() {
               setExpanded(undefined);
               setNotesOpen(false);
               if (next.page === "settings") setSettingsSection("general");
+              if (next.map) {
+                tourMoved.current.map ??= localStorage.getItem("pd.maps.view") ?? "rsi";
+                setStoredChoice("pd.maps.view", next.map);
+              }
+              if (next.plan) {
+                tourMoved.current.plan = true;
+                setPlanTarget({ tab: next.plan });
+              }
               setPage(next.page);
             }}
             onClose={() => {
               finishTour();
               setTour("off");
+              const { map, plan } = tourMoved.current;
+              tourMoved.current = {};
+              if (map) setStoredChoice("pd.maps.view", map);
+              if (plan) setPlanTarget({ tab: "today" });
               setPage("trade");
             }}
           />

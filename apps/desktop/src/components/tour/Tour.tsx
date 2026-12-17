@@ -1,8 +1,10 @@
 import { t } from "@pewterdesk/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { LuArrowRight } from "react-icons/lu";
 import { keyLabel, onMac } from "../../lib/hotkeys";
 import { isReloadKey } from "../../lib/reload";
-import { type Box, holeAround, placeCard, type TourStep } from "../../lib/tour";
+import { type Box, clearOf, holeAround, nextPage, placeCard, type TourStep } from "../../lib/tour";
+import { pageLabel } from "../preferences";
 
 /** How long a page gets to show a step's target before the card does without it. */
 const SETTLE_MS = 600;
@@ -25,8 +27,9 @@ function find(selectors: readonly string[]): Element | undefined {
 /**
  * The walkthrough: the app dimmed but for the part being explained, a card
  * beside it saying what it's for, and Next, Back and Skip (or the arrow keys
- * and Esc). A modal dialog, so nothing behind it can be clicked or typed
- * into meanwhile. `onStep` puts each step's page on screen.
+ * and Esc), with a way past the rest of a page's steps. A modal dialog, so
+ * nothing behind it can be clicked or typed into meanwhile. `onStep` puts each
+ * step's page on screen.
  */
 export function Tour({
   steps,
@@ -46,6 +49,9 @@ export function Tour({
   const [spot, setSpot] = useState<Spot>();
   const step = steps[index];
   const last = index === steps.length - 1;
+  // Past the rest of this page's steps: offered while it has more to show.
+  const skipTo = nextPage(steps, index);
+  const skipPage = skipTo !== undefined && skipTo > index + 1 ? steps[skipTo]?.page : undefined;
 
   const go = (by: -1 | 1) => {
     if (by === 1 && last) onClose();
@@ -91,7 +97,9 @@ export function Tour({
       const view = { width: window.innerWidth, height: window.innerHeight };
       const hole = target && holeAround(target.getBoundingClientRect(), view);
       const size = { width: card.offsetWidth, height: card.offsetHeight };
-      const next: Spot = { hole, card: placeCard(hole, size, view) };
+      // Toasts sit above every dialog, so the card keeps out from under them.
+      const toasts = find([".pd-toasts"])?.getBoundingClientRect();
+      const next: Spot = { hole, card: clearOf(placeCard(hole, size, view), size, toasts) };
       setSpot((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     };
     frame = requestAnimationFrame(follow);
@@ -135,6 +143,15 @@ export function Tour({
         aria-hidden
       />
       <div ref={cardRef} className="tour-card" data-placed={placed || undefined} style={spot?.card}>
+        <div className="tour-top">
+          <span>{pageLabel(step.page)}</span>
+          {index > 0 && skipTo !== undefined && skipPage && (
+            <button type="button" onClick={() => setIndex(skipTo)}>
+              {t("tour.skipTo", { page: pageLabel(skipPage) })}
+              <LuArrowRight size={12} aria-hidden />
+            </button>
+          )}
+        </div>
         <div className="tour-text" aria-live="polite">
           <h2 id={`${id}-title`}>{t(step.title)}</h2>
           <p id={`${id}-body`}>{t(step.body, { key: `${keyLabel("mod", onMac())} K` })}</p>

@@ -8,7 +8,9 @@ import type {
   Sweep,
   VenueId,
 } from "@pewterdesk/core";
+import { t } from "@pewterdesk/ui";
 import { invoke } from "@tauri-apps/api/core";
+import { isWeb } from "../api/shell";
 import { asVenueError, describeVenueError } from "../api/venueClient";
 import { getGraphParam, graphParams, setGraphParam } from "./strategyGraph";
 
@@ -204,6 +206,8 @@ export function labRun(
 }
 
 async function call<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  // The engine that runs a backtest is the desktop app's.
+  if (isWeb()) throw new Error(t("error.notOnWeb"));
   try {
     return await invoke<T>(command, args);
   } catch (e) {

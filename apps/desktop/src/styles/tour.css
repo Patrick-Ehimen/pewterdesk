@@ -51,6 +51,35 @@
 .tour-card[data-placed] {
   visibility: visible;
 }
+.tour-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: -6px;
+  color: var(--pd-pewter);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tour-top button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--pd-pewter);
+  font: inherit;
+  cursor: pointer;
+}
+.tour-top button:hover {
+  color: var(--pd-text);
+}
+.tour-top button:focus-visible {
+  outline: none;
+  box-shadow: var(--pd-focus);
+}
 .tour-text h2 {
   margin: 0 0 8px;
   font-size: 17px;

@@ -1,5 +1,6 @@
 import { t } from "@pewterdesk/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isWeb } from "./shell";
 
 /**
  * PewterDesk Cloud (`src-tauri/src/cloud.rs`): the hosted store for the plan,
@@ -82,7 +83,7 @@ async function call<T>(
   args?: Record<string, unknown> | Uint8Array,
   headers?: Record<string, string>,
 ): Promise<T> {
-  if (!isTauri()) throw new CloudError(t("error.noTauri"));
+  if (!isTauri()) throw new CloudError(t(isWeb() ? "error.notOnWeb" : "error.noTauri"));
   try {
     return await invoke<T>(command, args, headers ? { headers } : undefined);
   } catch (e) {

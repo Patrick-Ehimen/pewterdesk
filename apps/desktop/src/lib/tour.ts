@@ -3,7 +3,7 @@ import type { Page } from "./pages";
 
 // The walkthrough: what it shows, in order, whether it's still owed to this
 // trader, and where its card goes. It only points at things: it places
-// nothing and changes no setting.
+// nothing and changes no setting (App puts back the map it found on screen).
 
 const KEY = "pd.tour";
 
@@ -41,122 +41,141 @@ export interface TourStep {
   id: string;
   title: MessageKey;
   body: MessageKey;
-  /** The page it's on. */
+  /** The page it's on: a page's steps come together, and can be skipped together. */
   page: Page;
   /**
    * What it points at, as CSS selectors: the first one on screen. With none
    * there (a layout without that panel), the card shows in the middle.
    */
   target: readonly string[];
+  /** On Maps: the view to show (`VIEWS` in MapsPage.tsx). */
+  map?: string;
+  /** On Plan & journal: the tab to show. */
+  plan?: "today" | "plan" | "journal" | "review";
+}
+
+/** A step as listed: what the web says instead, or that it leaves it out. */
+interface Listed extends TourStep {
+  webBody?: MessageKey;
+  /** Nothing to see there without the desktop app. */
+  desktopOnly?: true;
 }
 
 const panel = (kind: string) => `.ws-panel[data-kind="${kind}"] .ws-panel-frame`;
 
-/** The steps, in order: the trading screen first, then a few of the pages. */
+const at = (
+  page: Page,
+  id: string,
+  title: MessageKey,
+  body: MessageKey,
+  target: readonly string[],
+  more: Partial<Listed> = {},
+): Listed => ({ id, page, title, body, target, ...more });
+
+/** In order: the trading screen, then each page in the page menu. */
+const STEPS: readonly Listed[] = [
+  at("trade", "welcome", "tour.welcome.title", "tour.welcome.body", []),
+  at("trade", "pages", "tour.pages.title", "tour.pages.body", [".app-tabs"]),
+  at("trade", "venues", "tour.venues.title", "tour.venues.body", [".venue-switch"]),
+  at("trade", "market", "tour.market.title", "tour.market.body", [".app-market-pill"]),
+  at("trade", "chart", "tour.chart.title", "tour.chart.body", [panel("markets")]),
+  at("trade", "book", "tour.book.title", "tour.book.body", [panel("orderBook")]),
+  at("trade", "ticket", "tour.ticket.title", "tour.ticket.body", [panel("trade")]),
+  // The switch shows only on a venue that has paper trading.
+  at("trade", "paper", "tour.paper.title", "tour.paper.body", [".paper-switch", ".venue-switch"], {
+    webBody: "tour.paper.webBody",
+  }),
+  at("trade", "positions", "tour.positions.title", "tour.positions.body", [panel("positions")]),
+  at(
+    "trade",
+    "connect",
+    "tour.connect.title",
+    "tour.connect.body",
+    [".app-connect", ".app-wallet-chip"],
+    { webBody: "tour.connect.webBody" },
+  ),
+  at("trade", "tools", "tour.tools.title", "tour.tools.body", [".app-actions"]),
+
+  at("charts", "charts", "tour.charts.title", "tour.charts.body", [".mc-bar"]),
+  at("screener", "screener", "tour.screener.title", "tour.screener.body", [".screener-body"]),
+
+  at("maps", "maps", "tour.maps.title", "tour.maps.body", [".maps-head"], { map: "rsi" }),
+  at("maps", "mapRsi", "tour.mapRsi.title", "tour.mapRsi.body", [".maps-body"], { map: "rsi" }),
+  at("maps", "mapScanner", "tour.mapScanner.title", "tour.mapScanner.body", [".maps-body"], {
+    map: "scanner",
+  }),
+  at("maps", "mapFunding", "tour.mapFunding.title", "tour.mapFunding.body", [".maps-body"], {
+    map: "funding",
+  }),
+  at("maps", "mapLiq", "tour.mapLiq.title", "tour.mapLiq.body", [".maps-body"], { map: "liqmap" }),
+
+  at("news", "news", "tour.news.title", "tour.news.body", [".news-main"], {
+    webBody: "tour.news.webBody",
+  }),
+  at("news", "newsCalendar", "tour.newsCalendar.title", "tour.newsCalendar.body", [".news-views"]),
+
+  at("ai", "ai", "tour.ai.title", "tour.ai.body", [".ai-main"], { desktopOnly: true }),
+  at("traders", "traders", "tour.traders.title", "tour.traders.body", [".tr-board-page"], {
+    desktopOnly: true,
+  }),
+  at("ideas", "ideas", "tour.ideas.title", "tour.ideas.body", [".ideas-bar"], {
+    desktopOnly: true,
+  }),
+
+  at("plan", "planToday", "tour.planToday.title", "tour.planToday.body", ['[data-tab="today"]'], {
+    plan: "today",
+    webBody: "tour.planToday.webBody",
+  }),
+  at("plan", "planPlan", "tour.planPlan.title", "tour.planPlan.body", ['[data-tab="plan"]'], {
+    plan: "plan",
+  }),
+  at(
+    "plan",
+    "planJournal",
+    "tour.planJournal.title",
+    "tour.planJournal.body",
+    ['[data-tab="journal"]'],
+    { plan: "journal" },
+  ),
+  at(
+    "plan",
+    "planReview",
+    "tour.planReview.title",
+    "tour.planReview.body",
+    ['[data-tab="review"]'],
+    { plan: "review" },
+  ),
+
+  at("rules", "rules", "tour.rules.title", "tour.rules.body", [".rules-page"], {
+    webBody: "tour.rules.webBody",
+  }),
+  at("rules", "rulesHold", "tour.rulesHold.title", "tour.rulesHold.body", [".rules-page"]),
+
+  at("backtest", "backtest", "tour.backtest.title", "tour.backtest.body", [".lab-body"], {
+    webBody: "tour.backtest.webBody",
+  }),
+  at("backtest", "backtestTabs", "tour.backtestTabs.title", "tour.backtestTabs.body", [
+    ".lab-tabs",
+  ]),
+
+  at("settings", "settings", "tour.settings.title", "tour.settings.body", [".settings-tour"]),
+];
+
+/** The steps for this app, the web terminal or the desktop. */
 export function tourSteps(web: boolean): TourStep[] {
-  const steps: TourStep[] = [
-    {
-      id: "welcome",
-      title: "tour.welcome.title",
-      body: "tour.welcome.body",
-      page: "trade",
-      target: [],
-    },
-    {
-      id: "pages",
-      title: "tour.pages.title",
-      body: "tour.pages.body",
-      page: "trade",
-      target: [".app-tabs"],
-    },
-    {
-      id: "venues",
-      title: "tour.venues.title",
-      body: "tour.venues.body",
-      page: "trade",
-      target: [".venue-switch"],
-    },
-    {
-      id: "market",
-      title: "tour.market.title",
-      body: "tour.market.body",
-      page: "trade",
-      target: [".app-market-pill"],
-    },
-    {
-      id: "chart",
-      title: "tour.chart.title",
-      body: "tour.chart.body",
-      page: "trade",
-      target: [panel("markets")],
-    },
-    {
-      id: "book",
-      title: "tour.book.title",
-      body: "tour.book.body",
-      page: "trade",
-      target: [panel("orderBook")],
-    },
-    {
-      id: "ticket",
-      title: "tour.ticket.title",
-      body: "tour.ticket.body",
-      page: "trade",
-      target: [panel("trade")],
-    },
-    {
-      id: "paper",
-      title: "tour.paper.title",
-      body: web ? "tour.paper.webBody" : "tour.paper.body",
-      page: "trade",
-      // The switch shows only on a venue that has paper trading.
-      target: [".paper-switch", ".venue-switch"],
-    },
-    {
-      id: "positions",
-      title: "tour.positions.title",
-      body: "tour.positions.body",
-      page: "trade",
-      target: [panel("positions")],
-    },
-    {
-      id: "connect",
-      title: "tour.connect.title",
-      body: web ? "tour.connect.webBody" : "tour.connect.body",
-      page: "trade",
-      target: [".app-connect", ".app-wallet-chip"],
-    },
-    {
-      id: "tools",
-      title: "tour.tools.title",
-      body: "tour.tools.body",
-      page: "trade",
-      target: [".app-actions"],
-    },
-    {
-      id: "screener",
-      title: "tour.screener.title",
-      body: "tour.screener.body",
-      page: "screener",
-      target: [".screener-body"],
-    },
-    {
-      id: "plan",
-      title: "tour.plan.title",
-      body: "tour.plan.body",
-      page: "plan",
-      target: [],
-    },
-    {
-      id: "settings",
-      title: "tour.settings.title",
-      body: "tour.settings.body",
-      page: "settings",
-      target: [".settings-tour"],
-    },
-  ];
-  // The web terminal has no PewterDesk Cloud to sign in to.
-  return steps.filter((s) => !(web && s.id === "plan"));
+  return STEPS.filter((s) => !(web && s.desktopOnly)).map(
+    ({ webBody, desktopOnly: _, ...step }) => ({
+      ...step,
+      body: web && webBody ? webBody : step.body,
+    }),
+  );
+}
+
+/** The next page's first step, for leaving the rest of this one's; none on the last page. */
+export function nextPage(steps: readonly TourStep[], index: number): number | undefined {
+  const page = steps[index]?.page;
+  const to = steps.findIndex((s, i) => i > index && s.page !== page);
+  return to < 0 ? undefined : to;
 }
 
 export interface Box {
@@ -205,6 +224,27 @@ export function placeCard(
     left: clamp(right - card.width - GAP, EDGE, maxLeft),
     top: clamp(bottom - card.height - GAP, EDGE, maxTop),
   };
+}
+
+/** The card moved off what would cover it (the toasts): above it, or else to its left. */
+export function clearOf(
+  at: Pick<Box, "left" | "top">,
+  card: Size,
+  cover: Box | undefined,
+): Pick<Box, "left" | "top"> {
+  if (
+    !cover ||
+    at.left >= cover.left + cover.width ||
+    at.left + card.width <= cover.left ||
+    at.top >= cover.top + cover.height ||
+    at.top + card.height <= cover.top
+  ) {
+    return at;
+  }
+  const above = cover.top - GAP - card.height;
+  if (above >= EDGE) return { left: at.left, top: above };
+  const beside = cover.left - GAP - card.width;
+  return beside >= EDGE ? { left: beside, top: at.top } : at;
 }
 
 /** The light around a target: a little larger than it, kept inside the window. */
