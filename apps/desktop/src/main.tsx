@@ -24,6 +24,7 @@ import "./styles/tray.css";
 import "./styles/float.css";
 import "./styles/wallet.css";
 import "./styles/onboarding.css";
+import "./styles/tour.css";
 import { loadLocale } from "@pewterdesk/ui";
 import { App } from "./App";
 import { appClient } from "./api/appClient";

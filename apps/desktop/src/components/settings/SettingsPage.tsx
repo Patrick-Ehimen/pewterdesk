@@ -197,6 +197,8 @@ export interface SettingsPageProps {
   onClearWatchlist: () => void;
   /** Shows the first-run setup again. */
   onRunSetup: () => void;
+  /** Starts the walkthrough again. */
+  onTour: () => void;
 }
 
 /** Full-page settings, after the design's settings screen. */
@@ -279,11 +281,25 @@ function LayoutSection({
   );
 }
 
-function GeneralSection({ soundOn, onSound, confirmOrders, onConfirmOrders }: SettingsPageProps) {
+function GeneralSection({
+  soundOn,
+  onSound,
+  confirmOrders,
+  onConfirmOrders,
+  onTour,
+}: SettingsPageProps) {
   const locale = currentLocale();
   return (
     <>
       <SectionHead title={navLabel("general")} description={t("settings.general.desc")} />
+      {/* The walkthrough's last step points here. */}
+      <div className="settings-tour">
+        <SettingRow title={t("settings.tour")} help={t("settings.tourHelp")}>
+          <button type="button" className="settings-button" onClick={onTour}>
+            {t("settings.tourButton")}
+          </button>
+        </SettingRow>
+      </div>
       <GroupLabel>{t("menu.language")}</GroupLabel>
       <p className="settings-help">{t("settings.languageHelp")}</p>
       <ChoiceCards<Locale>
