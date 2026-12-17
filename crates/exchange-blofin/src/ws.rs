@@ -16,15 +16,11 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use pewterdesk_core::VenueError;
+use pewterdesk_net::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
+use pewterdesk_net::{Message, Socket};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio::net::TcpStream;
 use tokio::sync::mpsc::{self, error::TrySendError};
-use tokio::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
-
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 const PING_EVERY: Duration = if cfg!(test) {
     Duration::from_millis(200)
@@ -108,7 +104,7 @@ where
     let mut socket = connect(url, &request).await?;
     let (tx, rx) = mpsc::channel(BUFFER);
 
-    tokio::spawn(async move {
+    pewterdesk_net::spawn(async move {
         let mut backoff = BACKOFF_MIN;
         loop {
             match run(&mut socket, &tx, &mut on_push).await {
