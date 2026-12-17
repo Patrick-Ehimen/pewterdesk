@@ -16,6 +16,7 @@ import { notesEn } from "./notes/en";
 import { quotesEn } from "./quotes/en";
 import { rulesEn } from "./rules/en";
 import { shareEn } from "./share/en";
+import { tourEn } from "./tour/en";
 import { tradersEn } from "./traders/en";
 
 export const en = {
@@ -43,6 +44,8 @@ export const en = {
   ...quotesEn,
   // Sharing a chart by link (`share/en.ts`), English until translated.
   ...shareEn,
+  // The walkthrough (`tour/en.ts`), English until translated.
+  ...tourEn,
   // The Bots page (`bots/en.ts`).
   ...botsEn,
   // The Backtest page (`backtest/en.ts`).

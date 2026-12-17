@@ -133,12 +133,14 @@ import { PlanPage, type PlanTarget } from "./components/plan/PlanPage";
 import { PageIcon, pageLabel, ROW_MODES, themeOptions, VIEW_KEYS } from "./components/preferences";
 import { clockTime } from "./components/rules/parts";
 import { RulesBanner } from "./components/rules/RulesBanner";
+import { SPLASH_FADE_MS } from "./components/Splash";
 import { BEAT_MS, StatusBar } from "./components/StatusBar";
 import { SettingsPage, type SettingsSection } from "./components/settings/SettingsPage";
 import { Clock, Funding, Latency } from "./components/statusbar/BarInfo";
 import { Movement } from "./components/statusbar/Movement";
 import { Tickers } from "./components/statusbar/Tickers";
 import { WatchlistBar } from "./components/statusbar/WatchlistBar";
+import { Tour } from "./components/tour/Tour";
 import { TradersPage } from "./components/traders/TradersPage";
 import { accountName } from "./components/wallet/AccountList";
 import { ApiKeyDialog } from "./components/wallet/ApiKeyDialog";
@@ -268,6 +270,7 @@ import {
   stepped as tabStepped,
   withPage,
 } from "./lib/tabs";
+import { finishTour, queueTour, tourPending, tourSteps } from "./lib/tour";
 import { checkText } from "./lib/tradingRules";
 import { flashTray } from "./lib/trayFlash";
 import { isVenue, loadVenue, saveVenue, VENUE_IDS, VENUES } from "./lib/venues";
@@ -1017,6 +1020,19 @@ export function App() {
       : setTimeout(ready, MAX_SPLASH_MS);
     return () => clearTimeout(timer);
   }, [marketsSettled]);
+  // The walkthrough: owed to a new trader once setup is done, and started
+  // from Settings after. It waits for the app to have something to point at,
+  // and for the splash to have gone.
+  const [tour, setTour] = useState<"off" | "waiting" | "on">(() =>
+    tourPending() ? "waiting" : "off",
+  );
+  useEffect(() => {
+    if (tour !== "waiting" || !setup.done) return;
+    const wait = marketsSettled ? MIN_SPLASH_MS + SPLASH_FADE_MS : MAX_SPLASH_MS;
+    const timer = setTimeout(() => setTour("on"), Math.max(0, wait - performance.now()));
+    return () => clearTimeout(timer);
+  }, [tour, setup.done, marketsSettled]);
+  const tourPlan = useMemo(() => tourSteps(isWeb()), []);
   // The status badge's heartbeat: one tick per BEAT_MS of order-book time
   // while it streams, so it stops as soon as the feed does.
   const beat = book.status === "live" ? Math.floor(book.data.time / BEAT_MS) : undefined;
@@ -2088,7 +2104,11 @@ export function App() {
         initial={setup}
         theme={appearance.theme}
         onTheme={themeTransition.switchTheme}
-        onDone={finishSetup}
+        onDone={(next) => {
+          finishSetup(next);
+          queueTour();
+          if (tourPending()) setTour("waiting");
+        }}
       />
     );
   }
@@ -2509,6 +2529,7 @@ export function App() {
               setSetup(again);
               goTo("trade");
             }}
+            onTour={() => setTour("on")}
           />
         ) : (
           <>
@@ -2918,6 +2939,25 @@ export function App() {
             }
           }}
         />
+
+        {tour === "on" && (
+          <Tour
+            steps={tourPlan}
+            onStep={(next) => {
+              // Clear of what would cover or move its target.
+              if (editing) finishEditing();
+              setExpanded(undefined);
+              setNotesOpen(false);
+              if (next.page === "settings") setSettingsSection("general");
+              setPage(next.page);
+            }}
+            onClose={() => {
+              finishTour();
+              setTour("off");
+              setPage("trade");
+            }}
+          />
+        )}
 
         {/* Covers the app while a theme switch happens underneath. */}
         <Toasts />

@@ -1110,6 +1110,23 @@ own account. This is the trader's own practice, not a bot or a backtester: it
 runs no strategy, so it isn't what the rule under "Algos and `pd`" keeps off
 main.
 
+## App tour
+
+The walkthrough (`components/tour/Tour.tsx`, `lib/tour.ts`,
+`styles/tour.css`), on the desktop and the web terminal alike: the app dimmed
+but for one part, a card beside it, and Next, Back and Skip (or the arrow
+keys, Enter and Esc). It opens by itself once for a new trader - after the
+first-run setup, or on the web, which has none, on the first visit
+(`queueTour`) - and again from Settings › General. `pd.tour` is `pending`
+until it's finished or skipped, then `done`; with nothing there (a trader from
+before it) it doesn't open by itself. `tourSteps` lists the steps, each a page
+and the CSS selectors of what it points at: rename one of those classes and
+change it there too, or the card shows in the middle with nothing lit. The web
+leaves out the Plan step (no cloud there) and says accounts need the desktop
+app. It's a modal dialog, so the app's shortcuts and buttons wait while it's
+open; it places nothing and changes no setting. Its strings
+(`locales/tour/en.ts`) are English in every language until translated.
+
 ## App currency
 
 Settings > General picks a currency for the main window's money
