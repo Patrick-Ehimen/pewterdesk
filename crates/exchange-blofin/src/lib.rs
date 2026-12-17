@@ -49,7 +49,7 @@ mod ws;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use pewterdesk_core::{
@@ -59,6 +59,8 @@ use pewterdesk_core::{
     OrderRequest, OrderStatus, OrderType, PositionProtection, PriceSource, Side, Trade,
     TradeSettings, TradingAccount, VenueError, VenueId,
 };
+use pewterdesk_net::clock::{Instant, SystemTime, UNIX_EPOCH};
+use pewterdesk_net::{http_client, Dispatch, Redirects};
 use reqwest::Method;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -195,7 +197,7 @@ impl Rest {
         let response = self
             .http
             .get(url)
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         answer(response).await
@@ -241,8 +243,8 @@ impl Rest {
                 .header("Content-Type", "application/json")
                 .body(body);
         }
-        let response = request.send().await.map_err(|e| {
-            if writes && !e.is_connect() {
+        let response = request.dispatch().await.map_err(|e| {
+            if writes && !pewterdesk_net::never_sent(&e) {
                 VenueError::Network(UNKNOWN_FATE.into())
             } else {
                 VenueError::Network(pewterdesk_core::error_chain(&e.without_url()))
@@ -532,7 +534,7 @@ fn by_volume(live: &Specs, tickers: &[wire::Ticker]) -> Vec<String> {
 /// seed before any stream update.
 fn with_first<T: Send + 'static>(first: T, mut live: mpsc::Receiver<T>) -> mpsc::Receiver<T> {
     let (tx, rx) = mpsc::channel(16);
-    tokio::spawn(async move {
+    pewterdesk_net::spawn(async move {
         if tx.send(first).await.is_err() {
             return;
         }
@@ -613,12 +615,7 @@ impl BlofinAdapter {
     /// URL supplied by a caller.
     pub fn new(endpoints: &'static Endpoints) -> Result<Self, VenueError> {
         // No redirects: a request stays on its host.
-        let http = reqwest::Client::builder()
-            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .gzip(true)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
+        let http = http_client(REQUEST_TIMEOUT, Redirects::Refuse)
             .map_err(|e| VenueError::Network(e.to_string()))?;
         Ok(Self {
             rest: Rest {
@@ -746,11 +743,11 @@ impl BlofinAdapter {
         let live = self.specs(demo).await?;
         let first = read(rest.clone(), Arc::clone(&live)).await?;
         let (tx, rx) = mpsc::channel(4);
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 tokio::select! {
                     _ = tx.closed() => return,
-                    _ = tokio::time::sleep(SUMMARY_EVERY) => {}
+                    _ = pewterdesk_net::time::sleep(SUMMARY_EVERY) => {}
                 }
                 if let Ok(next) = read(rest.clone(), Arc::clone(&live)).await {
                     if tx.send(next).await.is_err() {
@@ -910,7 +907,8 @@ fn placed_id(acks: &[orders::Ack], pick: fn(&orders::Ack) -> &str) -> Result<Str
         .ok_or_else(|| VenueError::Network("BloFin accepted the order but sent no id".into()))
 }
 
-#[async_trait]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 impl ExchangeAdapter for BlofinAdapter {
     fn venue(&self) -> VenueId {
         VenueId::Blofin
@@ -1079,8 +1077,8 @@ impl ExchangeAdapter for BlofinAdapter {
         let (tx, rx) = mpsc::channel(16);
         let market = market.to_owned();
         let rest = self.data().clone();
-        tokio::spawn(async move {
-            let mut poll = tokio::time::interval(STATS_OI_POLL);
+        pewterdesk_net::spawn(async move {
+            let mut poll = pewterdesk_net::time::interval(STATS_OI_POLL);
             poll.tick().await;
             loop {
                 tokio::select! {
@@ -1177,12 +1175,12 @@ impl ExchangeAdapter for BlofinAdapter {
         let rest = self.data().clone();
         let mut order = rest.markets_by_volume().await?;
         let (tx, rx) = mpsc::channel(8);
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 for market in &order {
                     tokio::select! {
                         _ = tx.closed() => return,
-                        _ = tokio::time::sleep(HISTORY_PACE) => {}
+                        _ = pewterdesk_net::time::sleep(HISTORY_PACE) => {}
                     }
                     let Ok(candles) = rest
                         .candles(market, CandleInterval::OneHour, HISTORY_HOURS, None)
@@ -1298,11 +1296,11 @@ impl ExchangeAdapter for BlofinAdapter {
         let specs = self.specs(demo).await?;
         let (tx, rx) = mpsc::channel(4);
         let id = address.to_owned();
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 tokio::select! {
                     _ = tx.closed() => return,
-                    _ = tokio::time::sleep(ACCOUNT_EVERY) => {}
+                    _ = pewterdesk_net::time::sleep(ACCOUNT_EVERY) => {}
                 }
                 let next = async {
                     let stored = keys.key(&entry).await?;
