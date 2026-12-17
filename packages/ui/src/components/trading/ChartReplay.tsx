@@ -193,6 +193,8 @@ export function useChartReplay(
     session.current = undefined;
     running?.stop();
     if (was !== undefined) {
+      // The chart's own candles again, caught up with what came while it held.
+      if (widget && !widget.isDestroyed) widget.dataController?.setPaused(false);
       releaseGate(gate);
       told.current?.(undefined);
     }
@@ -200,7 +202,7 @@ export function useChartReplay(
     setNotice(undefined);
     setState(undefined);
     setMode("off");
-  }, [gate, stopPicking]);
+  }, [widget, gate, stopPicking]);
 
   /** Runs `bars` from `index`. The newest candles reached ask for the next ones. */
   const run = useCallback(
@@ -219,6 +221,11 @@ export function useChartReplay(
       let playing = false;
       clock.current = time;
       told.current?.({ id, bars, index, time });
+      // The chart's data controller paints nothing while the replay has the
+      // chart: otherwise its refresh when the window comes back (or any other)
+      // puts every candle back over the cut. A new interval's load unpauses
+      // it, so each run pauses it again.
+      chartWidget.dataController?.setPaused(true);
       controller.current = new ReplayController(chartWidget.chart, {
         bars,
         startIndex: index,
