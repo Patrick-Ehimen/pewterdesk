@@ -2,6 +2,7 @@ import type { CandleInterval, VenueId } from "@pewterdesk/core";
 import type { ShareTarget } from "@pewterdesk/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
+import { isWeb } from "./shell";
 
 /**
  * The Android build (a tablet): one window, no menu bar item, no floating or
@@ -9,6 +10,9 @@ import { emit, listen } from "@tauri-apps/api/event";
  * the Rust shell has none of those commands there.
  */
 export const isTablet = /\bAndroid\b/.test(navigator.userAgent);
+
+/** One window only, on a tablet and in the web terminal: nothing floats or pops out. */
+export const oneWindow = () => isTablet || isWeb();
 
 /** In the desktop app: the shell has the desktop's own commands. */
 const isDesktop = () => isTauri() && !isTablet;

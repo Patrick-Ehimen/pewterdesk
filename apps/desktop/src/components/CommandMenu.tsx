@@ -47,7 +47,7 @@ import {
   LuTrophy,
   LuX,
 } from "react-icons/lu";
-import { isTablet } from "../api/appClient";
+import { oneWindow } from "../api/appClient";
 import type { AlgoTarget } from "../lib/algos";
 import { algoLine, algoWhere } from "../lib/algoText";
 import { actionFor } from "../lib/cli";
@@ -498,8 +498,8 @@ export function CommandMenu({
       run: onLayout,
     },
   ]
-    // A tablet has one window: no floating one to open.
-    .filter((a) => matches(a.label) && !(isTablet && a.id === "app:float"))
+    // A tablet or a browser tab has one window: no floating one to open.
+    .filter((a) => matches(a.label) && !(oneWindow() && a.id === "app:float"))
     .map(({ run, ...row }) => ({
       ...row,
       onRun: () => {

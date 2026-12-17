@@ -82,6 +82,7 @@ import {
 } from "react";
 import { LuPlus, LuWallet, LuX } from "react-icons/lu";
 import { appClient, isTablet } from "./api/appClient";
+import { isWeb } from "./api/shell";
 import { blockText, venueClient } from "./api/venueClient";
 import { AboutDialog } from "./components/about/AboutDialog";
 import { BacktestPage } from "./components/backtest/BacktestPage";
@@ -919,7 +920,9 @@ export function App() {
    * A venue that can't connect yet says so, rather than opening another's.
    */
   const openConnect = (id: VenueId = venue) => {
-    if (!VENUES[id].connectable) {
+    if (isWeb()) {
+      toast({ title: VENUES[id].label, body: t("web.noAccounts"), tone: "warn" });
+    } else if (!VENUES[id].connectable) {
       toast({ title: VENUES[id].label, body: t("venues.connectSoon"), tone: "warn" });
     } else if (VENUES[id].auth === "apiKey") {
       setApiKeyFor(id);
@@ -1668,6 +1671,11 @@ export function App() {
   // Paper mode on for the first time: the Paper panel joins the layout,
   // once; after that it's the trader's to remove or bring back.
   const setPaperOn = (on: boolean) => {
+    // The web terminal has no accounts to go live with.
+    if (!on && isWeb()) {
+      toast({ title: venueInfo.label, body: t("web.noAccounts"), tone: "warn" });
+      return;
+    }
     paper.setOn(on);
     if (on) offerPaperPanel();
   };
