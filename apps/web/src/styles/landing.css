@@ -206,6 +206,18 @@ header .ed-strip {
   background: var(--pd-brass-hover);
 }
 
+.ed-nav-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* The web terminal is for big screens; smaller ones get the download only. */
+@media (max-width: 1023px) {
+  .ed-open-app {
+    display: none;
+  }
+}
+
 .ed-btn-ink,
 .ed-btn-ink:hover {
   background: var(--pd-text);

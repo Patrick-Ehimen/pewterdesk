@@ -9,6 +9,14 @@ export const REPO_URL = "https://github.com/Patrick-Ehimen/pewterdesk";
 export const RELEASES_URL = `${REPO_URL}/releases`;
 export const ADR_URL = `${REPO_URL}/blob/main/docs/adr/0001-venues-in-rust.md`;
 export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
+/**
+ * The web terminal (`apps/terminal`), a site of its own: VITE_APP_URL when
+ * this one is built, the local one in development. Without it, no page
+ * links to a terminal.
+ */
+export const APP_URL: string | undefined =
+  import.meta.env.VITE_APP_URL || (import.meta.env.DEV ? "http://localhost:5180/" : undefined);
+export const OPEN_APP = "Open terminal";
 export const VERSION = desktop.version;
 
 // Vite's `base`, so the links still work if the site is served from a folder.
