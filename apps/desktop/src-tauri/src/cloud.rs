@@ -1204,7 +1204,7 @@ pub async fn cloud_delete_notifications(
         |access| {
             Ok(state
                 .request(reqwest::Method::DELETE, NOTIFICATIONS, access)?
-                .query(&[filter.clone()]))
+                .query(std::slice::from_ref(&filter)))
         },
         64 * 1024,
     )

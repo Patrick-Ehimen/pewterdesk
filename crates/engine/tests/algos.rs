@@ -611,7 +611,7 @@ async fn a_swarm_spreads_its_orders_and_finishes_when_they_fill() {
         .unwrap();
     until(&host, &view.id, |v| v.open_orders == 3).await;
     let mut prices: Vec<Decimal> = host.sim.orders().iter().filter_map(|o| o.price).collect();
-    prices.sort_by(|a, b| b.0.cmp(&a.0));
+    prices.sort_by_key(|p| std::cmp::Reverse(p.0));
     assert_eq!(prices, [d("100"), d("99.5"), d("99")]);
     // The price falls through all three.
     for _ in 0..3 {
