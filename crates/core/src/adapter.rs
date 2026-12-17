@@ -51,7 +51,9 @@ pub enum VenueError {
 ///
 /// Read-only methods need no key, so market data and account views work before
 /// a trade-only key has been set up.
-#[async_trait]
+// A browser's futures stay on its one thread, so they aren't `Send`.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 pub trait ExchangeAdapter: Send + Sync {
     fn venue(&self) -> VenueId;
 
