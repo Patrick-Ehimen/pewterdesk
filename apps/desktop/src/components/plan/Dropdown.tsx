@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -24,7 +25,11 @@ import { LuCheck, LuChevronDown } from "react-icons/lu";
 export interface Option<T> {
   value: T;
   label: ReactNode;
+  /** A label hue (as tags have): a dot in the list, and the field's colour when picked. */
+  hue?: number;
 }
+
+const hueVar = (hue: number) => ({ "--tag-h": hue }) as CSSProperties;
 
 /** Where the list goes: under its field, or over it where there's no room below. */
 function useMenuPlace(
@@ -119,11 +124,13 @@ function OptionRow({
   multi,
   onPick,
   onHover,
+  hue,
   children,
 }: {
   selected: boolean;
   active: boolean;
   multi?: boolean;
+  hue?: number;
   onPick: () => void;
   onHover: () => void;
   children: ReactNode;
@@ -155,6 +162,7 @@ function OptionRow({
           {selected && <LuCheck size={11} strokeWidth={3} aria-hidden />}
         </span>
       )}
+      {hue !== undefined && <span className="jb-menu-dot" style={hueVar(hue)} aria-hidden />}
       <span className="jb-menu-text">{children}</span>
       {!multi && selected && <LuCheck size={13} className="jb-menu-tick" aria-hidden />}
     </div>
@@ -247,6 +255,7 @@ export function Dropdown<T extends string | number>({
   const close = useCallback(() => setOpen(false), []);
   useOutside(open, [button, menu], close);
   const at = options.findIndex((o) => o.value === value);
+  const hue = options[at]?.hue;
   const show = (next: boolean) => {
     setOpen(next);
     if (next) setActive(at);
@@ -262,6 +271,8 @@ export function Dropdown<T extends string | number>({
         ref={button}
         type="button"
         className={`${LOOK_CLASS[look]}${className ? ` ${className}` : ""}`}
+        data-hue={hue === undefined ? undefined : ""}
+        style={hue === undefined ? undefined : hueVar(hue)}
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -294,6 +305,7 @@ export function Dropdown<T extends string | number>({
             key={String(o.value)}
             selected={i === at}
             active={i === active}
+            hue={o.hue}
             onPick={() => pick(i)}
             onHover={() => setActive(i)}
           >

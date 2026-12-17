@@ -2442,3 +2442,48 @@ button.jb-libfig:hover:not(:disabled) {
 .jb-dd.jb-switch[aria-expanded="true"] {
   border-color: var(--pd-brass);
 }
+
+/* ---------- Label hues on the playbook's picks, filters and menus ----------
+   (status, style, direction: each its own hue, as tags are - BRAND.md's
+   journal-tag exception; the hue arrives as `--tag-h`) */
+
+.jb-pick[data-hue],
+.jb-menu-dot,
+.jb-fitem[data-hue] {
+  --tag: oklch(
+    from var(--pd-brass) clamp(0.38, calc(l + sin(var(--tag-h) * 1deg) * 0.09), 0.9) max(c, 0.07)
+      calc(h + (var(--tag-h) - 220) * 0.32)
+  );
+}
+.jb-pick[data-hue] {
+  background: color-mix(in oklab, var(--tag) 14%, transparent);
+  border-color: color-mix(in oklab, var(--tag) 45%, transparent);
+  color: var(--tag);
+}
+.jb-menu-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tag);
+}
+.jb-flabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.jb-fdot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--pd-border-strong);
+}
+.jb-fitem[data-hue] .jb-fdot {
+  border: 0;
+  background: var(--tag);
+}
+.jb-fitem[data-hue]:has(:checked) .jb-flabel {
+  color: var(--tag);
+}

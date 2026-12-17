@@ -55,12 +55,15 @@ import { MarketPicker } from "./MarketPicker";
 import type { PlanContext } from "./PlanPage";
 import {
   ConfirmButton,
+  DIRECTION_HUES,
   LinesEditor,
   NumberInput,
   pct,
   RText,
   Segment,
   Sparkline,
+  STATUS_HUES,
+  STYLE_HUES,
   StatusPill,
   TagEditor,
   TextArea,
@@ -639,6 +642,7 @@ function Head({
               ...PLAYBOOK_STYLES.map((st) => ({
                 value: st as Playbook["style"],
                 label: t(`plan.b.pbStyle.${st}` as const),
+                hue: STYLE_HUES[st],
               })),
             ]}
             onChange={(v) => set("style", v)}
@@ -647,7 +651,11 @@ function Head({
             look="pick"
             label={t("plan.pb.direction")}
             value={draft.direction}
-            options={DIRECTIONS.map((d) => ({ value: d, label: t(`plan.dir.${d}` as const) }))}
+            options={DIRECTIONS.map((d) => ({
+              value: d,
+              label: t(`plan.dir.${d}` as const),
+              hue: DIRECTION_HUES[d],
+            }))}
             onChange={(v) => set("direction", v)}
           />
           <Dropdown
@@ -657,6 +665,7 @@ function Head({
             options={PLAYBOOK_STATUSES.map((st) => ({
               value: st,
               label: t(`plan.pb.status.${st}` as const),
+              hue: STATUS_HUES[st],
             }))}
             onChange={(v) => set("status", v)}
           />

@@ -44,12 +44,16 @@ import { duplicateOf, PlaybookBuilder } from "./PlaybookBuilder";
 import {
   Blank,
   Card,
+  DIRECTION_HUES,
   formatR,
+  hueOf,
   PageHead,
   pct,
   RText,
   Segment,
   Sparkline,
+  STATUS_HUES,
+  STYLE_HUES,
   StatusPill,
   useKept,
 } from "./parts";
@@ -230,8 +234,12 @@ function TemplatePicker({
             <strong>{playbookTemplateName(x.id)}</strong>
             <span className="jb-muted">{playbookTemplateDesc(x.id)}</span>
             <span className="jb-pbtpl-tags">
-              <span className="jr-pill">{t(`plan.b.pbStyle.${x.style}` as const)}</span>
-              <span className="jr-pill">{t(`plan.dir.${x.direction}` as const)}</span>
+              <span className="jr-pill jr-hued" style={hueOf(STYLE_HUES[x.style] ?? 235)}>
+                {t(`plan.b.pbStyle.${x.style}` as const)}
+              </span>
+              <span className="jr-pill jr-hued" style={hueOf(DIRECTION_HUES[x.direction])}>
+                {t(`plan.dir.${x.direction}` as const)}
+              </span>
               <span className="jr-pill">{x.timeframe}</span>
             </span>
           </button>
@@ -389,6 +397,7 @@ function Library({
                 label: t(`plan.pb.status.${s}` as const),
                 n: count((r) => r.p.status === s),
                 on: filters.status.includes(s),
+                hue: STATUS_HUES[s],
               }))}
               onToggle={(v) => toggle("status", v as PlaybookStatus)}
             />
@@ -399,6 +408,7 @@ function Library({
                 label: s === "none" ? t("plan.b.noStyle") : t(`plan.b.pbStyle.${s}` as const),
                 n: count((r) => (r.p.style || "none") === s),
                 on: filters.style.includes(s),
+                hue: s === "none" ? undefined : STYLE_HUES[s],
               }))}
               onToggle={(v) => toggle("style", v)}
             />
@@ -519,21 +529,30 @@ function FilterGroup({
   onToggle,
 }: {
   label: string;
-  items: { value: string; label: string; n: number; on: boolean }[];
+  items: { value: string; label: string; n: number; on: boolean; hue?: number }[];
   onToggle: (v: string) => void;
 }) {
   return (
     <fieldset className="jb-fgroup">
       <legend className="jb-label">{label}</legend>
       {items.map((i) => (
-        <label key={i.value} className="jb-fitem" data-empty={i.n === 0 || undefined}>
+        <label
+          key={i.value}
+          className="jb-fitem"
+          data-empty={i.n === 0 || undefined}
+          data-hue={i.hue === undefined ? undefined : ""}
+          style={i.hue === undefined ? undefined : hueOf(i.hue)}
+        >
           <input
             type="checkbox"
             className="jb-checkbox"
             checked={i.on}
             onChange={() => onToggle(i.value)}
           />
-          <span>{i.label}</span>
+          <span className="jb-flabel">
+            <span className="jb-fdot" aria-hidden />
+            {i.label}
+          </span>
           <span className="pd-num jb-muted">{i.n}</span>
         </label>
       ))}

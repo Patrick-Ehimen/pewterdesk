@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -119,6 +120,19 @@ export const tagStyle = (text: string) => ({ "--tag-h": tagHue(text) }) as CSSPr
 export const WEEKDAY_HUES = [205, 235, 265, 295, 325, 355, 185] as const;
 /** A playbook's status, each a hue of its own (labels, as tags are). */
 export const STATUS_HUES = { draft: 85, testing: 235, active: 185, retired: 355 } as const;
+/** A playbook's style, each a hue of its own; no style stays pewter. */
+export const STYLE_HUES: Record<string, number> = {
+  pullback: 205,
+  breakout: 95,
+  reversal: 325,
+  range: 265,
+  momentum: 185,
+  liquidity: 295,
+  funding: 235,
+  event: 355,
+};
+/** A playbook's direction, each a hue of its own (never the market's green or red). */
+export const DIRECTION_HUES = { long: 265, short: 325, both: 205 } as const;
 
 /** The trading plan's headings, each a soft, cool hue of its own. */
 export const PLAN_HUES = {
@@ -1065,6 +1079,8 @@ export function TagEditor({
   label: string;
 }) {
   const [draft, setDraft] = useState("");
+  // Each tag on the list a hue of its own, while there are hues to go round.
+  const hues = useMemo(() => distinctHues(tags), [tags]);
   const add = (tag: string) => {
     const clean = tag.trim().slice(0, 60);
     if (clean && !tags.includes(clean)) onChange([...tags, clean]);
@@ -1073,7 +1089,13 @@ export function TagEditor({
   return (
     <div className="jr-chips">
       {tags.map((tag) => (
-        <span key={tag} className="jr-chip" data-static data-hue style={tagStyle(tag)}>
+        <span
+          key={tag}
+          className="jr-chip"
+          data-static
+          data-hue
+          style={hueOf(hues.get(tag) ?? tagHue(tag))}
+        >
           {tag}
           <button
             type="button"
