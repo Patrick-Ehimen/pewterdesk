@@ -9,16 +9,12 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use pewterdesk_core::VenueError;
+use pewterdesk_net::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
+use pewterdesk_net::{Message, Socket};
 use serde_json::{json, Value};
-use tokio::net::TcpStream;
 use tokio::sync::mpsc::{self, error::TrySendError};
-use tokio::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::wire::WsMessage;
-
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// The venue closes connections that are silent for 60s, and answers each
 /// ping with a pong, which is how a dead connection shows itself.
@@ -62,7 +58,7 @@ where
     let mut socket = connect(url, &subscriptions).await?;
     let (tx, rx) = mpsc::channel(BUFFER);
 
-    tokio::spawn(async move {
+    pewterdesk_net::spawn(async move {
         let mut backoff = BACKOFF_MIN;
         loop {
             match run(&mut socket, &tx, &mut on_message).await {

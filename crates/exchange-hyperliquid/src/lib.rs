@@ -27,7 +27,7 @@ mod ws;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use pewterdesk_core::{
@@ -37,10 +37,12 @@ use pewterdesk_core::{
     OrderRequest, OrderStatus, OrderType, PositionProtection, PriceSource, Trade, TradeSettings,
     TradingAccount, VenueError, VenueId,
 };
+use pewterdesk_net::clock::{Instant, SystemTime, UNIX_EPOCH};
+use pewterdesk_net::time::MissedTickBehavior;
+use pewterdesk_net::{http_client, Dispatch, Redirects};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Semaphore};
-use tokio::time::MissedTickBehavior;
 
 use constants::Endpoints;
 use stats::{DayRange, HOUR_MS};
@@ -181,7 +183,7 @@ async fn post_info<T: DeserializeOwned>(
     let response = http
         .post(format!("{}/info", endpoints.rest))
         .json(&request)
-        .send()
+        .dispatch()
         .await
         .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
 
@@ -203,16 +205,9 @@ impl HyperliquidAdapter {
     /// Talks only to `endpoints`, which are fixed in [`constants`] - never a
     /// URL supplied by a caller.
     pub fn new(endpoints: &'static Endpoints) -> Result<Self, VenueError> {
-        let http = reqwest::Client::builder()
-            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .build()
+        let http = http_client(REQUEST_TIMEOUT, Redirects::Follow)
             .map_err(|e| VenueError::Network(e.to_string()))?;
-        let assets = reqwest::Client::builder()
-            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
+        let assets = http_client(REQUEST_TIMEOUT, Redirects::Refuse)
             .map_err(|e| VenueError::Network(e.to_string()))?;
         Ok(Self {
             http,
@@ -287,7 +282,7 @@ impl HyperliquidAdapter {
                 "vaultAddress": null,
                 "expiresAfter": expires_after,
             }))
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
@@ -306,7 +301,7 @@ impl HyperliquidAdapter {
         let response = self
             .assets
             .get(format!("{}/coins/{name}.svg", self.endpoints.assets))
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
@@ -399,7 +394,7 @@ impl HyperliquidAdapter {
                 "nonce": approval.nonce,
                 "signature": signature.to_json(),
             }))
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
@@ -467,7 +462,8 @@ fn validate_address(address: &str) -> Result<(), VenueError> {
     }
 }
 
-#[async_trait]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 impl ExchangeAdapter for HyperliquidAdapter {
     fn venue(&self) -> VenueId {
         VenueId::Hyperliquid
@@ -653,7 +649,7 @@ impl ExchangeAdapter for HyperliquidAdapter {
         .await?;
 
         let (tx, rx) = mpsc::channel(16);
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             if tx.send(history).await.is_err() {
                 return;
             }
@@ -723,9 +719,9 @@ impl ExchangeAdapter for HyperliquidAdapter {
         };
 
         let (tx, rx) = mpsc::channel(4);
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             let mut builder = Vec::new();
-            let mut poll = tokio::time::interval(SUMMARY_POLL);
+            let mut poll = pewterdesk_net::time::interval(SUMMARY_POLL);
             poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
             poll.tick().await; // The first tick is immediate; `main` is fresh.
             let mut refreshed_at: Option<Instant> = None;
@@ -774,12 +770,12 @@ impl ExchangeAdapter for HyperliquidAdapter {
         let mut order = markets_by_volume(&http, endpoints).await?;
 
         let (tx, rx) = mpsc::channel(8);
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 for coin in &order {
                     tokio::select! {
                         _ = tx.closed() => return,
-                        _ = tokio::time::sleep(HISTORY_PACE) => {}
+                        _ = pewterdesk_net::time::sleep(HISTORY_PACE) => {}
                     }
                     let now = now_ms();
                     let candles: Result<Vec<wire::Candle>, _> = post_info(
