@@ -1850,6 +1850,9 @@ export const en = {
 
   // Errors
   "error.noTauri": "Venue data needs the desktop app - run `make dev`, not `make dev-ui`.",
+  "error.notOnWeb": "Not available in the web terminal yet.",
+  "web.noAccounts":
+    "The web terminal has market data and paper trading (on Hyperliquid and Aster). To connect an account, use the desktop app.",
   "error.failed": "The venue call failed.",
   "error.unsupported": "Not supported: {detail}",
   "error.invalidRequest": "Invalid request: {detail}",

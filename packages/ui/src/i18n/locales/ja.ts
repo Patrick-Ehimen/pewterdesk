@@ -1887,6 +1887,9 @@ export const messages: Messages = {
 
   "error.noTauri":
     "取引所のデータにはデスクトップアプリが必要です - `make dev-ui` ではなく `make dev` を実行してください。",
+  "error.notOnWeb": "ウェブ版ではまだ利用できません。",
+  "web.noAccounts":
+    "ウェブ版では市場データとペーパートレード（HyperliquidとAster）を利用できます。口座の接続にはデスクトップアプリをご利用ください。",
   "error.failed": "取引所へのリクエストに失敗しました。",
   "error.unsupported": "未対応：{detail}",
   "error.invalidRequest": "無効なリクエスト：{detail}",

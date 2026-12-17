@@ -1823,6 +1823,9 @@ export const messages: Messages = {
   "wallet.footer": "Pewterdesk 永远不会看到你的助记词。连接直接从本设备发往各交易所。",
 
   "error.noTauri": "交易所数据需要桌面应用--请运行 `make dev`，而不是 `make dev-ui`。",
+  "error.notOnWeb": "网页版暂不支持此功能。",
+  "web.noAccounts":
+    "网页版提供行情数据和模拟交易（Hyperliquid 和 Aster）。如需连接账户，请使用桌面应用。",
   "error.failed": "交易所请求失败。",
   "error.unsupported": "不支持：{detail}",
   "error.invalidRequest": "无效请求：{detail}",
