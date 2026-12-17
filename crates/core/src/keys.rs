@@ -21,7 +21,9 @@ pub enum KeyError {
     Backend(&'static str),
 }
 
-#[async_trait]
+// A browser's futures stay on its one thread, so they aren't `Send`.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 pub trait KeySource: Send + Sync {
     /// The trade-only key stored under `account`. It is zeroed when dropped,
     /// so hold it only for the signing call that needs it.
