@@ -151,6 +151,7 @@ apps/desktop/src-tauri/target
 apps/desktop/dist
 .DS_Store
 /target/
+apps/terminal/src/engine/pkg/
 text.txt
 design/
 script/
