@@ -32,7 +32,7 @@ mod ws;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use pewterdesk_core::{
@@ -42,6 +42,8 @@ use pewterdesk_core::{
     OrderRequest, OrderStatus, OrderType, PositionProtection, PriceSource, Side, Trade,
     TradeSettings, TradingAccount, VenueError, VenueId,
 };
+use pewterdesk_net::clock::{Instant, SystemTime, UNIX_EPOCH};
+use pewterdesk_net::{http_client, Dispatch, Redirects};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{mpsc, Semaphore};
@@ -161,7 +163,7 @@ impl Rest {
             .http
             .get(format!("{}{path}", self.base))
             .query(query)
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
 
@@ -207,7 +209,7 @@ impl Rest {
         let response = self
             .http
             .request(method, format!("{}{path}?{query}", self.base))
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
@@ -398,7 +400,7 @@ fn by_volume(live: &HashSet<String>, tickers: &[Ticker]) -> Vec<String> {
 /// seed before any stream update.
 fn with_first<T: Send + 'static>(first: T, mut live: mpsc::Receiver<T>) -> mpsc::Receiver<T> {
     let (tx, rx) = mpsc::channel(16);
-    tokio::spawn(async move {
+    pewterdesk_net::spawn(async move {
         if tx.send(first).await.is_err() {
             return;
         }
@@ -443,16 +445,9 @@ impl AsterAdapter {
     /// Talks only to `endpoints`, which are fixed in [`constants`] - never a
     /// URL supplied by a caller.
     pub fn new(endpoints: &'static Endpoints) -> Result<Self, VenueError> {
-        let http = reqwest::Client::builder()
-            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .build()
+        let http = http_client(REQUEST_TIMEOUT, Redirects::Follow)
             .map_err(|e| VenueError::Network(e.to_string()))?;
-        let assets = reqwest::Client::builder()
-            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
+        let assets = http_client(REQUEST_TIMEOUT, Redirects::Refuse)
             .map_err(|e| VenueError::Network(e.to_string()))?;
         Ok(Self {
             rest: Rest {
@@ -491,7 +486,7 @@ impl AsterAdapter {
                 self.rest.base
             ))
             .form(&approval.form(signature))
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
@@ -566,7 +561,7 @@ impl AsterAdapter {
             .assets
             .post(format!("{}{LOGO_LIST_PATH}", self.endpoints.web))
             .json(&serde_json::json!({}))
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         if !response.status().is_success() {
@@ -593,7 +588,7 @@ impl AsterAdapter {
         let response = self
             .assets
             .get(url)
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         let status = response.status();
@@ -619,7 +614,8 @@ impl AsterAdapter {
 
 const NO_ACCOUNT_DATA: &str = "Aster account data (no key store is set up)";
 
-#[async_trait]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 impl ExchangeAdapter for AsterAdapter {
     fn venue(&self) -> VenueId {
         VenueId::Aster
@@ -759,9 +755,9 @@ impl ExchangeAdapter for AsterAdapter {
             let weak = Arc::downgrade(&open_interest);
             let rest = self.rest.clone();
             let market = market.to_owned();
-            tokio::spawn(async move {
+            pewterdesk_net::spawn(async move {
                 loop {
-                    tokio::time::sleep(STATS_OI_POLL).await;
+                    pewterdesk_net::time::sleep(STATS_OI_POLL).await;
                     let Some(shared) = weak.upgrade() else { return };
                     drop(shared);
                     if let Ok(fresh) = rest.open_interest(&market).await {
@@ -881,11 +877,11 @@ impl ExchangeAdapter for AsterAdapter {
             let weak = Arc::downgrade(&open_interest);
             let rest = self.rest.clone();
             let order = order.clone();
-            tokio::spawn(async move {
+            pewterdesk_net::spawn(async move {
                 let mut pace = OI_PACE_FIRST;
                 loop {
                     for market in &order {
-                        tokio::time::sleep(pace).await;
+                        pewterdesk_net::time::sleep(pace).await;
                         if weak.strong_count() == 0 {
                             return;
                         }
@@ -944,12 +940,12 @@ impl ExchangeAdapter for AsterAdapter {
         let mut order = rest.markets_by_volume().await?;
 
         let (tx, rx) = mpsc::channel(8);
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 for market in &order {
                     tokio::select! {
                         _ = tx.closed() => return,
-                        _ = tokio::time::sleep(HISTORY_PACE) => {}
+                        _ = pewterdesk_net::time::sleep(HISTORY_PACE) => {}
                     }
                     let Ok(candles) = rest
                         .klines(market, CandleInterval::OneHour, HISTORY_HOURS, None)
@@ -1124,14 +1120,14 @@ impl ExchangeAdapter for AsterAdapter {
         let first = rest.account(keys.as_ref(), address).await?;
         let (tx, rx) = mpsc::channel(4);
         let address = address.to_owned();
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             if tx.send(first).await.is_err() {
                 return;
             }
             loop {
                 tokio::select! {
                     _ = tx.closed() => return,
-                    _ = tokio::time::sleep(ACCOUNT_EVERY) => {}
+                    _ = pewterdesk_net::time::sleep(ACCOUNT_EVERY) => {}
                 }
                 if let Ok(next) = rest.account(keys.as_ref(), &address).await {
                     if tx.send(next).await.is_err() {
