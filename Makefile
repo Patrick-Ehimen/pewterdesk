@@ -82,6 +82,10 @@ dev-cert: ## macOS: create the local signing certificate that stops dev keychain
 dev-ui: ## Run the desktop frontend in a browser only (no Rust, port 1420)
 	$(PNPM) --filter $(DESKTOP_PKG) run dev
 
+.PHONY: wasm
+wasm: ## Build the venue adapters as WebAssembly, for the web terminal
+	scripts/build-wasm.sh
+
 .PHONY: dev-web
 dev-web: ## Run the landing page (apps/web; the web terminal is deferred)
 	$(PNPM) --filter $(WEB_PKG) run dev

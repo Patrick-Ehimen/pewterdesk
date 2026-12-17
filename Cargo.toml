@@ -5,3 +5,12 @@ members = ["apps/cli", "apps/daemon", "apps/desktop/src-tauri", "crates/*"]
 [workspace.package]
 edition = "2021"
 rust-version = "1.88"
+
+# The web terminal's WebAssembly (scripts/build-wasm.sh): downloaded on every
+# first visit, so built for size.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "debuginfo"
