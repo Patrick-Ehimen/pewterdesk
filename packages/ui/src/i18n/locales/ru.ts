@@ -1907,6 +1907,9 @@ export const messages: Messages = {
 
   "error.noTauri":
     "Данные биржи доступны только в настольном приложении - запустите `make dev`, а не `make dev-ui`.",
+  "error.notOnWeb": "Пока недоступно в веб-терминале.",
+  "web.noAccounts":
+    "В веб-терминале есть рыночные данные и бумажная торговля (на Hyperliquid и Aster). Чтобы подключить счёт, используйте настольное приложение.",
   "error.failed": "Запрос к бирже не выполнен.",
   "error.unsupported": "Не поддерживается: {detail}",
   "error.invalidRequest": "Неверный запрос: {detail}",

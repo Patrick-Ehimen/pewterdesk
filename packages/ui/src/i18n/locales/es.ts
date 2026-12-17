@@ -1922,6 +1922,9 @@ export const messages: Messages = {
 
   "error.noTauri":
     "Los datos del exchange requieren la app de escritorio: ejecuta `make dev`, no `make dev-ui`.",
+  "error.notOnWeb": "Aún no disponible en la terminal web.",
+  "web.noAccounts":
+    "La terminal web ofrece datos de mercado y paper trading (en Hyperliquid y Aster). Para conectar una cuenta, usa la app de escritorio.",
   "error.failed": "La llamada al exchange falló.",
   "error.unsupported": "No compatible: {detail}",
   "error.invalidRequest": "Solicitud no válida: {detail}",

@@ -1912,6 +1912,9 @@ export const messages: Messages = {
 
   "error.noTauri":
     "Os dados da corretora exigem o app de desktop - execute `make dev`, não `make dev-ui`.",
+  "error.notOnWeb": "Ainda não disponível no terminal web.",
+  "web.noAccounts":
+    "O terminal web tem dados de mercado e paper trading (na Hyperliquid e na Aster). Para conectar uma conta, use o app de desktop.",
   "error.failed": "A chamada à corretora falhou.",
   "error.unsupported": "Não suportado: {detail}",
   "error.invalidRequest": "Solicitação inválida: {detail}",

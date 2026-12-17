@@ -1932,6 +1932,9 @@ export const messages: Messages = {
 
   "error.noTauri":
     "Les données de marché nécessitent l'application de bureau - lancez `make dev`, pas `make dev-ui`.",
+  "error.notOnWeb": "Pas encore disponible dans le terminal web.",
+  "web.noAccounts":
+    "Le terminal web propose les données de marché et le paper trading (sur Hyperliquid et Aster). Pour connecter un compte, utilisez l'application de bureau.",
   "error.failed": "L'appel à la plateforme a échoué.",
   "error.unsupported": "Non pris en charge : {detail}",
   "error.invalidRequest": "Requête invalide : {detail}",

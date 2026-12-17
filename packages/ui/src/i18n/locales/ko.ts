@@ -1875,6 +1875,9 @@ export const messages: Messages = {
 
   "error.noTauri":
     "거래소 데이터는 데스크톱 앱에서만 볼 수 있습니다 - `make dev-ui`가 아닌 `make dev`를 실행하세요.",
+  "error.notOnWeb": "웹 터미널에서는 아직 사용할 수 없습니다.",
+  "web.noAccounts":
+    "웹 터미널은 시장 데이터와 페이퍼 트레이딩(Hyperliquid, Aster)을 제공합니다. 계정을 연결하려면 데스크톱 앱을 사용하세요.",
   "error.failed": "거래소 요청이 실패했습니다.",
   "error.unsupported": "지원되지 않음: {detail}",
   "error.invalidRequest": "잘못된 요청: {detail}",
