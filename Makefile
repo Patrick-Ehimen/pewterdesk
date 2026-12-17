@@ -86,6 +86,10 @@ dev-ui: ## Run the desktop frontend in a browser only (no Rust, port 1420)
 wasm: ## Build the venue adapters as WebAssembly, for the web terminal
 	scripts/build-wasm.sh
 
+.PHONY: dev-terminal
+dev-terminal: wasm ## Run the web terminal (apps/terminal, port 5180)
+	$(PNPM) --filter @pewterdesk/terminal run dev
+
 .PHONY: dev-web
 dev-web: ## Run the landing page (apps/web; the web terminal is deferred)
 	$(PNPM) --filter $(WEB_PKG) run dev

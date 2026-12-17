@@ -1,0 +1,26 @@
+/* Linked from index.html, so it blocks the first paint: the desktop app's
+   background, and the note small screens get instead of the terminal. */
+@import "../../desktop/src/styles/boot.css";
+
+.small-screen {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  min-height: 100dvh;
+  padding: 32px;
+  color: var(--pd-text);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  text-align: center;
+}
+.small-screen h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.small-screen p {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--pd-text-muted);
+  line-height: 1.5;
+}
