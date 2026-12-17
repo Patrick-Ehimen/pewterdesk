@@ -164,7 +164,7 @@ export function TradingRulesPage({
               className="rules-tab"
               onClick={() => setPicked(keyOf(v.account))}
             >
-              {logo(v.account.venue, 20)}
+              <span className="rules-tab-logo">{logo(v.account.venue, 22)}</span>
               <span className="rules-tab-text">
                 <strong>{v.name || accountName(v.account)}</strong>
                 {v.name && v.name !== accountName(v.account) && (
@@ -211,7 +211,9 @@ export function TradingRulesPage({
       ) : (
         // Nothing set for this venue: no rules are shown, only the way to add them.
         <div className="rules-panel rules-connect">
-          {here ? logo(venue, 36) : <LuShield size={28} aria-hidden />}
+          <span className="rules-connect-icon" aria-hidden>
+            {here ? logo(venue, 36) : <LuShield size={30} />}
+          </span>
           <h2>
             {here
               ? t("rules.emptyTitle", { venue: venueLabel(venue) })

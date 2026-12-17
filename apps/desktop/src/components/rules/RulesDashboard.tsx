@@ -6,8 +6,30 @@ import {
   t,
   trendClass,
 } from "@pewterdesk/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { LuClock, LuLock, LuShield, LuTrash2 } from "react-icons/lu";
+import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type { IconType } from "react-icons";
+import {
+  LuActivity,
+  LuCalendarDays,
+  LuChartColumnIncreasing,
+  LuClock,
+  LuCrosshair,
+  LuFlame,
+  LuGauge,
+  LuHourglass,
+  LuLock,
+  LuNewspaper,
+  LuPencil,
+  LuReceipt,
+  LuRepeat,
+  LuScale,
+  LuShield,
+  LuShieldCheck,
+  LuSnowflake,
+  LuTrash2,
+  LuTrendingDown,
+  LuTrophy,
+} from "react-icons/lu";
 import {
   amounts,
   hasTarget,
@@ -18,16 +40,31 @@ import {
   WARN_AT,
 } from "../../lib/tradingRules";
 import { ChangeList, InfoTip } from "./explain";
-import { Badge, Bar, clockTime, money, span, type Tone, usedTone } from "./parts";
+import { Badge, Bar, clockTime, money, Ring, span, type Tone, usedTone } from "./parts";
 import { MAX_KIND_NAME, PRESET_NAME } from "./RulesEditor";
 
 const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
 /** "07:00" as the rules list shows it: "07". */
 const hour = (clock: string) => (clock.endsWith(":00") ? clock.slice(0, 2) : clock);
 
+/**
+ * An icon in a badge of its own label hue: a grade of the theme's accent, as
+ * the Plan page's labels are (`--hue`, see `.rules-icon`). Identity only.
+ */
+function Icon({ icon: Glyph, hue, size = 15 }: { icon: IconType; hue: number; size?: number }) {
+  return (
+    <span className="rules-icon" style={{ "--hue": hue } as CSSProperties} aria-hidden>
+      <Glyph size={size} />
+    </span>
+  );
+}
+
 /** One of the trader's rules: where it stands, its limit, and a bar. */
 function RuleRow({
   title,
+  icon,
+  hue,
+  tone,
   help,
   badge,
   value,
@@ -36,6 +73,11 @@ function RuleRow({
   note,
 }: {
   title: string;
+  icon: IconType;
+  /** The icon's label hue. */
+  hue: number;
+  /** How close it is to its limit, for the row's edge; unset while unknown. */
+  tone?: Tone;
   /** The "?" beside the name. */
   help?: MessageKey;
   badge?: ReactNode;
@@ -45,8 +87,9 @@ function RuleRow({
   note?: ReactNode;
 }) {
   return (
-    <div className="rules-rule">
+    <div className="rules-rule" data-tone={tone}>
       <div className="rules-rule-head">
+        <Icon icon={icon} hue={hue} size={14} />
         <strong className="rules-rule-title">
           {title}
           {help && <InfoTip label={title} help={help} />}
@@ -68,6 +111,8 @@ function RuleRow({
 /** One of the challenge's four numbers. */
 function ChallengeCard({
   label,
+  icon,
+  hue,
   share,
   value,
   limit,
@@ -75,6 +120,8 @@ function ChallengeCard({
   note,
 }: {
   label: string;
+  icon: IconType;
+  hue: number;
   share?: number;
   value: ReactNode;
   limit: ReactNode;
@@ -82,19 +129,20 @@ function ChallengeCard({
   note: ReactNode;
 }) {
   return (
-    <div className="rules-stat">
-      <div className="rules-stat-head">
-        <span>{label}</span>
-        {share !== undefined && (
-          <span className="pd-num rules-stat-share" data-tone={tone}>
-            {pct(Math.min(share, 1))}
-          </span>
-        )}
+    <div className="rules-stat" data-tone={tone} style={{ "--hue": hue } as CSSProperties}>
+      <div className="rules-stat-main">
+        <div className="rules-stat-text">
+          <div className="rules-stat-head">
+            <Icon icon={icon} hue={hue} size={13} />
+            <span>{label}</span>
+          </div>
+          <div className="rules-stat-value pd-num">{value}</div>
+          <div className="rules-stat-limit pd-num">
+            {t("rules.limit")} {limit}
+          </div>
+        </div>
+        <Ring label={label} share={share} tone={tone} />
       </div>
-      <div className="rules-stat-value pd-num">
-        {value} <small>/ {limit}</small>
-      </div>
-      <Bar label={label} share={share} tone={tone} />
       <p className="rules-stat-note">{note}</p>
     </div>
   );
@@ -157,6 +205,15 @@ function EquityChart({
       (p, i) => `${i ? "L" : "M"}${(x(p.at) * 100).toFixed(2)},${(y(p.equity) * 100).toFixed(2)}`,
     )
     .join("");
+  // The area under the line, down to the foot of the chart.
+  const area =
+    curve && curve.length > 1 && first && last
+      ? `${path}L${(x(last.at) * 100).toFixed(2)},100L${(x(first.at) * 100).toFixed(2)},100Z`
+      : undefined;
+  const fill = useId();
+  // Past the target, and under the account's floor: shaded bands.
+  const target = levels.find((l) => l.tone === "target");
+  const floor = levels.find((l) => l.tone === "max");
   const top = curve?.find((p) => p.equity === peak);
   // With one reading there's no line yet: where the equity is, as a dot and a label.
   const alone = curve?.length === 1 ? last : undefined;
@@ -179,6 +236,20 @@ function EquityChart({
   return (
     <div className="rules-chart">
       <div className="rules-chart-plot">
+        {target && (
+          <div
+            className="rules-chart-zone"
+            data-tone="target"
+            style={{ top: 0, height: `${Math.max(y(target.value), 0) * 100}%` }}
+          />
+        )}
+        {floor && (
+          <div
+            className="rules-chart-zone"
+            data-tone="max"
+            style={{ top: `${Math.min(y(floor.value), 1) * 100}%`, bottom: 0 }}
+          />
+        )}
         {levels.map((l) => (
           <div
             key={l.tone}
@@ -200,7 +271,14 @@ function EquityChart({
         {curve && curve.length > 1 ? (
           <>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-              <path d={path} />
+              <defs>
+                <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" className="rules-chart-fill-top" />
+                  <stop offset="100%" className="rules-chart-fill-end" />
+                </linearGradient>
+              </defs>
+              {area && <path className="rules-chart-area" d={area} fill={`url(#${fill})`} />}
+              <path className="rules-chart-path" d={path} />
             </svg>
             {last && (
               <span
@@ -211,7 +289,13 @@ function EquityChart({
             {top && peak !== undefined && (
               <span
                 className="rules-chart-peak pd-num"
-                style={{ left: `${x(top.at) * 100}%`, top: `${y(top.equity) * 100}%` }}
+                style={
+                  {
+                    left: `${x(top.at) * 100}%`,
+                    top: `${y(top.equity) * 100}%`,
+                    "--peak-x": x(top.at) < 0.12 ? 0 : x(top.at) > 0.88 ? 1 : 0.5,
+                  } as CSSProperties
+                }
               >
                 {t("rules.peak", { equity: formatNumber(peak, 0) })}
               </span>
@@ -393,9 +477,12 @@ export function RulesDashboard({
       {/* The trader's own limits */}
       <aside className="rules-panel rules-mine">
         <header className="rules-mine-head">
-          <LuShield size={18} aria-hidden />
+          <span className="rules-head-icon" aria-hidden>
+            <LuShield size={16} />
+          </span>
           <h2>{t("rules.yours")}</h2>
-          <button type="button" className="rules-button" onClick={onEdit}>
+          <button type="button" className="rules-button rules-edit" onClick={onEdit}>
+            <LuPencil size={13} aria-hidden />
             {t("rules.edit")}
           </button>
           <button
@@ -440,6 +527,9 @@ export function RulesDashboard({
           )}
           <RuleRow
             title={t("rules.dailyLoss")}
+            icon={LuTrendingDown}
+            hue={200}
+            tone={dayShare === undefined ? undefined : usedTone(dayShare)}
             help="rules.help.daily"
             badge={
               dayShare !== undefined && (
@@ -464,6 +554,9 @@ export function RulesDashboard({
           />
           <RuleRow
             title={t("rules.tradeLoss")}
+            icon={LuCrosshair}
+            hue={240}
+            tone={riskShare === undefined ? undefined : usedTone(riskShare)}
             help="rules.help.tradeLoss"
             badge={
               status &&
@@ -494,6 +587,9 @@ export function RulesDashboard({
           />
           <RuleRow
             title={t("rules.dash.position")}
+            icon={LuScale}
+            hue={270}
+            tone={sizeShare === undefined ? undefined : usedTone(sizeShare)}
             help="rules.help.position"
             badge={
               sizeShare !== undefined && (
@@ -515,6 +611,9 @@ export function RulesDashboard({
           />
           <RuleRow
             title={t("rules.dash.leverage")}
+            icon={LuGauge}
+            hue={300}
+            tone={leverageShare === undefined ? undefined : usedTone(leverageShare)}
             help="rules.help.leverage"
             badge={
               leverageShare !== undefined && (
@@ -545,6 +644,17 @@ export function RulesDashboard({
           />
           <RuleRow
             title={t("rules.tradesPerDay")}
+            icon={LuRepeat}
+            hue={330}
+            tone={
+              tradesLeft === undefined
+                ? undefined
+                : tradesLeft === 0
+                  ? "over"
+                  : tradesLeft <= 1
+                    ? "warn"
+                    : "ok"
+            }
             help="rules.help.tradesPerDay"
             badge={
               tradesLeft !== undefined && (
@@ -570,6 +680,8 @@ export function RulesDashboard({
           />
           <RuleRow
             title={t("rules.hours")}
+            icon={LuClock}
+            hue={170}
             help="rules.help.hours"
             badge={
               <Badge tone={hours.open ? "ok" : "muted"}>
@@ -588,6 +700,9 @@ export function RulesDashboard({
           {rules.news.on && (
             <RuleRow
               title={t("rules.news")}
+              icon={LuNewspaper}
+              hue={140}
+              tone={status?.news?.active ? "warn" : undefined}
               help="rules.help.news"
               badge={
                 status?.news?.active ? (
@@ -614,6 +729,9 @@ export function RulesDashboard({
           )}
           <RuleRow
             title={t("rules.coolOff")}
+            icon={LuSnowflake}
+            hue={360}
+            tone={cooling ? "warn" : undefined}
             help="rules.help.coolOff"
             badge={
               cooling ? (
@@ -638,7 +756,10 @@ export function RulesDashboard({
       {/* The challenge, and equity against its floors */}
       <section className="rules-panel rules-challenge">
         <header className="rules-challenge-head">
-          <div>
+          <span className="rules-hero-icon" aria-hidden>
+            {rules.preset === "own" ? <LuShieldCheck size={22} /> : <LuTrophy size={22} />}
+          </span>
+          <div className="rules-hero-text">
             <h1>
               {t(PRESET_NAME[rules.preset])}
               {status && (
@@ -658,7 +779,7 @@ export function RulesDashboard({
                 })}`}
             </p>
           </div>
-          <div className="rules-equity">
+          <div className="rules-equity" data-locked={locked ? true : undefined}>
             <span>{t("account.equity")}</span>
             <strong className="pd-num">
               {status ? money(status.equity) : equity !== undefined ? money(equity) : none}
@@ -669,6 +790,8 @@ export function RulesDashboard({
           {hasTarget(rules.preset) && challenge.targetPct > 0 && (
             <ChallengeCard
               label={`${t("rules.target")} · ${challenge.targetPct}%`}
+              icon={LuTrophy}
+              hue={250}
               share={profit === undefined ? undefined : Math.max(profit, 0) / (usd.target || 1)}
               tone="brass"
               value={profit === undefined ? none : formatSigned(profit)}
@@ -685,6 +808,8 @@ export function RulesDashboard({
           )}
           <ChallengeCard
             label={`${t("rules.dailyDrawdown")} · ${challenge.dailyPct}%`}
+            icon={LuTrendingDown}
+            hue={200}
             share={dayShare}
             tone={usedTone(dayShare ?? 0)}
             value={status ? formatSigned(Math.min(status.dayPnl, 0)) : none}
@@ -700,6 +825,8 @@ export function RulesDashboard({
           />
           <ChallengeCard
             label={maxLabel}
+            icon={LuShieldCheck}
+            hue={300}
             share={fallShare}
             tone={usedTone(fallShare ?? 0)}
             value={fall === undefined ? none : formatSigned(-fall)}
@@ -721,6 +848,8 @@ export function RulesDashboard({
           {hasTarget(rules.preset) && (challenge.minDays > 0 || challenge.maxDays > 0) && (
             <ChallengeCard
               label={t("rules.tradingDays")}
+              icon={LuCalendarDays}
+              hue={340}
               share={
                 status && challenge.minDays > 0 ? status.tradingDays / challenge.minDays : undefined
               }
@@ -772,6 +901,9 @@ export function RulesDashboard({
       <div className="rules-side">
         <section className="rules-panel">
           <header className="rules-side-head">
+            <span className="rules-head-icon" aria-hidden>
+              <LuActivity size={16} />
+            </span>
             <h2>{t("rules.tilt")}</h2>
             {status && (
               <Badge tone={firing.some(Boolean) ? "warn" : "ok"}>
@@ -779,8 +911,9 @@ export function RulesDashboard({
               </Badge>
             )}
           </header>
-          <div className="rules-signal">
+          <div className="rules-signal" data-firing={firing[0] || undefined}>
             <div className="rules-signal-head">
+              <Icon icon={LuFlame} hue={200} />
               <strong>{t("rules.revenge")}</strong>
               {firing[0] && status?.revenge ? (
                 <Badge tone="warn">{t("rules.countToday", { count: status.revenge.count })}</Badge>
@@ -797,8 +930,9 @@ export function RulesDashboard({
                 : t("rules.revengeRule", { minutes: tilt.revenge.minutes })}
             </p>
           </div>
-          <div className="rules-signal">
+          <div className="rules-signal" data-firing={firing[1] || undefined}>
             <div className="rules-signal-head">
+              <Icon icon={LuChartColumnIncreasing} hue={270} />
               <strong>{t("rules.sizeCreep")}</strong>
               {tilt.sizeCreep.on && creep !== undefined ? (
                 <Badge tone={firing[1] ? "warn" : "ok"}>{creep.toFixed(1)}×</Badge>
@@ -829,8 +963,9 @@ export function RulesDashboard({
               </div>
             )}
           </div>
-          <div className="rules-signal">
+          <div className="rules-signal" data-firing={firing[2] || undefined}>
             <div className="rules-signal-head">
+              <Icon icon={LuHourglass} hue={330} />
               <strong>{t("rules.overtrading")}</strong>
               {tilt.overtrading.on && pace !== undefined ? (
                 <Badge tone={firing[2] ? "warn" : "ok"}>
@@ -868,6 +1003,9 @@ export function RulesDashboard({
 
         <section className="rules-panel rules-day">
           <header className="rules-side-head">
+            <span className="rules-head-icon" aria-hidden>
+              <LuReceipt size={16} />
+            </span>
             <h2>{t("rules.today")}</h2>
             {status && (
               <span className={`pd-num ${trendClass(status.dayPnl)}`}>
@@ -878,10 +1016,12 @@ export function RulesDashboard({
           {status && status.trades.length > 0 ? (
             <ul className="rules-trades">
               {status.trades.map((trade) => (
-                <li key={`${trade.at}:${trade.market}:${trade.tag ?? ""}`}>
+                <li key={`${trade.at}:${trade.market}:${trade.tag ?? ""}`} data-side={trade.side}>
                   <time className="pd-num">{time.format(trade.at)}</time>
                   <strong>{coinOf(trade.market)}</strong>
-                  <span className={trade.side === "long" ? "pd-up" : "pd-down"}>
+                  <span
+                    className={`rules-side-pill ${trade.side === "long" ? "pd-up" : "pd-down"}`}
+                  >
                     {t(trade.side === "long" ? "side.long" : "side.short")}
                   </span>
                   {trade.tag && (

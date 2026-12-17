@@ -18,6 +18,7 @@ export type Tone = "ok" | "warn" | "over" | "info" | "brass" | "muted";
 export function Badge({ tone = "muted", children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span className="rules-badge" data-tone={tone}>
+      <i aria-hidden />
       {children}
     </span>
   );
@@ -49,6 +50,53 @@ export function Bar({
     >
       <span className="rules-bar-fill" style={{ width: `${filled * 100}%` }} />
       {tick !== undefined && <span className="rules-bar-tick" style={{ left: `${tick * 100}%` }} />}
+    </div>
+  );
+}
+
+/**
+ * How much of something is used, as a ring with the share in its middle: the
+ * challenge's cards. Unset draws the empty ring and a dash.
+ */
+export function Ring({
+  label,
+  share,
+  tone = "ok",
+  size = 64,
+}: {
+  label: string;
+  share?: number;
+  tone?: Tone;
+  size?: number;
+}) {
+  const filled = Math.min(Math.max(share ?? 0, 0), 1);
+  // A circle of circumference 100, so the dash is the share in percent.
+  const r = 100 / (2 * Math.PI);
+  return (
+    <div
+      className="rules-ring"
+      data-tone={tone}
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(filled * 100)}
+      style={{ width: size, height: size }}
+    >
+      <svg viewBox="0 0 40 40" aria-hidden>
+        <circle className="rules-ring-track" cx="20" cy="20" r={r} />
+        <circle
+          className="rules-ring-fill"
+          cx="20"
+          cy="20"
+          r={r}
+          strokeDasharray={`${filled * 100} 100`}
+        />
+      </svg>
+      <span className="pd-num">
+        {share === undefined ? "–" : Math.round(Math.min(share, 9.99) * 100)}
+        {share !== undefined && <small>%</small>}
+      </span>
     </div>
   );
 }

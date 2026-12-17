@@ -51,6 +51,11 @@ thing that matters, and green and red belong to the market.
   So do the AI page's starter questions (`SUGGESTION_HUES` in
   `components/pages/AiPage.tsx`): each chip's icon a hue in turn, at
   `--pd-tag-l` / `--pd-tag-c`. Labels only; the chip itself stays neutral.
+  So does the Trading rules page (`styles/rules.css`): each rule, challenge
+  card, tilt signal and editor section has an icon in a grade of the theme's
+  accent, as the Plan page's labels are (`--hue`). Identity only: how close
+  a limit is to its cap fills its bar, ring and row edge in green, the
+  warning colour or red, as before.
   The AI page's altcoin index bar (`.ai-alt-bar` in `styles/ai.css`) is a
   scale of four seasons in colours of its own, after CMC's: orange for
   Bitcoin's, through peach and lavender, to blue for the altcoins'. A scale,

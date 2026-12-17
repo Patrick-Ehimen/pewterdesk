@@ -1,6 +1,19 @@
 import { dateFormat, type MessageKey, Select, Switch, t } from "@pewterdesk/ui";
-import { type ReactNode, useMemo, useState } from "react";
-import { LuClock, LuLock, LuShieldCheck } from "react-icons/lu";
+import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
+import type { IconType } from "react-icons";
+import {
+  LuActivity,
+  LuClock,
+  LuLock,
+  LuScale,
+  LuShieldCheck,
+  LuSlidersHorizontal,
+  LuTrendingDown,
+  LuTrophy,
+  LuUser,
+  LuWallet,
+  LuZap,
+} from "react-icons/lu";
 import {
   amounts,
   BREACH_ACTIONS,
@@ -56,13 +69,41 @@ const BREACH_NAME: Record<BreachAction, MessageKey> = {
   lock: "rules.breach.lock",
 };
 
-/** A group of rows under a heading that says what they're for. */
-function Group({ title, desc, children }: { title: string; desc: string; children: ReactNode }) {
+/** Each preset's mark on its card. */
+const PRESET_ICON: Record<Preset, IconType> = {
+  classic: LuTrophy,
+  oneStep: LuZap,
+  instant: LuWallet,
+  own: LuUser,
+};
+
+/**
+ * A group of rows under a heading that says what they're for, with an icon in
+ * a label hue of its own (see `.rules-icon`).
+ */
+function Group({
+  title,
+  desc,
+  icon: Glyph,
+  hue,
+  children,
+}: {
+  title: string;
+  desc: string;
+  icon: IconType;
+  hue: number;
+  children: ReactNode;
+}) {
   return (
     <section className="rules-group">
       <header className="rules-group-head">
-        <h3>{title}</h3>
-        <p>{desc}</p>
+        <span className="rules-icon" style={{ "--hue": hue } as CSSProperties} aria-hidden>
+          <Glyph size={15} />
+        </span>
+        <div>
+          <h3>{title}</h3>
+          <p>{desc}</p>
+        </div>
       </header>
       {children}
     </section>
@@ -223,6 +264,12 @@ export function RulesEditor({
                 onClick={() => setDraft(withPreset(draft, preset))}
               >
                 <span className="rules-preset-head">
+                  <span className="rules-preset-icon" aria-hidden>
+                    {(() => {
+                      const Glyph = PRESET_ICON[preset];
+                      return <Glyph size={15} />;
+                    })()}
+                  </span>
                   <strong>{t(PRESET_NAME[preset])}</strong>
                   {draft.preset === preset && (
                     <span className="rules-badge" data-tone="brass">
@@ -256,6 +303,9 @@ export function RulesEditor({
 
       <section className="rules-panel rules-form">
         <header className="rules-form-head">
+          <span className="rules-head-icon" style={{ "--hue": 250 } as CSSProperties} aria-hidden>
+            <LuSlidersHorizontal size={16} />
+          </span>
           <h1>{t("rules.title", { preset: t(PRESET_NAME[draft.preset]) })}</h1>
           <span className="rules-on">
             {t("rules.label.on")}
@@ -265,7 +315,12 @@ export function RulesEditor({
         </header>
 
         <div className="rules-form-body">
-          <Group title={t("rules.group.account")} desc={t("rules.group.accountDesc")}>
+          <Group
+            title={t("rules.group.account")}
+            desc={t("rules.group.accountDesc")}
+            icon={LuWallet}
+            hue={200}
+          >
             <Row label={t("rules.account")} help="rules.help.account">
               <span className="rules-static">
                 {logo}
@@ -310,7 +365,12 @@ export function RulesEditor({
           </Group>
 
           {hasTarget(draft.preset) && (
-            <Group title={t("rules.group.challenge")} desc={t("rules.group.challengeDesc")}>
+            <Group
+              title={t("rules.group.challenge")}
+              desc={t("rules.group.challengeDesc")}
+              icon={LuTrophy}
+              hue={250}
+            >
               <Row
                 label={t("rules.target")}
                 help="rules.help.target"
@@ -351,7 +411,12 @@ export function RulesEditor({
             </Group>
           )}
 
-          <Group title={t("rules.group.losses")} desc={t("rules.group.lossesDesc")}>
+          <Group
+            title={t("rules.group.losses")}
+            desc={t("rules.group.lossesDesc")}
+            icon={LuTrendingDown}
+            hue={290}
+          >
             <Row
               label={t("rules.dailyDrawdown")}
               help="rules.help.daily"
@@ -415,7 +480,12 @@ export function RulesEditor({
             </Row>
           </Group>
 
-          <Group title={t("rules.group.size")} desc={t("rules.group.sizeDesc")}>
+          <Group
+            title={t("rules.group.size")}
+            desc={t("rules.group.sizeDesc")}
+            icon={LuScale}
+            hue={330}
+          >
             <Row
               label={t("rules.tradeLoss")}
               help="rules.help.tradeLoss"
@@ -495,7 +565,12 @@ export function RulesEditor({
             </Row>
           </Group>
 
-          <Group title={t("rules.group.when")} desc={t("rules.group.whenDesc")}>
+          <Group
+            title={t("rules.group.when")}
+            desc={t("rules.group.whenDesc")}
+            icon={LuClock}
+            hue={170}
+          >
             <Row
               label={t("rules.hours")}
               help="rules.help.hours"
@@ -599,7 +674,12 @@ export function RulesEditor({
             </Row>
           </Group>
 
-          <Group title={t("rules.group.tilt")} desc={t("rules.group.tiltDesc")}>
+          <Group
+            title={t("rules.group.tilt")}
+            desc={t("rules.group.tiltDesc")}
+            icon={LuActivity}
+            hue={140}
+          >
             <Row
               label={t("rules.revenge")}
               help="rules.help.revenge"
