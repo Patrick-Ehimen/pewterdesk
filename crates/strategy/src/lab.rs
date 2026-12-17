@@ -125,7 +125,7 @@ pub fn moments(xs: &[f64]) -> Option<Moments> {
     }
     let mean = xs.iter().sum::<f64>() / n as f64;
     let var = xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n as f64;
-    if !(var > 0.0) {
+    if var.is_nan() || var <= 0.0 {
         return None;
     }
     let sd = var.sqrt();
