@@ -11,15 +11,11 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use pewterdesk_core::VenueError;
+use pewterdesk_net::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
+use pewterdesk_net::{Message, Socket};
 use serde::Deserialize;
 use serde_json::Value;
-use tokio::net::TcpStream;
 use tokio::sync::mpsc::{self, error::TrySendError};
-use tokio::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
-
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// Aster pings every few minutes and the socket answers by itself; our own
 /// pings get a pong back, which is how a dead connection shows itself.
@@ -76,7 +72,7 @@ where
     let mut socket = connect(&url).await?;
     let (tx, rx) = mpsc::channel(BUFFER);
 
-    tokio::spawn(async move {
+    pewterdesk_net::spawn(async move {
         let mut backoff = BACKOFF_MIN;
         loop {
             match run(&mut socket, &tx, &mut on_push).await {
@@ -113,6 +109,17 @@ async fn connect(url: &str) -> Result<Socket, VenueError> {
     Ok(socket)
 }
 
+/// What gets an answer out of a live connection: a ping, or from a browser,
+/// which lets a page send none, a request that changes nothing (its reply
+/// names no stream, so it's skipped like any other).
+fn keepalive() -> Message {
+    if cfg!(target_arch = "wasm32") {
+        Message::text(r#"{"method":"LIST_SUBSCRIPTIONS","id":1}"#)
+    } else {
+        Message::Ping(Default::default())
+    }
+}
+
 async fn run<T, F>(socket: &mut Socket, tx: &mpsc::Sender<T>, on_push: &mut F) -> Ended
 where
     F: FnMut(Push) -> Handled<T>,
@@ -129,7 +136,7 @@ where
                 if heard.elapsed() > IDLE_TIMEOUT {
                     return Ended::Disconnected;
                 }
-                let ping = Message::Ping(Default::default());
+                let ping = keepalive();
                 if !matches!(timeout(IO_TIMEOUT, socket.send(ping)).await, Ok(Ok(()))) {
                     return Ended::Disconnected;
                 }
