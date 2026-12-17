@@ -41,7 +41,7 @@ mod ws;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use pewterdesk_core::{
@@ -52,6 +52,8 @@ use pewterdesk_core::{
     PositionProtection, PriceSource, Side, Trade, TradeSettings, TradingAccount, VenueError,
     VenueId,
 };
+use pewterdesk_net::clock::{Instant, SystemTime, UNIX_EPOCH};
+use pewterdesk_net::{http_client, Dispatch, Redirects};
 use reqwest::Method;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -214,7 +216,7 @@ impl Rest {
             .http
             .get(format!("{}{path}", self.base))
             .query(query)
-            .send()
+            .dispatch()
             .await
             .map_err(|e| VenueError::Network(pewterdesk_core::error_chain(&e.without_url())))?;
         answer(response, false).await
@@ -276,10 +278,10 @@ impl Rest {
                 format!("{}{path}?{query}&signature={signature}", self.base),
             )
             .header("X-MBX-APIKEY", creds.api_key())
-            .send()
+            .dispatch()
             .await
             .map_err(|e| {
-                if writes && !e.is_connect() {
+                if writes && !pewterdesk_net::never_sent(&e) {
                     VenueError::Network(UNKNOWN_FATE.into())
                 } else {
                     VenueError::Network(pewterdesk_core::error_chain(&e.without_url()))
@@ -559,7 +561,7 @@ fn by_volume(live: &HashSet<String>, tickers: &[Ticker]) -> Vec<String> {
 /// seed before any stream update.
 fn with_first<T: Send + 'static>(first: T, mut live: mpsc::Receiver<T>) -> mpsc::Receiver<T> {
     let (tx, rx) = mpsc::channel(16);
-    tokio::spawn(async move {
+    pewterdesk_net::spawn(async move {
         if tx.send(first).await.is_err() {
             return;
         }
@@ -676,12 +678,7 @@ impl BinanceAdapter {
     pub fn new(endpoints: &'static Endpoints) -> Result<Self, VenueError> {
         // Gzip: `exchangeInfo` and the all-market tickers are most of a
         // megabyte as plain JSON. No redirects: a request stays on its host.
-        let http = reqwest::Client::builder()
-            .connect_timeout(pewterdesk_net::CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .gzip(true)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
+        let http = http_client(REQUEST_TIMEOUT, Redirects::Refuse)
             .map_err(|e| VenueError::Network(e.to_string()))?;
         const FUTURES_TIME: &str = "/fapi/v1/time";
         const SPOT_TIME: &str = "/api/v3/time";
@@ -814,7 +811,7 @@ impl BinanceAdapter {
         book.reset(&depth);
         let first = book.snapshot(market, BOOK_DEPTH);
         let (tx, rx) = mpsc::channel(4);
-        tokio::spawn(keep_book(rest.clone(), market.to_owned(), book, diffs, tx));
+        pewterdesk_net::spawn(keep_book(rest.clone(), market.to_owned(), book, diffs, tx));
         Ok(with_first(first, rx))
     }
 
@@ -875,11 +872,11 @@ impl BinanceAdapter {
             let weak = Arc::downgrade(&open_interest);
             let rest = rest.clone();
             let order = order.clone();
-            tokio::spawn(async move {
+            pewterdesk_net::spawn(async move {
                 let mut pace = OI_PACE_FIRST;
                 loop {
                     for market in &order {
-                        tokio::time::sleep(pace).await;
+                        pewterdesk_net::time::sleep(pace).await;
                         if weak.strong_count() == 0 {
                             return;
                         }
@@ -1004,7 +1001,8 @@ impl BinanceAdapter {
     }
 }
 
-#[async_trait]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 impl ExchangeAdapter for BinanceAdapter {
     fn venue(&self) -> VenueId {
         VenueId::Binance
@@ -1155,8 +1153,8 @@ impl ExchangeAdapter for BinanceAdapter {
         let (tx, rx) = mpsc::channel(16);
         let rest = self.data().clone();
         let market = market.to_owned();
-        tokio::spawn(async move {
-            let mut poll = tokio::time::interval(STATS_OI_POLL);
+        pewterdesk_net::spawn(async move {
+            let mut poll = pewterdesk_net::time::interval(STATS_OI_POLL);
             poll.tick().await;
             loop {
                 tokio::select! {
@@ -1234,12 +1232,12 @@ impl ExchangeAdapter for BinanceAdapter {
         let mut order = rest.markets_by_volume().await?;
 
         let (tx, rx) = mpsc::channel(8);
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 for market in &order {
                     tokio::select! {
                         _ = tx.closed() => return,
-                        _ = tokio::time::sleep(HISTORY_PACE) => {}
+                        _ = pewterdesk_net::time::sleep(HISTORY_PACE) => {}
                     }
                     let Ok(candles) = rest
                         .klines(market, CandleInterval::OneHour, HISTORY_HOURS, None)
@@ -1442,11 +1440,11 @@ impl ExchangeAdapter for BinanceAdapter {
         let first = self.account(address).await?;
         let (tx, rx) = mpsc::channel(4);
         let id = address.to_owned();
-        tokio::spawn(async move {
+        pewterdesk_net::spawn(async move {
             loop {
                 tokio::select! {
                     _ = tx.closed() => return,
-                    _ = tokio::time::sleep(ACCOUNT_EVERY) => {}
+                    _ = pewterdesk_net::time::sleep(ACCOUNT_EVERY) => {}
                 }
                 let next = async {
                     let stored = keys.key(&entry).await?;
