@@ -36,10 +36,11 @@ import {
   type MessageKey,
   t,
 } from "@pewterdesk/ui";
-import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { trackFeed } from "../lib/feedActivity";
 import type { RuleCheck, RulesStatus, RulesView, TradingRules } from "../lib/tradingRules";
+import { hasBackend, invoke, isWeb, openChannel } from "./shell";
 
 /**
  * StreamEvent as serde emits it from venues.rs: adjacently tagged, so
@@ -113,6 +114,7 @@ export function describeVenueError(error: VenueError | undefined): string {
   if (!error) return t("error.failed");
   switch (error.kind) {
     case "unsupported":
+      if (isWeb()) return t("error.notOnWeb");
       return t("error.unsupported", { detail: error.detail });
     case "invalidRequest":
       return t("error.invalidRequest", { detail: error.detail });
@@ -131,7 +133,7 @@ export function describeVenueError(error: VenueError | undefined): string {
 
 /** Rejects with an Error whose message is safe to display. */
 async function call<T>(command: string, args: Record<string, unknown>): Promise<T> {
-  if (!isTauri()) throw new Error(t("error.noTauri"));
+  if (!hasBackend()) throw new Error(t("error.noTauri"));
   try {
     return await invoke<T>(command, args);
   } catch (e) {
@@ -154,14 +156,14 @@ function subscribe<T>(
   // For the connection panel and the order book's stale overlay.
   const feed = trackFeed(command, args.venue as VenueId);
 
-  if (!isTauri()) {
+  if (!hasBackend()) {
     queueMicrotask(() => {
       if (stopped) return;
       feed.failed();
       handlers.onError(t("error.noTauri"));
     });
   } else {
-    const channel = new Channel<StreamEvent<T>>();
+    const channel = openChannel<StreamEvent<T>>();
     channel.onmessage = (message) => {
       if (stopped) return;
       if (message.event === "update") {
@@ -1234,7 +1236,7 @@ function aiFailureOf(error: VenueError | undefined): AiFailure | undefined {
 
 /** `call` for the analyst: an `ai:` failure rejects as an `AiError`. */
 async function callAi<T>(command: string, args: Record<string, unknown>): Promise<T> {
-  if (!isTauri()) throw new Error(t("error.noTauri"));
+  if (!hasBackend()) throw new Error(t("error.noTauri"));
   try {
     return await invoke<T>(command, args);
   } catch (e) {
@@ -1259,7 +1261,7 @@ export const aiClient = {
     onStep?: (step: AiStep) => void,
   ) => {
     // Each thought and tool arrives as it happens; the reply has them all too.
-    const progress = new Channel<AiStep>();
+    const progress = openChannel<AiStep>();
     progress.onmessage = (step) => onStep?.(step);
     return callAi<AiReply>("ai_ask", {
       provider,
