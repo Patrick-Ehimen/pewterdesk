@@ -66,7 +66,11 @@ a key before storing it.
   `CONNECT_TIMEOUT` every reqwest client sets, so an unreachable CDN edge
   (some Nigerian networks can't reach a few of CloudFront's) costs a moment
   instead of the connection. It picks an address only: never a host, and
-  TLS is tokio-tungstenite's own
+  TLS is tokio-tungstenite's own. Also the one place that differs between a
+  machine (`native.rs`) and a browser (`web.rs`): venue crates take sockets,
+  HTTP clients, timers, clocks and `spawn` from here, never from tokio or std
+- `crates/wasm` - the venue adapters as WebAssembly, for the web terminal:
+  the read-only venue commands of `venues.rs`, by the same names and JSON
 - `crates/exchange-hyperliquid`, `-aster`, `-bybit`, `-binance`, `-blofin` - one adapter per venue
 - `packages/core` - the generated TS domain types and the `SecretStore` contract
 - `packages/ui` - shared React components (order ticket, position table, chart wrapper, hotkeys)
@@ -80,10 +84,13 @@ a key before storing it.
   `index.html` each, all loading `src/main.tsx`. Copy and facts are in
   `src/content/` (English only), colors from the light palette's tokens. Its
   Security page restates the rules below, so a change to the signing surface
-  or key handling may mean a change there. The web build of the terminal is still
-  v2, deferred: same frontend stack, but it can't run the Rust adapters as-is
-  (needs a WASM build or its own implementation, a browser-wallet signer, and
-  a proxy for CORS)
+  or key handling may mean a change there. "Open terminal" links to
+  `apps/terminal` at `VITE_APP_URL`, set when the site is built (the local one
+  in development; no link without it)
+- `apps/terminal` - the web terminal (`docs/adr/0006-web-terminal.md`), a
+  site of its own: the desktop's frontend over `crates/wasm`, which runs in a
+  Web Worker and reaches the venues straight from the browser. Market data and
+  paper trading only, big screens only (1024px and up), no keys
 
 The root `Cargo.toml` is a workspace over `crates/*`, `apps/daemon`, `apps/cli`
 and `apps/desktop/src-tauri`;
@@ -105,6 +112,9 @@ pnpm and cargo, so it can't drift from the underlying scripts.
 - `make dev-cert` - macOS, once per machine: a local self-signed "PewterDesk
   Dev" certificate that `make dev` signs the app with (`scripts/dev-run.sh`),
   so keychain "Always Allow" survives rebuilds instead of prompting each time
+- `make dev-terminal` - the web terminal on port 5180 (builds `crates/wasm`
+  first, `scripts/build-wasm.sh`; `make wasm` alone after changing Rust);
+  `make dev-web` runs the landing site that links to it
 - `make dev-ui` - desktop frontend in a browser only, no Rust
 - `cargo test -p pewterdesk-keychain -- --ignored` - the keychain tests that
   touch the real OS store, skipped by default
@@ -740,6 +750,15 @@ discover it on their own. The reasoning behind the rules is in
   the same paths as paper. It imports no venue client, and a live call is
   refused while one runs (`replayLive`). Routing a replay order to a venue is
   a security-relevant change.
+- The web terminal (`crates/wasm`, `apps/terminal`,
+  `apps/desktop/src/api/shell.ts`): read-only. Its adapters get no
+  `KeySource`, `crates/wasm` has no command that trades, reads an account or
+  takes a key, and the page refuses any other command before it reaches the
+  worker (`engine/client.ts`). Connecting an account says to use the desktop
+  app, and Hyperliquid and Aster stay in paper mode. Its CSP
+  (`apps/terminal/vercel.json`) names the venues' mainnet hosts and nothing
+  else. Adding a key, an account, a trading command or a host is a
+  security-relevant change, and the first needs a decision of its own.
 - Onboarding stores a venue's trade-only delegated key (Hyperliquid agent
   wallet, Aster API wallet with withdraw off, a Bybit or Binance API key
   that can't move funds), not the user's main wallet key.
