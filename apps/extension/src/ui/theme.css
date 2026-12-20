@@ -1955,6 +1955,27 @@ svg.menu-ic {
   width: 12px;
   height: 12px;
 }
+/* "Open in PewterDesk" (lib/appLink.ts), beside the star. */
+.mk-app {
+  border: 0;
+  background: none;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  color: var(--pd-pewter-dim);
+}
+.mk-app:hover {
+  color: var(--pd-text);
+}
+.mk-app svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .mk-h .p {
   margin-left: auto;
   display: flex;

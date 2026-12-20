@@ -809,7 +809,11 @@ discover it on their own. The reasoning behind the rules is in
   `src/background/index.ts`), drawn in a closed shadow root from elements
   and text, no markup and no links (`src/content/card.ts`). Its buttons act
   only on a trusted click and only ask the service worker: star the coin,
-  open the side panel on the market, pick a
+  open the side panel on the market, open it in the desktop app (`app:open`,
+  as the popup's and side panel's own button: the service worker checks the
+  venue and market id and hands Chrome a `pewterdesk://` link,
+  `src/lib/appLink.ts`, which Chrome asks the trader about; off in Options
+  for a trader without the app), pick a
   market for an ambiguous tag on this site, hide a tag. A content script
   reaches no engine, only the service worker's card messages (`quote`,
   `card:*`, `logo`), each checked (a ticker, a venue from the fixed list, a

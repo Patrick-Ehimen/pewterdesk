@@ -60,6 +60,8 @@ export type ToBackground =
   | { type: "card:chart-panel"; venue: VenueId; coin: string }
   | { type: "card:pick"; coin: string; site: string; choice: VenueId | "ignore" }
   | { type: "card:hide"; coin: string }
+  /** "Open in PewterDesk", from a card, the popup or the side panel, each on a trusted click. */
+  | { type: "app:open"; venue: VenueId; market: string }
   /** A card's coin logo, as a `data:` image (lib/cardLogo.ts): the coin, its price, and Aster's quote for the price check. */
   | { type: "logo"; coin: string; price: number; aster?: Quote }
   /** Settings or the watchlist changed: re-register content scripts, paint the badge again. */

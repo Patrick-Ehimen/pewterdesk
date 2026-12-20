@@ -30,6 +30,8 @@ export interface CardHost {
   expand: () => void;
   star: () => void;
   openChart: (lead: Quote) => void;
+  /** "Open in PewterDesk" on the lead market; left out when Options turned it off. */
+  openApp?: (lead: Quote) => void;
   pick: (choice: VenueId | "ignore") => void;
   hide: () => void;
   lookFor: (coin: string) => void;
@@ -68,6 +70,7 @@ function button(cls: string, text: string, act: () => void, icon?: string) {
 const ICONS: Record<string, string> = {
   star: "M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z",
   panel: "M2.5 3.5h11v9h-11zM10 3.5v9",
+  app: "M9 2.5h4.5V7M13.5 2.5L8 8M11.5 9.5v4h-9v-9h4",
 };
 
 function svgIcon(name: string) {
@@ -190,8 +193,15 @@ export function renderCard(card: HTMLElement, answer: CardAnswer, host: CardHost
       "star",
     ),
     button("btn", L.chart, () => host.openChart(lead), "panel"),
-    brand(),
   );
+  const openApp = host.openApp;
+  if (openApp) {
+    const app = button("btn icon", "", () => openApp(lead), "app");
+    app.title = L.openApp;
+    app.setAttribute("aria-label", L.openApp);
+    foot.append(app);
+  }
+  foot.append(brand());
   card.append(foot);
 }
 

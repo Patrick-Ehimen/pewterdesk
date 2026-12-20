@@ -213,6 +213,9 @@ function draw() {
         },
       );
     },
+    openApp: settings?.openInApp
+      ? (lead) => void ask({ type: "app:open", venue: lead.venue, market: lead.market })
+      : undefined,
     pick: (choice) => {
       void ask({ type: "card:pick", coin: s.coin, site: SITE, choice }).then(() => {
         if (choice === "ignore") {

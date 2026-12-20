@@ -26,6 +26,7 @@ import {
 } from "../content/cardTypes";
 import { type Engine, engineOver, type PortLike, snapshot } from "../engine/client";
 import { ENGINE_PORT, PANEL_TARGET, type PanelTarget, type ToBackground } from "../engine/protocol";
+import { appLink } from "../lib/appLink";
 import { badgeFor } from "../lib/badge";
 import { bundledLogos } from "../lib/bundledLogos";
 import { dataUrl, isCardLogo, MAX_LOGO_BYTES, sniff } from "../lib/cardLogo";
@@ -562,6 +563,28 @@ async function openPanel(
 }
 
 /** The coin in a selection like "$HYPE", "hype" or "1000PEPEUSDT", if it reads as one. */
+// --- the desktop app ---------------------------------------------------------
+
+/**
+ * Hands a `pewterdesk://` link to Chrome, which asks the trader before it
+ * opens the desktop app. The link goes to the tab it came from (a card's) or
+ * the window's active tab: Chrome hands an app's scheme over without leaving
+ * the page. A tab Chrome won't send it from gets a new one.
+ */
+async function openApp(url: string, tabId: number | undefined) {
+  const target =
+    tabId ?? (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id;
+  if (target !== undefined) {
+    try {
+      await chrome.tabs.update(target, { url });
+      return;
+    } catch {
+      // A page Chrome won't navigate from an extension (the Web Store's).
+    }
+  }
+  await chrome.tabs.create({ url });
+}
+
 // --- wiring ------------------------------------------------------------------
 
 function menus() {
@@ -696,6 +719,17 @@ chrome.runtime.onMessage.addListener((message: ToBackground, sender, reply) => {
         (logo) => reply(logo ?? null),
         () => reply(null),
       );
+      return true;
+    }
+    case "app:open": {
+      const url = appLink(message.venue, message.market);
+      if (!url) return false;
+      void load("settings")
+        .then((s) => (s.openInApp ? openApp(url, sender.tab?.id) : undefined))
+        .then(
+          () => reply(true),
+          () => reply(false),
+        );
       return true;
     }
     case "settings:changed":

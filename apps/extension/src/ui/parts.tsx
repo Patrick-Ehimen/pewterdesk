@@ -8,6 +8,7 @@ import type { VenueId } from "@pewterdesk/core";
 import { Select } from "@pewterdesk/ui/src/components/common/Select";
 import { type MessageKey, t } from "@pewterdesk/ui/src/i18n";
 import { type ReactNode, useState } from "react";
+import type { ToBackground } from "../engine/protocol";
 import { hyperliquidLogo, logoUrl } from "../lib/logos";
 import { VENUE_NAMES } from "../lib/settings";
 import { type Command, type FeedStatus, useLogoIndex, useShortcut } from "./hooks";
@@ -175,6 +176,7 @@ const PATHS = {
   back: "M10 3L5 8l5 5",
   filter: "M2 4h12M4.5 8h7M7 12h2",
   swap: "M3 5.5h10l-3-3M13 10.5H3l3 3",
+  app: "M9 2.5h4.5V7M13.5 2.5L8 8M11.5 9.5v4h-9v-9h4",
 } as const;
 
 /**
@@ -371,6 +373,13 @@ export function Keys({ command }: { command: Command }) {
 export const signed = (v: number) => (v > 0 ? "up" : v < 0 ? "dn" : undefined);
 
 /** Opens the side panel on a coin, from a click (Chrome wants a user gesture). */
+/** "Open in PewterDesk": the service worker checks the market and hands Chrome the link. */
+export function openInApp(venue: VenueId, market: string) {
+  void chrome.runtime
+    .sendMessage({ type: "app:open", venue, market } satisfies ToBackground)
+    .catch(() => undefined);
+}
+
 export async function openPanel(venue: VenueId, coin: string, tab?: "market" | "screener") {
   await chrome.storage.session.set({ "panel:target": { venue, coin, tab } });
   const win = await chrome.windows.getCurrent();

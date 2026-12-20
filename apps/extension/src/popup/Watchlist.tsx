@@ -11,6 +11,7 @@ import { useCall, useQuotes, useStored } from "../ui/hooks";
 import {
   Coin,
   Icon,
+  openInApp,
   openPanel,
   Seg,
   SkeletonBlock,
@@ -472,6 +473,7 @@ function Opened({
   units: number;
   venues: VenueId[];
 }) {
+  const [settings] = useStored("settings");
   const [before] = useState(() => Date.now() + 60_000);
   const { data: candles } = useCall<Candle[]>(
     "candles",
@@ -539,6 +541,17 @@ function Opened({
           <Icon name="panel" />
           {t("ext.watch.sidePanel")}
         </button>
+        {settings.openInApp && (
+          <button
+            type="button"
+            className="btn sm"
+            title={t("ext.app.openHint")}
+            onClick={() => openInApp(q.venue, q.market)}
+          >
+            <Icon name="app" />
+            {t("ext.app.open")}
+          </button>
+        )}
       </div>
     </div>
   );

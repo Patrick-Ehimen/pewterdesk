@@ -213,6 +213,14 @@ function DataSection({
             </label>
           </form>
         </Setting>
+        <Setting title={t("ext.opt.openInApp")} desc={t("ext.opt.openInAppDesc")}>
+          <input
+            type="checkbox"
+            className="switch"
+            checked={settings.openInApp}
+            onChange={(e) => change({ openInApp: e.target.checked })}
+          />
+        </Setting>
       </div>
     </>
   );

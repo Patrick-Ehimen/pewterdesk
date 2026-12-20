@@ -10,8 +10,10 @@ import { useCall, useQuotes, useStored, useStream } from "../ui/hooks";
 import {
   Coin,
   Empty,
+  Icon,
   Live,
   Loader,
+  openInApp,
   Seg,
   SkeletonBlock,
   signed,
@@ -45,6 +47,7 @@ export function MarketView({
 }) {
   const { markets, byCoin, status } = useQuotes(venue);
   const [watchlist, setWatchlist] = useStored("watchlist");
+  const [settings] = useStored("settings");
   const [interval, setFrame] = useState<CandleInterval>("1h");
   const [lower, setLower] = useState<Lower>("book");
   const [picking, setPicking] = useState(false);
@@ -149,6 +152,17 @@ export function MarketView({
                   >
                     {starred ? "★" : "☆"}
                   </button>
+                  {settings.openInApp && (
+                    <button
+                      type="button"
+                      className="mk-app"
+                      title={t("ext.app.openHint")}
+                      aria-label={t("ext.app.openOn", { venue: VENUE_NAMES[venue] })}
+                      onClick={() => openInApp(venue, market.id)}
+                    >
+                      <Icon name="app" />
+                    </button>
+                  )}
                 </span>
               </div>
               <div className="p">

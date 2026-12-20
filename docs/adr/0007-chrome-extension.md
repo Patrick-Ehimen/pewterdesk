@@ -35,7 +35,8 @@ content script registered for each site the trader adds in Options, after
 Chrome's own permission prompt (`optional_host_permissions`); none is granted
 at install. The card is drawn in a closed shadow root from elements and text,
 never markup: no links, nothing the page can read. It has buttons (after
-mockup 04): Star, Chart (opens the side panel on the market), and, for a tag that names more than one market or none,
+mockup 04): Star, Chart (opens the side panel on the market), Open in
+PewterDesk (below), and, for a tag that names more than one market or none,
 a pick or "ignore here" per site and "hide cards for this tag". Each acts only
 on a trusted click (`isTrusted`, so the page's script can't press it) and only
 asks the service worker, which checks every field: a ticker, a venue from the
@@ -44,6 +45,15 @@ content script never gets an engine port: it asks the service worker for a
 coin's quotes, the day's candles and the Stats tab's readings, by a ticker
 checked first. Exchange sites are not special-cased and nothing is
 injected into a venue's own pages.
+
+**"Open in PewterDesk"** (on the card, the popup's opened watchlist row and
+the side panel's market) hands the desktop app one market through a
+`pewterdesk://market?venue=&id=` link, built and checked by the service
+worker (`app:open`, `src/lib/appLink.ts`) and handed to Chrome, which asks
+the trader before it opens an app. It reaches no host and no engine; the app
+checks the link again (`deep_link.rs`) and only puts the market on screen.
+Options turns the buttons off for a trader without the app, where they'd do
+nothing.
 
 **4. The hosts are the terminal's.** The extension pages' CSP names the
 venues' mainnet hosts in `connect-src`, exactly as `apps/terminal/vercel.json`

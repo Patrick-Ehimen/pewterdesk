@@ -58,6 +58,11 @@ export interface Settings {
   moversScope: MoverScope;
   /** The list the watchlist shows: `STARRED` or one of `lists`' ids. */
   watchList: string;
+  /**
+   * "Open in PewterDesk" buttons (lib/appLink.ts): a market opened in the
+   * desktop app. Off for a trader without it, where they'd do nothing.
+   */
+  openInApp: boolean;
   /** Onboarding finished or skipped. */
   onboarded: boolean;
   /**
@@ -84,6 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
   moversVenue: "hyperliquid",
   moversSort: "gainers",
   moversScope: "crypto",
+  openInApp: true,
   onboarded: false,
   version: 2,
 };

@@ -36,6 +36,7 @@ export const CARD_LABELS = [
   "star",
   "starred",
   "chart",
+  "openApp",
   "loading",
   "ambiguous",
   "pickOne",

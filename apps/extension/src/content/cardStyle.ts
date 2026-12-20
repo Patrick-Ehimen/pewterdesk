@@ -59,6 +59,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn:hover{border-color:var(--pd-pewter-dim)}
 .btn.on{color:var(--pd-brass-text);border-color:color-mix(in srgb,var(--pd-brass) 55%,var(--pd-border))}
 .btn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.btn.icon{padding:0;width:26px;justify-content:center}
 .brand{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--pd-pewter-dim)}
 .mark{width:14px;height:14px;flex:none}
 .mark-light,[data-tone="light"] .mark-dark{display:none}
