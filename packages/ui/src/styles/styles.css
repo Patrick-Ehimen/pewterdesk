@@ -905,6 +905,7 @@ input {
   white-space: nowrap;
 }
 .pd-menu {
+  overflow-y: auto;
   position: fixed;
   z-index: 1000;
   min-width: 220px;

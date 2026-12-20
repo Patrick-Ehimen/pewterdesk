@@ -95,7 +95,7 @@ export function OptionsMenu<V extends string>({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{ top: number; left: number }>();
+  const [position, setPosition] = useState<{ top: number; left: number; maxHeight: number }>();
 
   const close = useCallback((refocus = true) => {
     setOpen(false);
@@ -116,13 +116,18 @@ export function OptionsMenu<V extends string>({
     const preferred = alignLeft ? button.left : button.right - menu.width;
     const left = Math.max(GAP, Math.min(preferred, window.innerWidth - menu.width - GAP));
     const below = button.bottom + GAP;
-    const top =
-      below + menu.height > window.innerHeight - GAP ? button.top - GAP - menu.height : below;
-    setPosition({ top, left });
+    // Under the button, or above it where only that has room for all of it;
+    // with room on neither side, on the larger one, and it scrolls.
+    const roomBelow = window.innerHeight - GAP - below;
+    const roomAbove = button.top - 2 * GAP;
+    const under = menu.height <= roomBelow || roomBelow >= roomAbove;
+    const maxHeight = under ? roomBelow : roomAbove;
+    const top = under ? below : button.top - GAP - Math.min(menu.height, maxHeight);
+    setPosition({ top, left, maxHeight });
     menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, [open, alignLeft]);
 
-  // Any click outside, a resize or a scroll closes it.
+  // Any click outside, a resize or a scroll that moves the button closes it.
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -133,11 +138,14 @@ export function OptionsMenu<V extends string>({
     document.addEventListener("pointerdown", onPointerDown);
     // Not the on-screen keyboard, which changes only the height.
     const stop = onWidthChange(onMove);
-    window.addEventListener("scroll", onMove, true);
+    const onScroll = (e: Event) => {
+      if ((e.target as Node).contains(buttonRef.current)) close(false);
+    };
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       stop();
-      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [open, close]);
 
@@ -224,7 +232,11 @@ export function OptionsMenu<V extends string>({
             className={`pd-menu ${menuClassName ?? ""}`}
             data-grid={columns ? true : undefined}
             data-visible={position !== undefined || undefined}
-            style={{ top: position?.top ?? 0, left: position?.left ?? 0 }}
+            style={{
+              top: position?.top ?? 0,
+              left: position?.left ?? 0,
+              maxHeight: position?.maxHeight,
+            }}
             onKeyDown={onMenuKeyDown}
           >
             <div className="pd-menu-heading" aria-hidden>
