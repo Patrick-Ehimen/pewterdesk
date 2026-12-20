@@ -1,5 +1,5 @@
 import type { GraphInputSpec } from "@pewterdesk/core";
-import { t } from "@pewterdesk/ui";
+import { Select, t } from "@pewterdesk/ui";
 import { memo, useEffect, useRef, useState } from "react";
 import {
   categoryOf,
@@ -75,18 +75,13 @@ export function ParamControl({
       );
     case "choice":
       return (
-        <select
-          className={cls}
-          aria-label={label}
+        <Select
+          className={`${cls} gx-select`}
+          label={label}
           value={typeof value === "string" ? value : p.default}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          {p.options.map((o) => (
-            <option key={o} value={o}>
-              {optionName(o)}
-            </option>
-          ))}
-        </select>
+          onChange={onChange}
+          options={p.options.map((o) => ({ value: o, label: optionName(o) }))}
+        />
       );
     case "time":
       return (

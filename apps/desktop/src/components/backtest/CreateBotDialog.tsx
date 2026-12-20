@@ -1,5 +1,5 @@
 import type { BotLimits } from "@pewterdesk/core";
-import { t } from "@pewterdesk/ui";
+import { Select, t } from "@pewterdesk/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { LuBot, LuX } from "react-icons/lu";
 import {
@@ -94,16 +94,20 @@ export function CreateBotDialog({
         })}
       </p>
 
-      <label className="lab-field">
+      <div className="lab-field">
         <span>{t("bt.bots.account")}</span>
-        <select value={account} onChange={(e) => setAccount(e.target.value)}>
-          <option value="">{t("bt.bots.paperOnly")}</option>
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {nameOf(a)} · {isDemoAccount(a) ? t("bt.bots.demo") : t("bt.bots.real")}
-            </option>
-          ))}
-        </select>
+        <Select
+          label={t("bt.bots.account")}
+          value={account}
+          onChange={setAccount}
+          options={[
+            { value: "", label: t("bt.bots.paperOnly") },
+            ...accounts.map((a) => ({
+              value: a.id,
+              label: `${nameOf(a)} · ${isDemoAccount(a) ? t("bt.bots.demo") : t("bt.bots.real")}`,
+            })),
+          ]}
+        />
         <small className={demo ? "lab-info" : "lab-dim"}>
           {account === ""
             ? t("bt.bots.paperOnlyHint", { venue })
@@ -111,7 +115,7 @@ export function CreateBotDialog({
               ? t("bt.bots.demoHint")
               : t("bt.bots.realHint", { days: PAPER_DAYS })}
         </small>
-      </label>
+      </div>
 
       <div className="lab-dialog-row">
         <label className="lab-field">

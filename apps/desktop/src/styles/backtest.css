@@ -1718,6 +1718,14 @@ input.lab-input[type="date"] {
   font-weight: 500;
   cursor: pointer;
 }
+.lab-axis-pick .pd-select-trigger {
+  width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+}
 .lab-axis-pick:focus-visible {
   outline: none;
   box-shadow: var(--pd-focus);
@@ -2847,6 +2855,13 @@ button.lab-bot-title:hover b {
   border-radius: 6px;
   background: var(--pd-bg);
   color: var(--pd-text);
+  font: inherit;
+  font-size: 13px;
+}
+.lab-field .pd-select-trigger {
+  width: 100%;
+  height: 32px;
+  border-radius: 6px;
   font: inherit;
   font-size: 13px;
 }
@@ -5954,6 +5969,24 @@ button.gx-ctl {
 .gx-ctl:focus {
   border-color: var(--pd-brass);
   outline: none;
+}
+/* A choice: the Select's trigger takes the control's size */
+.gx-select {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.gx-select .pd-select-trigger {
+  width: 100%;
+  height: 100%;
+  padding: 0 6px;
+  border-color: var(--pd-border);
+  border-radius: 5px;
+  font: inherit;
+  gap: 4px;
+}
+.gx-select .pd-select-list {
+  z-index: 30;
 }
 .gx-ctl.wide {
   width: 130px;

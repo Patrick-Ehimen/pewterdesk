@@ -1,4 +1,4 @@
-import { formatCompact, formatNumber, t } from "@pewterdesk/ui";
+import { formatCompact, formatNumber, Select, t } from "@pewterdesk/ui";
 import { useMemo, useState } from "react";
 import type { TraderMove, TraderSnapshot, TraderSource } from "../../api/venueClient";
 import { traderName } from "../../hooks/useTraderWatch";
@@ -67,23 +67,23 @@ export function ListAlertsPanel({ listId, size }: { listId: string; size: number
             />
             <span>USD</span>
           </label>
-          <label className="tr-kv tr-agree-pick">
+          <div className="tr-kv tr-agree-pick">
             <span>{t("traders.listAlerts.agree")}</span>
-            <select
-              value={a.agree ?? ""}
-              onChange={(e) => set({ agree: e.target.value ? Number(e.target.value) : null })}
-            >
-              {AGREE_OPTIONS.filter(
+            <Select
+              label={t("traders.listAlerts.agree")}
+              value={a.agree === null || a.agree === undefined ? "" : String(a.agree)}
+              onChange={(v) => set({ agree: v ? Number(v) : null })}
+              options={AGREE_OPTIONS.filter(
                 (n) => n === null || n <= Math.max(2, Math.min(size, MAX_FOLLOWED)),
-              ).map((n) => (
-                <option key={n ?? "off"} value={n ?? ""}>
-                  {n === null
+              ).map((n) => ({
+                value: n === null ? "" : String(n),
+                label:
+                  n === null
                     ? t("traders.listAlerts.agreeOff")
-                    : t("traders.listAlerts.agreeN", { n })}
-                </option>
-              ))}
-            </select>
-          </label>
+                    : t("traders.listAlerts.agreeN", { n }),
+              }))}
+            />
+          </div>
           <div className="tr-chips tr-chips-left">
             {ALERT_CHANNELS.map((c) => (
               <button

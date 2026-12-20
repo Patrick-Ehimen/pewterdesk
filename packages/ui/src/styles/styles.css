@@ -5390,6 +5390,15 @@ fieldset.pd-alerts-chips {
   margin: 0;
   accent-color: var(--pd-brass);
 }
+.pd-protect-mode .pd-select-trigger {
+  height: auto;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  gap: 4px;
+}
 .pd-protect-mode {
   padding: 2px 4px;
   border: 0;

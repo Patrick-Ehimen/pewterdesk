@@ -10,6 +10,7 @@ import {
 import { LuCircleHelp, LuMinus, LuPlus, LuX } from "react-icons/lu";
 import { type MessageKey, t } from "../../i18n";
 import { formatNumber, formatSigned, onTick, trendClass } from "../../lib/format";
+import { Select } from "../common/Select";
 
 /** What both dialogs need about the position and its market. */
 interface DialogProps {
@@ -440,18 +441,19 @@ export function TrailingStopDialog({
             <LuCircleHelp size={16} aria-hidden />
           </span>
         </span>
-        <select
+        <Select<"distance" | "percent">
           className="pd-protect-mode"
           value={mode}
-          onChange={(e) => {
-            setMode(e.target.value as "distance" | "percent");
+          onChange={(next) => {
+            setMode(next);
             setAmount("");
           }}
-          aria-label={t("protect.retracement")}
-        >
-          <option value="distance">{t("protect.byDistance")}</option>
-          <option value="percent">{t("protect.byPercent")}</option>
-        </select>
+          label={t("protect.retracement")}
+          options={[
+            { value: "distance", label: t("protect.byDistance") },
+            { value: "percent", label: t("protect.byPercent") },
+          ]}
+        />
       </div>
       <Stepper
         value={amount}

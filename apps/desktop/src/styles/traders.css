@@ -1628,6 +1628,12 @@ button.tr-status-chip:focus-visible {
 .tr-input-wide input {
   text-align: right;
 }
+.tr-agree-pick .pd-select-trigger {
+  height: 26px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+}
 .tr-agree-pick select {
   height: 26px;
   border: 1px solid var(--pd-border-strong);

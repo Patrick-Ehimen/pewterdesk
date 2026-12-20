@@ -1,5 +1,5 @@
 import type { Cell } from "@pewterdesk/core";
-import { t } from "@pewterdesk/ui";
+import { Select, t } from "@pewterdesk/ui";
 import { useMemo, useState } from "react";
 import {
   LuCheck,
@@ -84,21 +84,16 @@ function AxisCard({
   return (
     <div className="lab-axis">
       <div className="lab-axis-head">
-        <select
+        <Select
           className="lab-axis-pick"
           value={axis.param}
-          aria-label={label}
-          onChange={(e) => {
-            const next = specs.find((s) => s.name === e.target.value);
+          label={label}
+          onChange={(name) => {
+            const next = specs.find((s) => s.name === name);
             if (next) onChange(axisFor(next, current(next.name)));
           }}
-        >
-          {specs.map((s) => (
-            <option key={s.name} value={s.name}>
-              {nameOf(s, s.name)}
-            </option>
-          ))}
-        </select>
+          options={specs.map((s) => ({ value: s.name, label: nameOf(s, s.name) }))}
+        />
         <span className="lab-dim">{label}</span>
       </div>
       <div className="lab-grid3 tight">
