@@ -1,10 +1,31 @@
 # PewterDesk Cloud (Supabase)
 
-The hosted store for the Plan page (trading plan, playbooks, the journal,
-trade notes and their screenshots), the Ideas page (ideas and their
-screenshots) and PewterDesk AI's chats. Why it's Supabase and what it may hold:
+The hosted store for what the trader writes: the Plan page (trading plan,
+playbooks, the journal, trade notes and their screenshots), the Ideas page,
+the notes panel (and its pictures), PewterDesk AI's chats, the notification
+centre, the Backtest page's runs, and shared charts. It is never on the
+trading path and never holds key material - no venue key, signature, signed
+payload or keychain reference. Why it's Supabase and what it may hold:
 [ADR 0004](../docs/adr/0004-hosted-journal.md). The app reaches it from Rust
 only (`apps/desktop/src-tauri/src/cloud.rs`).
+
+## What the migrations create
+
+| Migration | Tables / buckets |
+| --- | --- |
+| `20261104000000_journal.sql` | `plans`, `playbooks`, `journal_days`, `trade_notes`; the private `journal` bucket (PNG / JPEG) |
+| `20261106000000_ai_chats.sql` | `ai_chats` |
+| `20261107000000_notifications.sql` | `notifications` |
+| `20261114000000_ideas.sql` | `ideas` |
+| `20261116000000_notes.sql` | `notes` (pictures go in `journal`) |
+| `20261202000000_backtest_runs.sql` | `backtest_runs` (each strategy's last run) |
+| `20261207000000_backtest_history.sql` | `backtest_history` (every run in brief, for Compare) |
+| `20261209000000_shares.sql` | `shares`, the public `shares` bucket, and `shared_chart(id)` |
+
+Every table has Row Level Security enabled and forced, each row readable and
+writable by its owner only, and nothing granted to `anon`. The one
+exception is a shared chart: anyone with its link can read that one share,
+through `shared_chart`, which takes an exact id (shares can't be listed).
 
 ## Set up a project
 
@@ -17,11 +38,9 @@ only (`apps/desktop/src-tauri/src/cloud.rs`).
    ```
 
    or by pasting `migrations/*.sql`, in order, into the SQL editor. This
-   creates the seven tables with Row Level Security (`ai_chats`,
-   `notifications` and `ideas` among them),
-   and the private `journal` storage bucket, and `shares` with its public
-   `shares` bucket (shared charts: readable by anyone with a link, one at
-   a time, through `shared_chart`).
+   creates the ten tables and two buckets above. An existing project only
+   needs the migrations it hasn't had yet: `supabase db push` works that
+   out; by hand, apply the newer files in order.
 3. **Authentication → Providers → Email**: on. Turn "Confirm email" on.
 4. **Authentication → Email Templates → Magic Link** (and **Confirm
    signup**): the app signs in with a code, not a link, so the template must
