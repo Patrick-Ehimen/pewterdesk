@@ -1,12 +1,16 @@
 /* Pewterdesk color tokens. Pewter (dark) is the bare :root set; the app's
    default theme is Monokai Pro. Set data-theme on
    <html> to dark | graphite | synthwave | monokai | palenight | parchment |
-   bybit | binance | ftx | hyrotrader | bambam | cosku | cobalt | plum | ember
+   white | bybit | binance | kucoin | coinbase | ftx | hyrotrader | bambam |
+   cosku | cobalt | plum | ember | tokyonight | nord | gruvbox | rosepine |
+   terminal | midnight | sakura | glacier | jungle | blueprint | marigold |
+   acid
    (or light, the brand
    light palette), and data-market="colorblind" for
    colorblind-safe market colors. The brand themes vary only the neutrals -
    brass is the one accent. The editor-inspired themes (synthwave, monokai,
-   palenight), the venue-styled ones (bybit, binance, ftx, hyrotrader,
+   palenight, tokyonight, nord, gruvbox, rosepine), terminal, midnight, sakura,
+   glacier, jungle, blueprint, marigold and acid, the venue-styled ones (bybit, binance, ftx, hyrotrader,
    bambam, cosku) and BAMBAM's one-hue siblings (cobalt, plum, ember) swap in their own single accent through the --pd-brass tokens;
    green/red stay market-only everywhere. Selectors work on any element, so a
    subtree (e.g. a theme preview swatch) can show another theme. Full rules:
@@ -517,6 +521,315 @@
   --pd-info: #8fc7e8;
   --pd-candle-up: #f6caa9;
   --pd-candle-down: #8a3b12;
+}
+
+/* Tokyo Night: the editor theme's soft neon on deep indigo. */
+[data-theme="tokyonight"] {
+  --pd-bg: #16161e;
+  --pd-surface: #1a1b26;
+  --pd-surface-raised: #24283b;
+  --pd-border: #2c3047;
+  --pd-border-strong: #414868;
+  --pd-text: #c0caf5;
+  --pd-pewter: #a9b1d6;
+  --pd-pewter-dim: #737aa2;
+  --pd-brass: #7aa2f7;
+  --pd-brass-text: #7aa2f7;
+  --pd-brass-hover: #95b5f9;
+  --pd-on-brass: #16161e;
+  --pd-buy: #9ece6a;
+  --pd-on-buy: #15230a;
+  --pd-buy-tint: rgb(158 206 106 / 0.13);
+  --pd-sell: #f7768e;
+  --pd-on-sell: #2d0c13;
+  --pd-sell-tint: rgb(247 118 142 / 0.13);
+  --pd-warning: #e0af68;
+  --pd-info: #7dcfff;
+}
+
+/* Nord: arctic blue-grey. Its red and green are lightened for text; the candles
+   keep the originals. */
+[data-theme="nord"] {
+  --pd-bg: #272c36;
+  --pd-surface: #2e3440;
+  --pd-surface-raised: #373e4c;
+  --pd-border: #3f4757;
+  --pd-border-strong: #56607a;
+  --pd-text: #eceff4;
+  --pd-pewter: #c3cbd9;
+  --pd-pewter-dim: #8f9bb0;
+  --pd-brass: #88c0d0;
+  --pd-brass-text: #88c0d0;
+  --pd-brass-hover: #a0cfdc;
+  --pd-on-brass: #242933;
+  --pd-buy: #a3be8c;
+  --pd-on-buy: #18220f;
+  --pd-buy-tint: rgb(163 190 140 / 0.13);
+  --pd-sell: #d69aa0;
+  --pd-on-sell: #2a0d10;
+  --pd-sell-tint: rgb(214 154 160 / 0.13);
+  --pd-warning: #ebcb8b;
+  --pd-info: #93a9f5;
+  --pd-candle-up: #a3be8c;
+  --pd-candle-down: #bf616a;
+}
+
+/* Gruvbox: warm retro brown and cream, orange for its accent. Its red is
+   lightened for text; the candles keep the original. */
+[data-theme="gruvbox"] {
+  --pd-bg: #1d2021;
+  --pd-surface: #282828;
+  --pd-surface-raised: #32302f;
+  --pd-border: #3c3836;
+  --pd-border-strong: #584f48;
+  --pd-text: #ebdbb2;
+  --pd-pewter: #bdae93;
+  --pd-pewter-dim: #928374;
+  --pd-brass: #fe8019;
+  --pd-brass-text: #fe8019;
+  --pd-brass-hover: #ff9a45;
+  --pd-on-brass: #1d2021;
+  --pd-buy: #b8bb26;
+  --pd-on-buy: #1c1d05;
+  --pd-buy-tint: rgb(184 187 38 / 0.13);
+  --pd-sell: #fc6a59;
+  --pd-on-sell: #2c0a06;
+  --pd-sell-tint: rgb(252 106 89 / 0.13);
+  --pd-warning: #fabd2f;
+  --pd-info: #83a598;
+  --pd-candle-up: #b8bb26;
+  --pd-candle-down: #fb4934;
+}
+
+/* Rosé Pine: dusty rose on muted plum. The original has no green, so buy is one
+   of ours. */
+[data-theme="rosepine"] {
+  --pd-bg: #14121f;
+  --pd-surface: #191724;
+  --pd-surface-raised: #26233a;
+  --pd-border: #2c2940;
+  --pd-border-strong: #464160;
+  --pd-text: #e0def4;
+  --pd-pewter: #aaa6c3;
+  --pd-pewter-dim: #78739a;
+  --pd-brass: #ebbcba;
+  --pd-brass-text: #ebbcba;
+  --pd-brass-hover: #f2cfcd;
+  --pd-on-brass: #191724;
+  --pd-buy: #8ed1a5;
+  --pd-on-buy: #0c2315;
+  --pd-buy-tint: rgb(142 209 165 / 0.13);
+  --pd-sell: #eb6f92;
+  --pd-on-sell: #2d0a16;
+  --pd-sell-tint: rgb(235 111 146 / 0.13);
+  --pd-warning: #f6c177;
+  --pd-info: #9ccfd8;
+}
+
+/* Terminal: amber on black, after the old trading terminals. The sell red leans
+   pink and the warning orange, to stay clear of the amber. */
+[data-theme="terminal"] {
+  --pd-bg: #050400;
+  --pd-surface: #0a0800;
+  --pd-surface-raised: #171307;
+  --pd-border: #2a220c;
+  --pd-border-strong: #4a3c15;
+  --pd-text: #ffe3a8;
+  --pd-pewter: #cbaa6a;
+  --pd-pewter-dim: #8f7740;
+  --pd-brass: #ffb000;
+  --pd-brass-text: #ffb000;
+  --pd-brass-hover: #ffc23d;
+  --pd-on-brass: #0a0800;
+  --pd-buy: #5fd38a;
+  --pd-on-buy: #07210f;
+  --pd-buy-tint: rgb(95 211 138 / 0.13);
+  --pd-sell: #ff6170;
+  --pd-on-sell: #2b070c;
+  --pd-sell-tint: rgb(255 97 112 / 0.13);
+  --pd-warning: #ff8a4c;
+  --pd-info: #7cc4e8;
+}
+
+/* Midnight: true black for OLED screens, and almost no colour: the accent is
+   ice white. */
+[data-theme="midnight"] {
+  --pd-bg: #000000;
+  --pd-surface: #09090b;
+  --pd-surface-raised: #141417;
+  --pd-border: #222226;
+  --pd-border-strong: #3a3a41;
+  --pd-text: #d7dce2;
+  --pd-pewter: #a0a6ae;
+  --pd-pewter-dim: #6f757e;
+  --pd-brass: #f4f8fb;
+  --pd-brass-text: #f4f8fb;
+  --pd-brass-hover: #ffffff;
+  --pd-on-brass: #000000;
+  --pd-buy: #3ecf8e;
+  --pd-on-buy: #04210f;
+  --pd-buy-tint: rgb(62 207 142 / 0.13);
+  --pd-sell: #ff6166;
+  --pd-on-sell: #2c0708;
+  --pd-sell-tint: rgb(255 97 102 / 0.13);
+  --pd-warning: #f5a524;
+  --pd-info: #6cb6ff;
+  --pd-chart-bg: #000000;
+}
+
+/* Sakura: a light theme of blush paper and cherry pink. The sell red leans
+   orange, to stay clear of the pink. */
+[data-theme="sakura"] {
+  --pd-tag-l: 0.5;
+  --pd-tag-c: 0.13;
+  --pd-bg: #fbf1f3;
+  --pd-surface: #fffafb;
+  --pd-surface-raised: #ffffff;
+  --pd-border: #f0dce2;
+  --pd-border-strong: #dfbfc9;
+  --pd-text: #2a1a20;
+  --pd-pewter: #6b535b;
+  --pd-pewter-dim: #937a83;
+  --pd-brass: #b8476b;
+  --pd-brass-text: #a33a5c;
+  --pd-brass-hover: #a33a5c;
+  --pd-on-brass: #ffffff;
+  --pd-buy: #17744d;
+  --pd-on-buy: #ffffff;
+  --pd-buy-tint: rgb(23 116 77 / 0.1);
+  --pd-sell: #b5330f;
+  --pd-on-sell: #ffffff;
+  --pd-sell-tint: rgb(181 51 15 / 0.1);
+  --pd-warning: #855600;
+  --pd-info: #3b64a8;
+}
+
+/* Glacier: a light theme of cool white and deep teal. */
+[data-theme="glacier"] {
+  --pd-tag-l: 0.5;
+  --pd-tag-c: 0.13;
+  --pd-bg: #edf3f5;
+  --pd-surface: #fafdfe;
+  --pd-surface-raised: #ffffff;
+  --pd-border: #d5e1e6;
+  --pd-border-strong: #b9cad1;
+  --pd-text: #14232b;
+  --pd-pewter: #4c626c;
+  --pd-pewter-dim: #748a94;
+  --pd-brass: #1f6f8b;
+  --pd-brass-text: #1b627b;
+  --pd-brass-hover: #195b73;
+  --pd-on-brass: #ffffff;
+  --pd-buy: #167349;
+  --pd-on-buy: #ffffff;
+  --pd-buy-tint: rgb(22 115 73 / 0.1);
+  --pd-sell: #bd3329;
+  --pd-on-sell: #ffffff;
+  --pd-sell-tint: rgb(189 51 41 / 0.1);
+  --pd-warning: #8f4c0d;
+  --pd-info: #4a5fc1;
+}
+
+/* Jungle: near-black green panels in a deep green frame, with a bright green and
+   a sunny yellow. Its sell is lightened for text; the candles keep the peach. */
+[data-theme="jungle"] {
+  --pd-bg: #005c45;
+  --pd-surface: #03251d;
+  --pd-surface-raised: #07382c;
+  --pd-border: #0d5341;
+  --pd-border-strong: #1f8f70;
+  --pd-text: #f2fff9;
+  --pd-pewter: #b4e3d2;
+  --pd-pewter-dim: #7fbfa9;
+  --pd-brass: #ffd83d;
+  --pd-brass-text: #ffd83d;
+  --pd-brass-hover: #ffe576;
+  --pd-on-brass: #03251d;
+  --pd-buy: #2bf5a9;
+  --pd-on-buy: #022418;
+  --pd-buy-tint: rgb(43 245 169 / 0.16);
+  --pd-sell: #ffb094;
+  --pd-on-sell: #3a0f02;
+  --pd-sell-tint: rgb(255 176 148 / 0.16);
+  --pd-warning: #ffb84d;
+  --pd-info: #8fd8ff;
+  --pd-candle-up: #2bf5a9;
+  --pd-candle-down: #ff9d7a;
+}
+
+/* Blueprint: white on cobalt, as a technical drawing. Yellow rises, pink falls. */
+[data-theme="blueprint"] {
+  --pd-bg: #0a2fa0;
+  --pd-surface: #0f3ab8;
+  --pd-surface-raised: #1746cc;
+  --pd-border: #3a63da;
+  --pd-border-strong: #6f92f0;
+  --pd-text: #ffffff;
+  --pd-pewter: #cfdcff;
+  --pd-pewter-dim: #a3baf8;
+  --pd-brass: #ffffff;
+  --pd-brass-text: #ffffff;
+  --pd-brass-hover: #dfe8ff;
+  --pd-on-brass: #0a2fa0;
+  --pd-buy: #ffe14d;
+  --pd-on-buy: #2e2600;
+  --pd-buy-tint: rgb(255 225 77 / 0.16);
+  --pd-sell: #ffb3d4;
+  --pd-on-sell: #3d0520;
+  --pd-sell-tint: rgb(255 179 212 / 0.16);
+  --pd-warning: #ffbf80;
+  --pd-info: #9be8ff;
+}
+
+/* Marigold: cream panels in a loud yellow frame, with black for its accent. Deep
+   green rises, magenta falls. */
+[data-theme="marigold"] {
+  --pd-tag-l: 0.5;
+  --pd-tag-c: 0.13;
+  --pd-bg: #ffcb3d;
+  --pd-surface: #fffdf5;
+  --pd-surface-raised: #ffffff;
+  --pd-border: #f0dfae;
+  --pd-border-strong: #b98a14;
+  --pd-text: #17130a;
+  --pd-pewter: #574d36;
+  --pd-pewter-dim: #75694a;
+  --pd-brass: #17130a;
+  --pd-brass-text: #17130a;
+  --pd-brass-hover: #3a3322;
+  --pd-on-brass: #ffcb3d;
+  --pd-buy: #00604a;
+  --pd-on-buy: #ffffff;
+  --pd-buy-tint: rgb(0 96 74 / 0.12);
+  --pd-sell: #a8125c;
+  --pd-on-sell: #ffffff;
+  --pd-sell-tint: rgb(168 18 92 / 0.12);
+  --pd-warning: #853e00;
+  --pd-info: #1a45ad;
+}
+
+/* Acid: lime on electric violet. Cyan rises, orange falls. */
+[data-theme="acid"] {
+  --pd-bg: #3a0ca3;
+  --pd-surface: #24066b;
+  --pd-surface-raised: #2f0a86;
+  --pd-border: #4a1cb8;
+  --pd-border-strong: #7a45f0;
+  --pd-text: #f6f0ff;
+  --pd-pewter: #cdb8ff;
+  --pd-pewter-dim: #a38aea;
+  --pd-brass: #dcff2e;
+  --pd-brass-text: #dcff2e;
+  --pd-brass-hover: #eaff7a;
+  --pd-on-brass: #1b0454;
+  --pd-buy: #2ee6f2;
+  --pd-on-buy: #02272b;
+  --pd-buy-tint: rgb(46 230 242 / 0.16);
+  --pd-sell: #ff9061;
+  --pd-on-sell: #3a1002;
+  --pd-sell-tint: rgb(255 144 97 / 0.16);
+  --pd-warning: #ffd24d;
+  --pd-info: #9db4ff;
 }
 
 [data-market="colorblind"] {

@@ -147,7 +147,7 @@ export function HeaderActions({
             heading={t("menu.theme")}
             icon={<LuPalette size={ICON_SIZE} aria-hidden />}
             className=""
-            columns={3}
+            columns={5}
             menuClassName="theme-menu"
             options={themeOptions()}
             value={theme}

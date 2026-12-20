@@ -11,12 +11,19 @@
 
 [data-theme="light"],
 [data-theme="parchment"],
-[data-theme="white"] {
+[data-theme="white"],
+[data-theme="sakura"],
+[data-theme="glacier"],
+[data-theme="marigold"] {
   color-scheme: light;
   /* The chart's floating bar stays near-black: the text colour is, here. */
   --pd-float-bar: var(--pd-text);
   --pd-float-ink: var(--pd-bg);
   --pd-float-on: var(--pd-brass);
+}
+/* Its accent is black, as that bar is. */
+[data-theme="marigold"] {
+  --pd-float-on: var(--pd-bg);
 }
 
 *,

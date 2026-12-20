@@ -92,7 +92,7 @@ Colorblind mode (`data-market="colorblind"`): buy #4C9BE8, sell #E8894A, warning
 
 ## Themes
 
-Eighteen themes in the app's picker, in this order, set with `data-theme` on
+Thirty themes in the app's picker, in this order, set with `data-theme` on
 `<html>`. Monokai Pro is the default until one is picked; Pewter's tokens are
 the bare `:root` set, so it needs no attribute. Every text
 token passes WCAG AA (4.5:1) on bg, surface and surface-raised, with the
@@ -105,8 +105,20 @@ exceptions noted under Contrast.
 | `synthwave` | Synthwave '84 | Neon pink on retro purple | #241B2F | pink #FF7EDB |
 | `dark` | Pewter | Pewter and brass on near-black | #111110 | brass #C9A45C |
 | `palenight` | Palenight | Soft purple on slate blue | #202331 | purple #C792EA |
+| `tokyonight` | Tokyo Night | Soft neon on deep indigo | #16161E | periwinkle #7AA2F7 |
+| `nord` | Nord | Calm, arctic blue-grey | #272C36 | frost #88C0D0 |
+| `gruvbox` | Gruvbox | Warm retro brown and cream | #1D2021 | orange #FE8019 |
+| `rosepine` | Rosé Pine | Dusty rose on muted plum | #14121F | rose #EBBCBA |
+| `terminal` | Terminal | Old-school amber on black | #050400 | amber #FFB000 |
+| `midnight` | Midnight | True black, for OLED screens | #000000 | ice white #F4F8FB |
 | `parchment` | Parchment | Warm, paper-toned light | #F2ECDF | brass #A9803A |
 | `white` | White | Clean, neutral white | #F3F4F6 | brass #B08A3E |
+| `sakura` | Sakura | Blush paper, light | #FBF1F3 | cherry #B8476B |
+| `glacier` | Glacier | Icy white, light | #EDF3F5 | teal #1F6F8B |
+| `jungle` | Jungle | Near-black green panels in a deep green frame | #005C45 | yellow #FFD83D |
+| `blueprint` | Blueprint | White on cobalt blue | #0A2FA0 | white #FFFFFF |
+| `marigold` | Marigold | Cream panels in a yellow frame, light | #FFCB3D | black #17130A |
+| `acid` | Acid | Lime on electric violet | #3A0CA3 | lime #DCFF2E |
 | `bybit` | Bybit | The venue's amber on near-black | #101014 | amber #F7A600 |
 | `binance` | Binance | The venue's yellow on charcoal | #0B0E11 | yellow #FCD535 |
 | `kucoin` | KuCoin | Mint on graphite | #101114 | mint #01BC8D |
@@ -122,12 +134,21 @@ exceptions noted under Contrast.
 `light` (Porcelain, the light column of the core palette) stays defined in the
 tokens but isn't offered in the picker.
 
-**Exception to "brass is the sole accent":** the three editor-inspired themes
-(Synthwave '84, Monokai Pro, Palenight) replace brass with their own signature
+**Exception to "brass is the sole accent":** the editor-inspired themes
+(Synthwave '84, Monokai Pro, Palenight, Tokyo Night, Nord, Gruvbox, Rosé Pine)
+and Terminal, Midnight, Sakura, Glacier, Jungle, Blueprint, Marigold and Acid replace brass with their own signature
 color through the same `--pd-brass*` tokens. Each still has exactly one accent,
 used only where brass would be, and green/red remain market-only in every theme.
 Their market reds are lightened slightly from the editor originals where the
 original fails contrast. Don't carry these accents into the pewter themes.
+Nord and Gruvbox keep the originals for their candles. Rosé Pine has no green, so
+its buy is one of ours. Terminal's sell leans pink and its warning orange, clear of
+the amber; Sakura's sell leans orange, clear of the cherry.
+
+**Loud themes.** Jungle, Blueprint, Marigold and Acid put a strong colour on the
+ground and give rising and falling a pair of their own in place of green and red:
+green and peach, yellow and pink, deep green and magenta, cyan and orange. The
+text, order book and buttons follow the pair, as the candles do.
 
 **Venue-styled themes.** Bybit to Cosku copy a venue's look, or a Tealstreet
 theme of the same name (FTX, Hyrotrader, BAMBAM and Cosku were sampled from
