@@ -42,7 +42,10 @@ a key before storing it.
 - `crates/core` - domain types, the `ExchangeAdapter` trait, `KeySource`,
   and how accounts and their keychain entries are named (`accounts`)
 - `crates/engine` - the router and the trading gate (live-trading switch,
-  trading rules); the only caller of an adapter's trading methods
+  trading rules); the only caller of an adapter's trading methods; algos
+  and the bot host
+- `crates/strategy` - strategies (templates and node graphs), their
+  indicators and the backtester; no I/O
 - `crates/store` - the engine's event log (SQLite), and each algo's state
 - `crates/sim` - `SimVenue`, an adapter fed order books, for testing algos
 - `crates/protocol` - what a client may ask the engine (JSON-RPC 2.0,
@@ -631,7 +634,8 @@ discover it on their own. The reasoning behind the rules is in
   (`backtest_runs`: one row per strategy key, its candles, equity and
   trades - market data and the engine's arithmetic, no account; capped at
   8 MB, read one strategy at a time; `cloud_backtest_run` and the rest)
-  and the figures of trades the venue already
+  and every run in brief (`backtest_history`, an id and its data: figures,
+  a thinned equity line, settings; for the Compare tab), and the figures of trades the venue already
   reported (prices, sizes, P&L, fees, funding, times) - never key material,
   a signature, a signed payload or a keychain reference. Sign-in is a code
   sent by email (`cloud_send_code`, `cloud_verify`); the session's refresh
@@ -1107,8 +1111,7 @@ a new start) orders are cancelled, anything open closes at the last candle, the
 balance carries over and `ReplaySummary` shows what it came to. Replays on the
 Multi-chart page stay display only, and the floating window keeps trading its
 own account. This is the trader's own practice, not a bot or a backtester: it
-runs no strategy, so it isn't what the rule under "Algos and `pd`" keeps off
-main.
+runs no strategy.
 
 ## App tour
 
@@ -1736,25 +1739,30 @@ own.
 
 ## Algos and `pd`
 
-Phases 0 to 3 of `docs/bots/plan.md` are built: `crates/engine` does the
+Phases 0 to 4 of `docs/bots/plan.md` are built: `crates/engine` does the
 routing and the trading gate (the router, `live.rs` and `rules.rs`, the
 event log in `crates/store`, client order ids), runs the algo executors
-(chaser, TWAP, scaled, in `crates/engine/src/algo/`, tested against
-`SimVenue` in `crates/sim`; Hyperliquid's own TWAP, the venues' dead-man's
-switches and `expiresAfter`), inside the app or headless in `pdd`, which
-`pd` and the app reach over a localhost-only protocol. The decision is
+(chaser, TWAP, scaled, iceberg, swarm, in `crates/engine/src/algo/`, tested
+against `SimVenue` in `crates/sim`; Hyperliquid's own TWAP, the venues'
+dead-man's switches and `expiresAfter`) and hosts bots
+(`crates/engine/src/bot/`), inside the app or headless in `pdd`, which `pd`
+and the app reach over a localhost-only protocol. The decision is
 `docs/adr/0003-bot-engine-daemon.md`.
 
-No bot engine runs in pewterdesk yet. Automated strategies run in
-FreqTrade, on its own, with its own trade-only key (ideally its own
-sub-account): it doesn't talk to pewterdesk and pewterdesk doesn't talk to
-it. Its trades show here like any made elsewhere, and count toward that
-account's trading rules. The bot engine that was built here (strategies, a
-backtester, paper and live bots, `pd bot`) is kept on the `bots-engine`
-branch, unmerged; the bots' UI, NautilusTrader backtests and signals
-(`nautilus/`, `pd candles`, `pd signals`) on `archive/bots-signals`. Main
-has nothing of bots or automated backtesting: don't bring them back
-piecemeal. (The replay account is manual practice, and the one exception.)
+Bots came back to main in December 2026 (from `bots-engine`).
+`crates/strategy` holds the strategies - templates (grid, DCA, EMA trend,
+custom rules) and graphs of nodes (`graph/`) - as pure functions of candles
+to intents, with no I/O (`docs/bots/safety.md`), and the backtester
+(`sim.rs`, its fill model documented at the top). A bot paper trades first
+(`PAPER_DAYS`, 7; straight to live on a Demo Trading account), and a live
+one sends through the router (`Origin::Bot`), so the switch, the account's
+rules (including `noBots`), the log and client ids apply; per-bot limits,
+limits across all bots (`bot-limits.json`) and the drift guard only ever
+stop bots. The app's Backtest & Bots page (`components/backtest/`,
+`backtest.rs`, `bots.rs`) and `pd bot` drive them; each strategy's last run
+and a brief of every run are kept in PewterDesk Cloud (`backtest_runs`,
+`backtest_history`). Giving bots a way to the venue that skips the router
+is a security-relevant change.
 
 When working on the engine, the daemon or `pd`:
 
