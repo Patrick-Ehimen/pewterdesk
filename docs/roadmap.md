@@ -1,19 +1,21 @@
 # Roadmap
 
-What's left to build on `main` (as of October 17, 2026). Roughly in priority
+What's left to build on `main` (as of December 19, 2026; v0.6.0). Roughly in priority
 order within each section.
 
 ## 1. Trading
 
-Orders can be placed on all three venues: Bybit (demo accounts, and live
-accounts with live trading turned on), and Hyperliquid and Aster (the
-connected API wallet, once live trading is turned on for it). Rust enforces
-the switch (`live_trading.rs`) and the trader's rules (`trading_rules.rs`).
+Orders can be placed on all five venues: Bybit and Binance (Demo Trading
+accounts, and live accounts with live trading turned on), BloFin (Demo
+Trading accounts only), and Hyperliquid and Aster (the connected API wallet,
+once live trading is turned on for it). The engine enforces the switch
+(`crates/engine/src/live.rs`) and the trader's rules (`rules.rs`) for every
+order, whatever sent it.
 
-Every venue now implements all six trading operations (place, cancel and
+Every venue implements all six trading operations (place, cancel and
 change orders, a position's exits, leverage, margin mode), but for a
-trailing stop on Hyperliquid and Aster, and the trading rules check all
-three (Hyperliquid's and Aster's closed trades are built from their fills).
+trailing stop on Hyperliquid, Aster and Binance, and the trading rules check
+all five (Hyperliquid's and Aster's closed trades are built from their fills).
 
 - **Try each venue with a real, small order.** None has placed a live
   mainnet order from the app yet: not Bybit with a live key, not Hyperliquid,
@@ -26,9 +28,10 @@ three (Hyperliquid's and Aster's closed trades are built from their fills).
   follow its docs but haven't run against Aster: check them with a
   connected account, and whether its trade fees come signed as the docs
   show.
-- **Trailing stops on Hyperliquid and Aster.** Hyperliquid has none; Aster's
-  moves by a percentage, which the app's price distance doesn't map onto
-  exactly. Either offer the percentage on Aster or leave it.
+- **Trailing stops on Hyperliquid, Aster and Binance.** Hyperliquid has
+  none; Aster's and Binance's move by a percentage, which the app's price
+  distance doesn't map onto exactly. Either offer the percentage there or
+  leave it.
 - **Aster can't attach a TP / SL to a new order**; it's set on the position
   once it's open.
 - **Binance against a real account.** Its public data is checked live
@@ -77,18 +80,21 @@ three (Hyperliquid's and Aster's closed trades are built from their fills).
 From the local design mockups (`design/screens/`, gitignored).
 
 - **Funding arbitrage** (20), **smart order routing** (38), **spread
-  trading** (39) - possible now that three venues trade.
+  trading** (39) - possible now that five venues trade (the multi-venue
+  ticket is a first step).
 - **Venue health** (42), **chain switcher** (44, 45).
-- **To check against the designs:** order ladder / DOM (06), scaled and
-  TWAP orders (15), hotkeys (16), liquidation heatmap (19). Some related
+- **To check against the designs:** order ladder / DOM (06, now built as
+  the price ladder), scaled and TWAP orders (15, now algos), hotkeys (16),
+  liquidation heatmap (19). Some related
   code exists for each; how far it matches the designs hasn't been checked.
 - **Not to be built as designed:** Transfer (41) and Gas top-up (47) move
   funds. The signing surface must never include withdraw or transfer
   (`CLAUDE.md`).
 
-Built since the last version of this list: the command palette (17), the
-CLI panel, and Multi-chart (22). Dropped: the Journal (18) won't be built,
-and its placeholder page is gone.
+Built since the first version of this list: the command palette (17), the
+CLI panel, Multi-chart (22), the price ladder and merged book, the
+multi-venue ticket, Top traders, Ideas, PewterDesk AI, Plan & journal (in
+PewterDesk Cloud, ADR 0004), Backtest & Bots, and the app tour.
 
 ## 3. The price chart
 
@@ -103,16 +109,16 @@ Trade page, every multi-chart cell and popped-out charts.
 
 ## 4. Desktop features (Rust side)
 
-From `.claude/prd-rust-desktop-features.md`. Built: keychain storage,
-native notifications, the tray, single instance and the floating window's
-global shortcut.
+From `.claude/prd-rust-desktop-features.md`. Built: keychain storage
+(with the macOS vault), native notifications, the tray, single instance,
+the floating windows' global shortcuts, and auto-update
+(`tauri-plugin-updater`, signed, installed only from the About dialog).
 
 - **Deep links** - `pewterdesk://` URLs, e.g. shareable position links
   (`tauri-plugin-deep-link`).
 - **Local persistence** - trade history, watchlists and settings in SQLite
   (`rusqlite` or `tauri-plugin-sql`) rather than browser storage.
-- **Autostart on login** (`tauri-plugin-autostart`) and **auto-update**
-  (`tauri-plugin-updater`), the latter now that releases ship.
+- **Autostart on login** (`tauri-plugin-autostart`).
 
 ## 5. Open questions and loose ends
 
@@ -127,7 +133,6 @@ global shortcut.
   full screen, dragging, snapping, hotkey, hidden from screen sharing),
   native notifications, the liquidation notice's placement, TP/SL on a new
   Bybit demo order, and the share buttons.
-- **v0.2.0 release** is a draft with 9 installers; publish or not.
 - **Housekeeping:** two open Dependabot PRs (#48, #50), both green; #48
   takes TypeScript from 6 to 7. And the local `feat/tealchart` branch, a
   trial OpenAlgo Charts replaced, can go.
@@ -135,12 +140,17 @@ global shortcut.
 ## 6. Algos and the `pd` command line
 
 The engine (routing and the trading gate), algo orders (chaser, TWAP,
-scaled), native venue algos and venue-side protection, and the `pdd`
-daemon with the `pd` command line are built (`docs/bots/plan.md`, ADR
-0003). Bots are not part of pewterdesk: automated strategies run in
-FreqTrade, on its own, with its own key. The bot engine that was built
-here is kept, unmerged, on the `bots-engine` branch; the bots' UI and the
-NautilusTrader backtests and signals on `archive/bots-signals`.
+scaled, iceberg, swarm), native venue algos and venue-side protection, the
+`pdd` daemon with the `pd` command line, and bots with the backtester are
+built (`docs/bots/plan.md`, Phases 0 to 4, ADR 0003). Each phase still
+awaits its exit check in the running app; Phases 5 and 6 (strategy
+scripts, remote `pdd`, multi-venue strategies) aren't started.
+
+## 7. Web terminal
+
+`apps/terminal` (ADR 0006) has market data and paper trading, no keys.
+Trading from the browser would need a decision of its own: where the key
+lives and how it signs.
 
 ## Suggested next steps
 
