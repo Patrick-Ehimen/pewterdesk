@@ -94,6 +94,14 @@ a key before storing it.
   site of its own: the desktop's frontend over `crates/wasm`, which runs in a
   Web Worker and reaches the venues straight from the browser. Market data and
   paper trading only, big screens only (1024px and up), no keys
+- `apps/extension` - PewterDesk for Chrome (`docs/adr/0007-chrome-extension.md`,
+  after the mockups in `design/extension/`): a popup (watchlist, the week's
+  USD releases and outcome odds, movers), a side panel (a market's chart,
+  book and tape, depth and funding history; a screener on the app's screens;
+  funding across venues - spread, extremes, history), a toolbar badge and hover cards over cashtags
+  on sites the trader turns on. No alerts: the app has them. The web terminal's worker
+  runs in an offscreen document, shared by the pages over ports. Read-only, no
+  keys. Not built by CI (it needs `crates/wasm`): `make extension`
 
 The root `Cargo.toml` is a workspace over `crates/*`, `apps/daemon`, `apps/cli`
 and `apps/desktop/src-tauri`;
@@ -118,6 +126,9 @@ pnpm and cargo, so it can't drift from the underlying scripts.
 - `make dev-terminal` - the web terminal on port 5180 (builds `crates/wasm`
   first, `scripts/build-wasm.sh`; `make wasm` alone after changing Rust);
   `make dev-web` runs the landing site that links to it
+- `make extension` - the Chrome extension into `apps/extension/dist` (builds
+  `crates/wasm` first); load it at `chrome://extensions` with Developer mode,
+  Load unpacked. `make dev-extension` rebuilds its pages on change
 - `make dev-ui` - desktop frontend in a browser only, no Rust
 - `cargo test -p pewterdesk-keychain -- --ignored` - the keychain tests that
   touch the real OS store, skipped by default
@@ -763,6 +774,44 @@ discover it on their own. The reasoning behind the rules is in
   (`apps/terminal/vercel.json`) names the venues' mainnet hosts and nothing
   else. Adding a key, an account, a trading command or a host is a
   security-relevant change, and the first needs a decision of its own.
+- The Chrome extension (`apps/extension`): read-only, on the web terminal's
+  worker. The offscreen document (`src/offscreen/index.ts`) gives ports only
+  to the extension's own pages, by their URL, and relays only the market-data
+  commands in `ALLOWED` (`src/engine/protocol.ts`, `src/engine/relay.ts`),
+  refusing the rest before the worker. Its CSP (`public/manifest.json`) names
+  the same hosts as the terminal's in `connect-src`, plus Aster's web API
+  (`www.asterdex.com`, one POST for its logo list, which keeps only plain
+  paths on its logo host; `src/lib/logos.ts`), and in `img-src` only
+  Hyperliquid's web app (`app.hyperliquid.xyz`) and Aster's logo host
+  (`static.astherus.finance`): coin logos as `<img>`, never fetched as data,
+  another venue's taken only at the same price (`Coin` in `src/ui/parts.tsx`),
+  else one bundled from `assets/tokens`; it has no `host_permissions`. The
+  Calendar tab's economic calendar is Forex Factory's export
+  (`nfs.faireconomy.media`, also in `connect-src`; `src/lib/econCalendar.ts`):
+  an optional host permission asked for on the trader's click, for that
+  origin alone, then one read-only GET to one fixed URL (no credentials or
+  redirects, a size cap), kept an hour, every field bounded plain text, no
+  links. Hover cards
+  run only on sites the trader added in Options, each through Chrome's own
+  prompt (`optional_host_permissions`, `chrome.scripting` registration in
+  `src/background/index.ts`), drawn in a closed shadow root from elements
+  and text, no markup and no links (`src/content/card.ts`). Its buttons act
+  only on a trusted click and only ask the service worker: star the coin,
+  open the side panel on the market, pick a
+  market for an ambiguous tag on this site, hide a tag. A content script
+  reaches no engine, only the service worker's card messages (`quote`,
+  `card:*`, `logo`), each checked (a ticker, a venue from the fixed list, a
+  market id, a site the trader added); none trades. A card's logo comes as a
+  `data:` image the service worker made (`src/lib/cardLogo.ts`: PNG, JPEG or
+  WebP checked by their bytes, SVG only from the extension's own files,
+  150 KB at most) from the bundled logos or Aster's logo host
+  (`static.astherus.finance`, also in `connect-src` for that), since a page's
+  CSP decides what a content script's `<img>` may load. Everything it keeps
+  is in `chrome.storage` on this machine (per site, only a pick or an
+  ignored tag, for sites the trader added), never a key or anything about
+  the pages visited. Adding a host, a key, an account, a trading command, a
+  site granted at install, a card button that does more than these, or a
+  way for a content script to reach the engine is a security-relevant change.
 - Onboarding stores a venue's trade-only delegated key (Hyperliquid agent
   wallet, Aster API wallet with withdraw off, a Bybit or Binance API key
   that can't move funds), not the user's main wallet key.

@@ -6,6 +6,7 @@ import { chartToolsEn } from "./chartTools/en";
 import { deskEn } from "./desk/en";
 import { dictationEn } from "./dictation/en";
 import type { Messages } from "./en";
+import { extensionEn } from "./extension/en";
 import { flowEn } from "./flow/en";
 import { ideasEn } from "./ideas/en";
 import { journalEn } from "./journal/en";
@@ -45,6 +46,8 @@ export const messages: Messages = {
   ...shareEn,
   // The walkthrough (`tour/en.ts`), English until translated.
   ...tourEn,
+  // The Chrome extension (`extension/en.ts`).
+  ...extensionEn,
   // The Bots page (`bots/en.ts`).
   ...botsEn,
   // The Backtest page (`backtest/en.ts`).

@@ -90,6 +90,14 @@ wasm: ## Build the venue adapters as WebAssembly, for the web terminal
 dev-terminal: wasm ## Run the web terminal (apps/terminal, port 5180)
 	$(PNPM) --filter @pewterdesk/terminal run dev
 
+.PHONY: extension
+extension: wasm ## Build the Chrome extension into apps/extension/dist (load it unpacked)
+	$(PNPM) --filter @pewterdesk/extension run package
+
+.PHONY: dev-extension
+dev-extension: wasm ## Rebuild the Chrome extension's pages on change (the content script: make extension)
+	$(PNPM) --filter @pewterdesk/extension run dev
+
 .PHONY: dev-web
 dev-web: ## Run the landing site (apps/web), which links to the web terminal
 	$(PNPM) --filter $(WEB_PKG) run dev
