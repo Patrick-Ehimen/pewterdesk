@@ -962,6 +962,21 @@ export function App() {
       }),
     [],
   );
+  // A market a `pewterdesk://` link named ("Open in PewterDesk" in the Chrome
+  // extension): its venue on screen, then the market once that venue's list
+  // says it's there. It only shows a market; the toast says where it came from.
+  const [linkPick, setLinkPick] = useState<{ venue: VenueId; market: string }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `setPage` is a state setter, the same every render
+  useEffect(
+    () =>
+      appClient.onDeepLink(({ venue: to, marketId }) => {
+        if (!VENUE_IDS.includes(to)) return;
+        showFromTray.current(to);
+        setPage("trade");
+        setLinkPick({ venue: to, market: marketId });
+      }),
+    [],
+  );
   // Opened from the macOS menu bar's "About PewterDesk".
   useEffect(() => appClient.onOpenAbout(() => setAboutOpen(true)), []);
   // Whether the app's sounds play (lib/sound reads the same stored choice).
@@ -985,6 +1000,23 @@ export function App() {
     else toast({ title: t("chart.drawnGone", { market: drawnPick.market }) });
     setDrawnPick(undefined);
   }, [drawnPick, venue, marketList]);
+  useEffect(() => {
+    if (!linkPick || linkPick.venue !== venue || marketList.length === 0) return;
+    const found = marketList.find((m) => m.id === linkPick.market);
+    if (found) {
+      setSelectedId(found.id);
+      setChartRequest((n) => n + 1);
+      toast({
+        title: t("deepLink.opened", { market: found.symbol, venue: VENUES[venue].label }),
+      });
+    } else {
+      toast({
+        title: t("deepLink.notListed", { market: linkPick.market, venue: VENUES[venue].label }),
+        tone: "warn",
+      });
+    }
+    setLinkPick(undefined);
+  }, [linkPick, venue, marketList]);
   const drawnNav = useMemo(
     () => ({
       venueName: (id: string) => (isVenue(id) ? VENUES[id].label : id),

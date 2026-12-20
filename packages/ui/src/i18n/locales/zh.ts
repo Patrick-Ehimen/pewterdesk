@@ -675,6 +675,8 @@ export const messages: Messages = {
   "chart.drawnClear": "删除 {market} 上的所有绘图",
   "chart.drawnClearConfirm": "删除？",
   "chart.drawnGone": "{market} 已不在此交易所上市。",
+  "deepLink.opened": "已通过链接打开 {venue} 上的 {market}",
+  "deepLink.notListed": "{market} 未在 {venue} 上市，链接未打开任何内容。",
   "chart.drawingSettings": "绘图设置",
   "chart.drawingAlert": "在此绘图上设置提醒",
   "chart.drawingAlertNote": "在此绘图处",

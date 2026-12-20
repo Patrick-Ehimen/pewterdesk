@@ -75,7 +75,10 @@ rustls-platform-verifier = "0.7"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"
 # A second launch hands over to the running app instead of starting another.
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# `pewterdesk://` links (`deep_link.rs`): "Open in PewterDesk" from the
+# Chrome extension. A market put on screen, nothing more.
+tauri-plugin-deep-link = "2"
 tauri-plugin-updater = "2"
 
 # The tray's coloured title (green/red) is an AppKit attributed string; these

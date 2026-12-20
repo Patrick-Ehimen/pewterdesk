@@ -701,6 +701,8 @@ export const en = {
   "chart.drawnClear": "Delete every drawing on {market}",
   "chart.drawnClearConfirm": "Delete?",
   "chart.drawnGone": "{market} isn't listed on this venue any more.",
+  "deepLink.opened": "Opened {market} on {venue} from a link",
+  "deepLink.notListed": "{market} isn't listed on {venue}, so the link opened nothing.",
   "chart.drawingSettings": "Drawing settings",
   "chart.drawingAlert": "Set an alert at this drawing",
   "chart.drawingAlertNote": "At this drawing",

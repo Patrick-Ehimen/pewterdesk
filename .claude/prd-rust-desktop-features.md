@@ -4,7 +4,8 @@ Status: in progress. Built: 1 (keychain storage, `src-tauri/src/keychain.rs`),
 2 (native notifications, `notify.rs`), 3 (system tray, `src-tauri/src/tray.rs`,
 as a custom panel rather than a right-click menu), the single-instance half
 of 4 (`tauri-plugin-single-instance`, in `lib.rs`), and 6's global shortcut
-(the floating window's). Not started: deep linking, local persistence,
+(the floating window's). Deep linking is built for one thing, a market put
+on screen (`deep_link.rs`). Not started: local persistence,
 autostart and the updater. The context below predates all of it.
 
 Context: the Tauri shell (`apps/desktop/src-tauri`) currently only has the

@@ -694,6 +694,8 @@ export const messages: Messages = {
   "chart.drawnClear": "Borrar todos los dibujos de {market}",
   "chart.drawnClearConfirm": "¿Borrar?",
   "chart.drawnGone": "{market} ya no cotiza en esta plataforma.",
+  "deepLink.opened": "Se abrió {market} en {venue} desde un enlace",
+  "deepLink.notListed": "{market} no cotiza en {venue}, así que el enlace no abrió nada.",
   "chart.drawingSettings": "Ajustes del dibujo",
   "chart.drawingAlert": "Crear una alerta en este dibujo",
   "chart.drawingAlertNote": "En este dibujo",

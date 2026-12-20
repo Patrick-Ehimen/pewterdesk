@@ -48,6 +48,15 @@ export interface TrayPick {
   chart?: boolean;
 }
 
+/** A market a `pewterdesk://` link named (src-tauri/src/deep_link.rs), checked by Rust. */
+export interface DeepLink {
+  venue: VenueId;
+  marketId: string;
+}
+
+/** Keep in sync with EVENT in src-tauri/src/deep_link.rs. */
+const DEEP_LINK_EVENT = "deep-link";
+
 /** Events between the tray panel and the main window. */
 const TRAY_MODE_EVENT = "tray-mode";
 const TRAY_SELECT_EVENT = "tray-select-market";
@@ -112,6 +121,20 @@ export const appClient = {
 
   /** Main window: calls `handler` with a market picked from the tray panel (any venue). */
   onTraySelectMarket: (handler: (pick: TrayPick) => void) => onEvent(TRAY_SELECT_EVENT, handler),
+
+  /**
+   * Main window: calls `handler` with each `pewterdesk://` link's market - one
+   * waiting from before the page was up, then each as it comes. Rust keeps
+   * one at a time and hands it over once. Returns the unsubscribe.
+   */
+  onDeepLink: (handler: (link: DeepLink) => void): (() => void) => {
+    if (!isDesktop()) return () => {};
+    const take = () =>
+      void invoke<DeepLink | null>("take_deep_link").then((link) => link && handler(link));
+    const off = onEvent(DEEP_LINK_EVENT, take);
+    take();
+    return off;
+  },
 
   /** Tray panel and floating window: puts a market on screen in the main window, and opens it. */
   selectMarketFromTray: async (pick: TrayPick) => {

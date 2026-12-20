@@ -19,6 +19,7 @@ mod cloud;
 mod coin_info;
 mod coin_overview;
 mod daemon;
+mod deep_link;
 mod dictation;
 mod econ_calendar;
 mod exchange_notices;
@@ -90,10 +91,13 @@ fn desktop_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri:
         // First, so a second launch hands over before anything else is set
         // up: two copies would each keep their own venue streams and
         // keychain prompts. Opening the app again just brings this one
-        // forward; what the launch was given is ignored, never acted on.
+        // forward. What the launch was given is ignored, never acted on, but
+        // for a `pewterdesk://` link, which the plugin's `deep-link` feature
+        // hands to the deep-link plugin and `deep_link.rs` checks.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             splash::bring_forward(app);
         }))
+        .plugin(tauri_plugin_deep_link::init())
         // Used from Rust only (`updater.rs`): the page is granted none of
         // the plugin's own commands, and installs nothing itself.
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -144,6 +148,7 @@ pub fn run() {
         .manage(ai_assistant::AiState::new().expect("failed to set up the AI client"))
         .manage(wallet::Onboarding::default())
         .manage(daemon::DaemonLink::new())
+        .manage(deep_link::DeepLinks::default())
         .setup(|app| {
             // The engine's router and its gate: which live accounts may
             // trade, and the trader's own rules, kept in the config folder;
@@ -190,6 +195,8 @@ pub fn run() {
                 float::install(app)?;
                 notes_window::install(app)?;
                 float_shortcut(app);
+                // `pewterdesk://` links: a market put on screen, nothing more.
+                deep_link::install(app);
                 splash::arm_fallback(app.handle());
             }
             Ok(())
@@ -376,6 +383,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         #[cfg(desktop)]
         updater::install_update,
         splash::app_ready,
+        deep_link::take_deep_link,
         keychain_notice::keychain_notice,
         keychain_notice::dismiss_keychain_notice,
         keychain_notice::keychain_notice_cleared,

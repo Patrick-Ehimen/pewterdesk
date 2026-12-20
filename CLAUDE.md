@@ -724,6 +724,18 @@ discover it on their own. The reasoning behind the rules is in
   (`hooks/useDictation.ts`): never a command, an order or another app.
   Sending audio anywhere, keeping it, or letting dictated text do more than
   type is a security-relevant change.
+- `apps/desktop/src-tauri/src/deep_link.rs` - `pewterdesk://` links
+  (`tauri-plugin-deep-link`; on Windows and Linux through single-instance's
+  `deep-link` feature), the Chrome extension's "Open in PewterDesk". Any page
+  the browser has open can send one, so it's untrusted input. One form is
+  taken, `pewterdesk://market?venue=<venue>&id=<market id>`: the venue a
+  `VenueId`, the id through `chart_window::market_ok`, nothing else in it.
+  It puts that market on the Trade page and brings the window forward - no
+  order, account, mode or setting - and the page says so in a toast. One
+  link a second at most; the newest waits in Rust until the page takes it
+  (`take_deep_link`, `appClient.onDeepLink`). A development build on macOS
+  isn't an installed app, so macOS sends it no links. Letting a link do more
+  than show a market, or taking another form, is a security-relevant change.
 - `apps/desktop/src-tauri/src/float.rs` and `apps/desktop/src/float/` - the
   floating window: a second window (the same frontend at `#float`) that stays
   over other apps and can reach the trading commands above. It adds none: its
@@ -1045,7 +1057,7 @@ the menu-bar (tray) item and macOS menu bar (`src-tauri/src/tray.rs`,
 `menubar.rs`); closing the window keeps the app running in the tray on macOS
 and Windows. Only one copy runs (`tauri-plugin-single-instance`): opening
 the app again brings the running one forward and ignores what the launch
-was given. Fills, position changes, market alerts and liquidation warnings
+was given, but for a `pewterdesk://` link (`deep_link.rs`, below). Fills, position changes, market alerts and liquidation warnings
 also show as desktop notifications while the app isn't in front (`notify.rs`,
 via `tauri-plugin-notification`, called from Rust only). The floating window (`float.rs`, `src/float/`) opens from the
 tray panel, the Window menu, the header, or Control+Option+Space (a global

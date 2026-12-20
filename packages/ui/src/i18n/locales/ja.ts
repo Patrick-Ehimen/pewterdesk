@@ -685,6 +685,9 @@ export const messages: Messages = {
   "chart.drawnClear": "{market} の描画をすべて削除",
   "chart.drawnClearConfirm": "削除？",
   "chart.drawnGone": "{market} はこの取引所に上場されていません。",
+  "deepLink.opened": "リンクから {venue} の {market} を開きました",
+  "deepLink.notListed":
+    "{market} は {venue} に上場されていないため、リンクは何も開きませんでした。",
   "chart.drawingSettings": "描画の設定",
   "chart.drawingAlert": "この描画にアラートを設定",
   "chart.drawingAlertNote": "この描画で",
