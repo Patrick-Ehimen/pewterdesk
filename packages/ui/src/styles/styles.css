@@ -2255,6 +2255,106 @@ input {
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.28);
   white-space: nowrap;
 }
+/* Dragged somewhere of the trader's: placed by its inline left and top. */
+.pd-replay[data-placed] {
+  bottom: auto;
+}
+.pd-replay-grip {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 14px;
+  margin-left: -2px;
+  opacity: 0.5;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity 0.1s ease;
+}
+.pd-replay-grip:hover {
+  opacity: 0.9;
+}
+.pd-replay-grip:active {
+  cursor: grabbing;
+}
+
+/* Go to date: a day and a time, and the way back to now */
+.pd-goto {
+  display: grid;
+  gap: 8px;
+  width: 260px;
+  padding: 4px;
+}
+.pd-goto-fields {
+  display: grid;
+  grid-template-columns: 1fr 92px;
+  gap: 6px;
+}
+.pd-goto label {
+  display: grid;
+  gap: 4px;
+  color: var(--pd-pewter);
+  font-size: 11px;
+}
+.pd-goto .pd-input {
+  width: 100%;
+  min-width: 0;
+  color: var(--pd-text);
+  font-family: var(--pd-font-mono);
+  font-size: 12px;
+  color-scheme: dark light;
+}
+.pd-goto-actions {
+  display: flex;
+  gap: 6px;
+}
+.pd-goto-actions button {
+  flex: 1;
+  padding: 6px 8px;
+  color: var(--pd-text);
+  font-size: 12px;
+  background: var(--pd-surface);
+  border: 1px solid var(--pd-border-strong);
+  border-radius: var(--pd-radius);
+  cursor: pointer;
+}
+.pd-goto-actions button:hover:not(:disabled) {
+  border-color: var(--pd-pewter);
+}
+.pd-goto-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pd-goto-actions .pd-goto-go {
+  color: var(--pd-on-brass);
+  font-weight: 600;
+  background: var(--pd-brass);
+  border-color: var(--pd-brass);
+}
+.pd-goto-now {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  color: var(--pd-pewter);
+  font-size: 12px;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--pd-border);
+  cursor: pointer;
+}
+.pd-goto-now:hover {
+  color: var(--pd-text);
+}
+.pd-goto-note {
+  margin: 0;
+  color: var(--pd-pewter);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.pd-goto-note[data-tone="warn"] {
+  color: var(--pd-warning);
+}
 /* Takes levels shown from the Maps page off the chart */
 .pd-chart-marks {
   position: absolute;

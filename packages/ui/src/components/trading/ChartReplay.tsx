@@ -2,11 +2,20 @@ import type { CandleInterval } from "@pewterdesk/core";
 import type { Bar } from "openalgo-charts";
 import { ReplayController, ReplayShade, type ReplayState } from "openalgo-charts";
 import type { Widget } from "openalgo-charts/widget";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { LuHistory, LuPause, LuPlay, LuStepBack, LuStepForward, LuX } from "react-icons/lu";
+import { type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  LuGripVertical,
+  LuHistory,
+  LuPause,
+  LuPlay,
+  LuStepBack,
+  LuStepForward,
+  LuX,
+} from "react-icons/lu";
 import { dateFormat, t as tr } from "../../i18n";
 import { INTERVAL_MS } from "../../lib/chart";
 import { chartCode } from "../../lib/openAlgoChart";
+import { loadReplayBar, type ReplayBarPlace, saveReplayBar } from "../../lib/replayBar";
 import { tokens, withAlpha } from "./chartTheme";
 
 // Bar replay, after TradingView's: pick a bar in the past, the chart is cut
@@ -254,9 +263,9 @@ export function useChartReplay(
    * are, ready for the way back to live. `back` is where to go if there are none.
    */
   const resume = useCallback(
-    async (playing: boolean, back?: CandleInterval) => {
+    async (playing: boolean, back?: CandleInterval): Promise<boolean> => {
       const id = session.current;
-      if (!widget || widget.isDestroyed || id === undefined) return;
+      if (!widget || widget.isDestroyed || id === undefined) return false;
       const mine = ++attempt.current;
       const time = clock.current;
       const code = chartCode(latest.current.interval);
@@ -274,7 +283,7 @@ export function useChartReplay(
       } catch {
         bars = [];
       }
-      if (mine !== attempt.current || widget.isDestroyed) return;
+      if (mine !== attempt.current || widget.isDestroyed) return false;
       const index = lastClosedAt(bars, time);
       if (index < 0) {
         playOn.current = false;
@@ -286,7 +295,7 @@ export function useChartReplay(
         } else if (controller.current) {
           setSwitching(false);
         } else exit();
-        return;
+        return false;
       }
       const go = playOn.current;
       playOn.current = false;
@@ -297,13 +306,19 @@ export function useChartReplay(
       setState(controller.current?.state());
       setMode("on");
       setSwitching(false);
+      return true;
     },
     [widget, exit, run],
   );
 
+  /**
+   * Starts from the bar at `time`. A click keeps the view where it is; a date
+   * gone to (`place`) brings that bar into view at the right. True once it
+   * runs: false when there are no candles that far back.
+   */
   const begin = useCallback(
-    (time: number) => {
-      if (!widget || widget.isDestroyed) return;
+    async (time: number, place = false): Promise<boolean> => {
+      if (!widget || widget.isDestroyed) return false;
       stopPicking();
       attempt.current++;
       const scale = widget.chart.timeScale;
@@ -327,13 +342,14 @@ export function useChartReplay(
       // a candle's length on from the click, so the one clicked is the newest.
       if (index < 0) {
         clock.current = time + INTERVAL_MS[latest.current.interval] / 1000;
-        void resume(false);
-        return;
+        return resume(false);
       }
       run(widget, id, bars, index, barEnd(bars, index), (more) => void resume(more));
-      // Cut at `index`: everything to its right goes, the rest stays put.
-      scale.setRightOffset(edge - index);
+      // Cut at `index`: everything to its right goes, the rest stays put -
+      // or, for a date, the cut brought to the right edge.
+      scale.setRightOffset(place ? FOLLOW_MARGIN * 2 : edge - index);
       setMode("on");
+      return true;
     },
     [widget, gate, stopPicking, run, resume],
   );
@@ -354,7 +370,7 @@ export function useChartReplay(
     chart.addPrimitive(shade, 0);
     const offs = [
       chart.on("crosshair:move", (e) => shade.setOptions({ index: e.index ?? null })),
-      chart.on("click", (e) => begin(e.time)),
+      chart.on("click", (e) => void begin(e.time)),
     ];
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") cancelPick();
@@ -415,7 +431,9 @@ export function useChartReplay(
       if (controller.current?.state().playing) controller.current.play({ speed: next });
     },
   };
-  return { mode, state, speed, switching, notice, pick, cancelPick, exit, ...controls };
+  /** Replays from `time` (UTC seconds), from live or from another replay. */
+  const jumpTo = useCallback((time: number) => begin(time, true), [begin]);
+  return { mode, state, speed, switching, notice, pick, cancelPick, exit, jumpTo, ...controls };
 }
 
 export type ChartReplay = ReturnType<typeof useChartReplay>;
@@ -429,25 +447,96 @@ const barTime = (time: number) =>
     minute: "2-digit",
   }).format(time * 1000);
 
+/**
+ * The replay bar's frame: a grip that drags it anywhere on the chart (kept for
+ * every chart, as a share of the room, so it stays on at any size), and a
+ * double-click on the grip that puts it back in its place at the foot.
+ */
+function ReplayBar({ children }: { children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const grip = useRef<{ x: number; y: number }>(undefined);
+  const [place, setPlace] = useState<ReplayBarPlace | undefined>(loadReplayBar);
+  const placeRef = useRef(place);
+  placeRef.current = place;
+
+  const startDrag = (e: PointerEvent<HTMLElement>) => {
+    const at = bar.current?.getBoundingClientRect();
+    if (!at || e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    grip.current = { x: e.clientX - at.left, y: e.clientY - at.top };
+  };
+  const drag = (e: PointerEvent<HTMLElement>) => {
+    const stage = bar.current?.parentElement?.getBoundingClientRect();
+    const at = bar.current?.getBoundingClientRect();
+    if (!grip.current || !stage || !at) return;
+    const along = (from: number, room: number) =>
+      room > 0 ? Math.min(1, Math.max(0, from / room)) : 0;
+    setPlace({
+      x: along(e.clientX - grip.current.x - stage.left, stage.width - at.width),
+      y: along(e.clientY - grip.current.y - stage.top, stage.height - at.height),
+    });
+  };
+  const endDrag = () => {
+    if (grip.current) saveReplayBar(placeRef.current);
+    grip.current = undefined;
+  };
+  const reset = () => {
+    setPlace(undefined);
+    saveReplayBar(undefined);
+  };
+
+  return (
+    <div
+      ref={bar}
+      className="pd-replay"
+      role="toolbar"
+      aria-label={tr("replay.title")}
+      data-placed={place ? true : undefined}
+      style={
+        place && {
+          left: `${place.x * 100}%`,
+          top: `${place.y * 100}%`,
+          transform: `translate(${-place.x * 100}%, ${-place.y * 100}%)`,
+        }
+      }
+    >
+      <span
+        className="pd-replay-grip"
+        title={tr("replay.move")}
+        aria-hidden
+        onPointerDown={startDrag}
+        onPointerMove={drag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onDoubleClick={reset}
+      >
+        <LuGripVertical size={14} />
+      </span>
+      {children}
+    </div>
+  );
+}
+
 /** The transport over the chart: what's picked, and play, step, speed and exit. */
 export function ReplayControls({ replay }: { replay: ChartReplay }) {
   const { mode, state } = replay;
   if (mode === "off") return null;
   if (mode === "picking") {
     return (
-      <div className="pd-replay" role="toolbar" aria-label={tr("replay.title")}>
+      <ReplayBar>
         <LuHistory size={15} aria-hidden />
         <span className="pd-replay-hint">{tr("replay.pick")}</span>
         <button type="button" className="pd-chart-tool" onClick={replay.cancelPick}>
           {tr("replay.cancel")}
         </button>
-      </div>
+      </ReplayBar>
     );
   }
   const playing = state?.playing ?? false;
   const atEnd = state ? state.index >= state.total - 1 : true;
   return (
-    <div className="pd-replay" role="toolbar" aria-label={tr("replay.title")}>
+    <ReplayBar>
       <button
         type="button"
         className="pd-chart-tool pd-chart-icon"
@@ -514,6 +603,6 @@ export function ReplayControls({ replay }: { replay: ChartReplay }) {
         <LuX size={15} aria-hidden />
         {tr("replay.live")}
       </button>
-    </div>
+    </ReplayBar>
   );
 }

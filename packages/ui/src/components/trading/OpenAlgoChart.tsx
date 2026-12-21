@@ -98,6 +98,7 @@ import { touchFirst } from "../../lib/viewport";
 import type { ProfileRow } from "../../lib/volumeProfile";
 import { ChartColors } from "./ChartColors";
 import { ChartCurrency } from "./ChartCurrency";
+import { GoToDate } from "./ChartGoTo";
 import { ChartNewsBadges, ChartNewsCard, newsCardPlace } from "./ChartNews";
 import {
   type ChartReplay,
@@ -636,6 +637,7 @@ function Toolbar({
           {!compact && tr("chart.replay")}
         </button>
       )}
+      <GoToDate widget={widget} replay={replay} compact={compact} />
 
       <div className="pd-chart-spacer" />
 

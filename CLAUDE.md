@@ -1175,7 +1175,16 @@ chart goes back to the one it was on. When the session ends (Live, another marke
 a new start) orders are cancelled, anything open closes at the last candle, the
 balance carries over and `ReplaySummary` shows what it came to. Replays on the
 Multi-chart page stay display only, and the floating window keeps trading its
-own account. This is the trader's own practice, not a bot or a backtester: it
+own account. The replay's controls can be dragged anywhere on the chart by
+their grip, and a double-click on it puts them back (`lib/replayBar.ts`,
+`pd.replayBar`, a share of the chart's room).
+
+Every chart's toolbar has Go to date (`ChartGoTo.tsx`, `lib/goToDate.ts`): a
+day and an optional time on this machine's clock. On a live chart it is the
+library's `widget.goTo`, which pages older candles in through the chart's own
+feed; "Replay from here", or Go during a replay, starts the replay just before
+that moment (`jumpTo` on `useChartReplay`). "Go to now" resets the view to the
+latest candles, leaving a replay. It moves the view only. This is the trader's own practice, not a bot or a backtester: it
 runs no strategy.
 
 ## App tour
