@@ -2644,7 +2644,72 @@ input {
 
 /* Charts with drawings: every market a drawing was left on, by venue */
 .pd-chart-menu-drawn {
-  width: 300px;
+  width: 340px;
+}
+/* A chart's row opens into its drawings */
+.pd-drawn-expand {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 26px;
+  padding: 0;
+  color: var(--pd-pewter-dim);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pd-drawn-expand:hover,
+.pd-drawn-expand[aria-expanded="true"] {
+  color: var(--pd-text);
+}
+.pd-drawn-list {
+  margin: 0 0 4px 14px;
+  padding: 0 0 0 6px;
+  list-style: none;
+  border-left: 1px solid var(--pd-border);
+}
+.pd-drawn-pick {
+  gap: 8px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.pd-drawn-item .pd-chart-tools-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.pd-drawn-item .pd-chart-tools-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.5;
+}
+.pd-drawn-name {
+  display: grid;
+  min-width: 0;
+}
+.pd-drawn-title,
+.pd-drawn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-drawn-name .pd-drawn-label {
+  color: var(--pd-pewter-dim);
+  font-size: 11px;
+}
+.pd-drawn-when {
+  flex: none;
+  margin-left: auto;
+  color: var(--pd-pewter-dim);
+  font-family: var(--pd-font-mono);
+  font-size: 10px;
+}
+/* Hidden on the chart by the trader: listed, but quieter */
+.pd-drawn-item[data-hidden] .pd-drawn-pick {
+  opacity: 0.55;
 }
 .pd-drawn-empty {
   margin: 4px 8px 6px;

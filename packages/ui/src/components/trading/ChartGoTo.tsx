@@ -41,11 +41,17 @@ export function GoToDate({
   widget,
   replay,
   compact,
+  onMove,
+  onLatest,
 }: {
   widget: Widget | null;
   /** The chart's replay, when it offers one: a date can start it, and in one it moves it. */
   replay?: ChartReplay;
   compact?: boolean;
+  /** Told before the view moves to a date, so it stops following the newest candle. */
+  onMove?: () => void;
+  /** Told once the view is back on the newest candle, so it follows them again. */
+  onLatest?: () => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = usePopover(trigger);
@@ -99,6 +105,7 @@ export function GoToDate({
       return;
     }
     try {
+      onMove?.();
       const result = await widget.goTo({ from: asked });
       const text = noteFor(result, asked);
       if (!text) return done();
@@ -114,7 +121,9 @@ export function GoToDate({
   const latest = () => {
     if (!widget || widget.isDestroyed) return;
     const reset = () => {
-      if (!widget.isDestroyed) widget.chart.resetScale();
+      if (widget.isDestroyed) return;
+      widget.chart.resetScale();
+      onLatest?.();
     };
     if (replaying) {
       replay.exit();

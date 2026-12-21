@@ -26,6 +26,7 @@ import {
   mountIndicatorPicker,
   mountIndicatorSettings,
   stripView,
+  toolName,
   unregisterWidgetDialog,
   type Widget,
 } from "openalgo-charts/widget";
@@ -45,6 +46,7 @@ import {
   LuChartNoAxesCombined,
   LuCheck,
   LuChevronDown,
+  LuChevronRight,
   LuChevronUp,
   LuEye,
   LuEyeOff,
@@ -59,12 +61,18 @@ import {
   LuTrash2,
   LuX,
 } from "react-icons/lu";
-import { type MessageKey, t as tr } from "../../i18n";
+import { dateFormat, type MessageKey, t as tr } from "../../i18n";
 import { INTERVAL_MS } from "../../lib/chart";
 import { loadChartTools } from "../../lib/chartTools";
 import { favoriteChartTypes, groupedChartTypes } from "../../lib/chartTypes";
 import { drawingTemplateStore } from "../../lib/drawingTemplates";
-import { type DrawnChart, drawnCharts } from "../../lib/drawnCharts";
+import {
+  type DrawingEntry,
+  type DrawnChart,
+  drawingsOf,
+  drawnCharts,
+  withoutDrawing,
+} from "../../lib/drawnCharts";
 import { decimalsOf, formatCompact, formatNumber, formatSigned } from "../../lib/format";
 import { ALL_INTERVALS, type ChartType } from "../../lib/indicators";
 import { LOGO_HEIGHT, LOGO_WIDTH, logoImage } from "../../lib/logo";
@@ -115,7 +123,7 @@ import {
   TypeIcon,
   usePopover,
 } from "./ChartToolbar";
-import { ChartTools } from "./ChartTools";
+import { ChartTools, ToolIcon } from "./ChartTools";
 import { attachDragDraw } from "./chartDragDraw";
 import { attachChartShortcuts, registerToolShortcuts } from "./chartShortcuts";
 import { type Tokens, tokens, withAlpha } from "./chartTheme";
@@ -288,6 +296,81 @@ function useDrawnCharts(): DrawnChart[] {
 }
 /** Deletes every drawing on one chart; charts showing it clear too. */
 const clearDrawnChart = (key: string) => drawingStore().remove(key);
+
+/** Deletes one drawing from a chart; charts showing it lose it too. */
+function deleteDrawing(key: string, id: string) {
+  const store = drawingStore();
+  const next = withoutDrawing(store.get(key) as Parameters<typeof store.set>[1] | null, id);
+  if (!next) return;
+  if (next.drawings.length === 0) store.remove(key);
+  else store.set(key, next);
+}
+
+/** A chart's drawings, as the list shows them; read again as any chart's drawings change. */
+const drawingsOn = (key: string): DrawingEntry[] => drawingsOf(drawingStore().get(key));
+
+/** The symbol a drawn chart is kept under, as a chart names what it shows. */
+const drawnSymbol = (chart: DrawnChart) =>
+  chart.currency ? `${chart.market}@${chart.currency}` : chart.market;
+
+/**
+ * A drawing picked in the list, to be shown by the chart that has its market
+ * once it does: the pick may change the venue, which builds a new chart. Kept
+ * a short while only, so an old pick can't move a chart opened later.
+ */
+interface DrawingFocus {
+  venue: string;
+  symbol: string;
+  id: string;
+  time?: number;
+  at: number;
+}
+let pendingFocus: DrawingFocus | undefined;
+const FOCUS_MS = 15_000;
+
+/** The pick waiting for `venue`'s `symbol`, taken: only one chart shows it. */
+function takeFocus(venue: string, symbol: string): DrawingFocus | undefined {
+  const focus = pendingFocus;
+  if (!focus || Date.now() - focus.at > FOCUS_MS) {
+    pendingFocus = undefined;
+    return undefined;
+  }
+  if (focus.venue !== venue.toLowerCase() || focus.symbol !== symbol.toUpperCase())
+    return undefined;
+  pendingFocus = undefined;
+  return focus;
+}
+
+/** How long a chart may take to load a market before a drawing is shown on what it has. */
+const LOAD_WAIT_MS = 10_000;
+
+/** Once the chart has `symbol`'s candles on, loaded and not loading. */
+function loadedOn(widget: Widget, symbol: string) {
+  return new Promise<void>((done) => {
+    const data = widget.dataController;
+    const ready = () => {
+      if (widget.isDestroyed) return true;
+      const state = data?.getState();
+      if (!state) return widget.series.getData().length > 0;
+      const busy = state.status === "loading" || state.status === "refreshing";
+      return (
+        !busy &&
+        state.bars.length > 0 &&
+        state.request?.symbol?.toUpperCase() === symbol.toUpperCase()
+      );
+    };
+    if (ready()) return done();
+    const finish = () => {
+      clearTimeout(limit);
+      off?.();
+      done();
+    };
+    const limit = setTimeout(finish, LOAD_WAIT_MS);
+    const off = data?.subscribe(() => {
+      if (ready()) finish();
+    });
+  });
+}
 
 /** Where the toolbar's list of charts with drawings sends a pick. */
 export interface DrawnChartsNav {
@@ -485,6 +568,9 @@ function Toolbar({
   tools,
   drawn,
   shown,
+  onShowDrawing,
+  onViewMoved,
+  onViewLatest,
 }: {
   widget: Widget | null;
   interval: CandleInterval;
@@ -502,6 +588,12 @@ function Toolbar({
   drawn?: DrawnChartsNav;
   /** The chart on screen, as its drawings are kept: venue and symbol. */
   shown: { venue: string; symbol: string };
+  /** Shows one drawing from the list of charts with drawings. */
+  onShowDrawing: (chart: DrawnChart, drawing: DrawingEntry) => void;
+  /** The view is being moved on purpose: it stops following the newest candle. */
+  onViewMoved: () => void;
+  /** The view is back on the newest candle: it follows them again. */
+  onViewLatest: () => void;
 }) {
   const typeRef = useRef<HTMLButtonElement>(null);
   const indicatorRef = useRef<HTMLButtonElement>(null);
@@ -637,11 +729,17 @@ function Toolbar({
           {!compact && tr("chart.replay")}
         </button>
       )}
-      <GoToDate widget={widget} replay={replay} compact={compact} />
+      <GoToDate
+        widget={widget}
+        replay={replay}
+        compact={compact}
+        onMove={onViewMoved}
+        onLatest={onViewLatest}
+      />
 
       <div className="pd-chart-spacer" />
 
-      {drawn && <DrawnChartsButton nav={drawn} shown={shown} />}
+      {drawn && <DrawnChartsButton nav={drawn} shown={shown} onShowDrawing={onShowDrawing} />}
       <button
         type="button"
         className="pd-chart-tool pd-chart-icon"
@@ -695,30 +793,63 @@ function Toolbar({
   );
 }
 
+const drawnWhen = (time: number) =>
+  dateFormat({
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(time * 1000);
+
 /**
  * The charts that hold drawings, on every venue: a line left on a market no
- * chart shows any more is found here, opened, or cleared.
+ * chart shows any more is found here, opened, or cleared. Each opens into its
+ * drawings, by tool: one deleted on its own, or picked to be shown on the
+ * chart (its market opened first, then the view taken to it and it selected).
  */
 function DrawnChartsButton({
   nav,
   shown,
+  onShowDrawing,
 }: {
   nav: DrawnChartsNav;
   shown: { venue: string; symbol: string };
+  onShowDrawing: (chart: DrawnChart, drawing: DrawingEntry) => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const menu = usePopover(ref);
   const charts = useDrawnCharts();
   // The row whose delete was pressed once: a second press clears it.
   const [confirming, setConfirming] = useState<string>();
+  // The charts opened into their drawings; the one on screen, to start.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const isShown = (chart: DrawnChart) =>
+    chart.venue === shown.venue.toLowerCase() && drawnSymbol(chart) === shown.symbol.toUpperCase();
+  const shownKey = charts.find(isShown)?.key;
+  // Only as it opens: a chart's row stays as the trader leaves it after that.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `shownKey` is read on opening only
   useEffect(() => {
     if (!menu.open) setConfirming(undefined);
+    else setOpen(new Set(shownKey ? [shownKey] : []));
   }, [menu.open]);
-  const isShown = (chart: DrawnChart) =>
-    chart.venue === shown.venue.toLowerCase() &&
-    (chart.currency ? `${chart.market}@${chart.currency}` : chart.market) ===
-      shown.symbol.toUpperCase();
+  const toggle = (key: string) =>
+    setOpen((was) => {
+      const next = new Set(was);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const label = tr("chart.drawn");
+
+  /** Two presses: the first asks, the second does it. */
+  const confirmThen = (id: string, act: () => void) => {
+    if (confirming !== id) {
+      setConfirming(id);
+      return;
+    }
+    act();
+    setConfirming(undefined);
+  };
 
   return (
     <>
@@ -742,49 +873,117 @@ function DrawnChartsButton({
           {charts.length === 0 ? (
             <p className="pd-drawn-empty">{tr("chart.drawnEmpty")}</p>
           ) : (
-            charts.map((chart) => (
-              <div
-                key={chart.key}
-                className="pd-chart-menu-row pd-drawn-row"
-                aria-current={isShown(chart) || undefined}
-              >
-                <button
-                  type="button"
-                  className="pd-chart-menu-pick"
-                  title={tr("chart.drawnOpen")}
-                  onClick={() => {
-                    nav.onOpen(chart.venue, chart.market);
-                    menu.close();
-                  }}
-                >
-                  <span className="pd-drawn-market">{chart.market}</span>
-                  {chart.currency && <span className="pd-drawn-tag">{chart.currency}</span>}
-                  <span className="pd-drawn-venue">{nav.venueName(chart.venue)}</span>
-                  <span className="pd-chart-count">{chart.count}</span>
-                </button>
-                <button
-                  type="button"
-                  className="pd-drawn-clear"
-                  data-confirm={confirming === chart.key || undefined}
-                  aria-label={tr("chart.drawnClear", { market: chart.market })}
-                  title={tr("chart.drawnClear", { market: chart.market })}
-                  onClick={() => {
-                    if (confirming !== chart.key) {
-                      setConfirming(chart.key);
-                      return;
-                    }
-                    clearDrawnChart(chart.key);
-                    setConfirming(undefined);
-                  }}
-                >
-                  {confirming === chart.key ? (
-                    tr("chart.drawnClearConfirm")
-                  ) : (
-                    <LuTrash2 size={14} aria-hidden />
+            charts.map((chart) => {
+              const expanded = open.has(chart.key);
+              const drawings = expanded ? drawingsOn(chart.key) : [];
+              return (
+                <div key={chart.key} className="pd-drawn-chart">
+                  <div
+                    className="pd-chart-menu-row pd-drawn-row"
+                    aria-current={isShown(chart) || undefined}
+                  >
+                    <button
+                      type="button"
+                      className="pd-drawn-expand"
+                      aria-expanded={expanded}
+                      aria-label={tr(expanded ? "chart.drawnHide" : "chart.drawnList", {
+                        market: chart.market,
+                      })}
+                      title={tr(expanded ? "chart.drawnHide" : "chart.drawnList", {
+                        market: chart.market,
+                      })}
+                      onClick={() => toggle(chart.key)}
+                    >
+                      {expanded ? (
+                        <LuChevronDown size={14} aria-hidden />
+                      ) : (
+                        <LuChevronRight size={14} aria-hidden />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="pd-chart-menu-pick"
+                      title={tr("chart.drawnOpen")}
+                      onClick={() => {
+                        nav.onOpen(chart.venue, chart.market);
+                        menu.close();
+                      }}
+                    >
+                      <span className="pd-drawn-market">{chart.market}</span>
+                      {chart.currency && <span className="pd-drawn-tag">{chart.currency}</span>}
+                      <span className="pd-drawn-venue">{nav.venueName(chart.venue)}</span>
+                      <span className="pd-chart-count">{chart.count}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pd-drawn-clear"
+                      data-confirm={confirming === chart.key || undefined}
+                      aria-label={tr("chart.drawnClear", { market: chart.market })}
+                      title={tr("chart.drawnClear", { market: chart.market })}
+                      onClick={() => confirmThen(chart.key, () => clearDrawnChart(chart.key))}
+                    >
+                      {confirming === chart.key ? (
+                        tr("chart.drawnClearConfirm")
+                      ) : (
+                        <LuTrash2 size={14} aria-hidden />
+                      )}
+                    </button>
+                  </div>
+                  {expanded && (
+                    <ul className="pd-drawn-list">
+                      {drawings.map((drawing) => {
+                        const confirmKey = `${chart.key}\n${drawing.id}`;
+                        const name = toolName(drawing.tool);
+                        return (
+                          <li
+                            key={drawing.id}
+                            className="pd-chart-menu-row pd-drawn-row pd-drawn-item"
+                            data-hidden={drawing.hidden || undefined}
+                          >
+                            <button
+                              type="button"
+                              className="pd-chart-menu-pick pd-drawn-pick"
+                              title={tr("chart.drawnShow")}
+                              onClick={() => {
+                                onShowDrawing(chart, drawing);
+                                menu.close();
+                              }}
+                            >
+                              <ToolIcon tool={drawing.tool} />
+                              <span className="pd-drawn-name">
+                                <span className="pd-drawn-title">{name}</span>
+                                {drawing.label && (
+                                  <span className="pd-drawn-label">{drawing.label}</span>
+                                )}
+                              </span>
+                              {drawing.time !== undefined && (
+                                <span className="pd-drawn-when">{drawnWhen(drawing.time)}</span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="pd-drawn-clear"
+                              data-confirm={confirming === confirmKey || undefined}
+                              aria-label={tr("chart.drawnDelete", { name })}
+                              title={tr("chart.drawnDelete", { name })}
+                              onClick={() =>
+                                confirmThen(confirmKey, () => deleteDrawing(chart.key, drawing.id))
+                              }
+                            >
+                              {confirming === confirmKey ? (
+                                tr("chart.drawnClearConfirm")
+                              ) : (
+                                <LuTrash2 size={13} aria-hidden />
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   )}
-                </button>
-              </div>
-            ))
+                </div>
+              );
+            })
           )}
         </section>,
         "pd-chart-menu-drawn",
@@ -1206,6 +1405,8 @@ export function OpenAlgoChart({
   // Bar replay: live candles wait in the gate while it has the chart, and
   // nothing can be dragged into an order on a chart showing the past.
   const liveGate = useRef(newLiveGate());
+  /** Whether the view follows the newest candle: off once it's moved on purpose. */
+  const view = useRef<{ unpin: () => void; repin: () => void }>(undefined);
   const replay = useChartReplay(
     widget,
     liveGate.current,
@@ -1370,6 +1571,7 @@ export function OpenAlgoChart({
     const repin = () => {
       pinned = true;
     };
+    view.current = { unpin, repin };
     const toLatest = () => {
       const count = made.series.getData().length;
       // A replay keeps the view where the trader cut it.
@@ -1544,6 +1746,46 @@ export function OpenAlgoChart({
     footprintLayer.current?.setTick(tick);
     heatmapLayer.current?.setTick(tick);
   }, [widget, marketId, currency, tick, venue]);
+
+  /** Takes the view to a drawing once this market's candles are on, and selects it. */
+  const showDrawing = useCallback(
+    async (focus: { id: string; time?: number }, symbol: string) => {
+      if (!widget || widget.isDestroyed) return;
+      await loadedOn(widget, symbol);
+      if (widget.isDestroyed || widget.symbol().toUpperCase() !== symbol.toUpperCase()) return;
+      view.current?.unpin();
+      // A replay keeps its own view: the drawing is only selected there.
+      if (focus.time !== undefined && !replaying) await widget.goTo({ from: focus.time });
+      if (!widget.isDestroyed && widget.draw.get(focus.id)) widget.draw.select(focus.id);
+    },
+    [widget, replaying],
+  );
+  // A drawing picked in the list for this market, perhaps on another chart before this one.
+  useEffect(() => {
+    if (!widget) return;
+    const symbol = chartSymbol(marketId, currency);
+    const focus = takeFocus(venue, symbol);
+    if (focus) void showDrawing(focus, symbol);
+  }, [widget, marketId, currency, venue, showDrawing]);
+  /** A drawing picked in the list: shown here, or its chart opened first. */
+  const pickDrawing = (chart: DrawnChart, drawing: DrawingEntry) => {
+    const symbol = drawnSymbol(chart);
+    if (
+      chart.venue === venue.toLowerCase() &&
+      symbol === chartSymbol(marketId, currency).toUpperCase()
+    ) {
+      void showDrawing(drawing, symbol);
+      return;
+    }
+    pendingFocus = {
+      venue: chart.venue,
+      symbol,
+      id: drawing.id,
+      time: drawing.time,
+      at: Date.now(),
+    };
+    drawn?.onOpen(chart.venue, chart.market);
+  };
 
   // Order flow: off on a chart in another currency, whose prices aren't the book's.
   const flowMinutes = converted ? undefined : orderFlow?.minutes;
@@ -1899,6 +2141,9 @@ export function OpenAlgoChart({
         tools={tools}
         drawn={drawn}
         shown={{ venue, symbol: chartSymbol(market.id, currency) }}
+        onShowDrawing={pickDrawing}
+        onViewMoved={() => view.current?.unpin()}
+        onViewLatest={() => view.current?.repin()}
       />
       <div ref={stageRef} className="pd-oachart-stage">
         <div ref={hostRef} className="pd-oachart-chart" />

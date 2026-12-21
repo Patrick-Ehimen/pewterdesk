@@ -698,6 +698,10 @@ export const messages: Messages = {
   "chart.drawnOpen": "이 차트 열기",
   "chart.drawnClear": "{market}의 그림 모두 삭제",
   "chart.drawnClearConfirm": "삭제?",
+  "chart.drawnList": "{market}의 그리기 보기",
+  "chart.drawnHide": "{market}의 그리기 숨기기",
+  "chart.drawnShow": "차트에서 보기",
+  "chart.drawnDelete": "이 {name} 삭제",
   "chart.drawnGone": "{market}은(는) 더 이상 이 거래소에 상장되어 있지 않습니다.",
   "deepLink.opened": "링크에서 {venue}의 {market}을(를) 열었습니다",
   "deepLink.notListed":

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { drawingCount, drawnCharts, parseDrawingKey } from "./drawnCharts";
+import {
+  drawingCount,
+  drawingsOf,
+  drawnCharts,
+  parseDrawingKey,
+  withoutDrawing,
+} from "./drawnCharts";
 
 const doc = (n: number) => JSON.stringify({ version: 2, drawings: Array(n).fill({}) });
 
@@ -63,5 +69,56 @@ describe("drawnCharts", () => {
       ["bybit", "ETHUSDT", 2],
       ["hyperliquid", "HYPE", 5],
     ]);
+  });
+});
+
+describe("a chart's drawings", () => {
+  const doc = {
+    version: 2,
+    drawings: [
+      {
+        id: "a",
+        tool: "trend-line",
+        points: [
+          { time: 200, price: 1 },
+          { time: 100, price: 2 },
+        ],
+      },
+      {
+        id: "b",
+        tool: "text",
+        points: [{ time: 50, price: 1 }],
+        text: { value: "  Range\nhigh " },
+      },
+      { id: "c", tool: "watermark", space: "viewport", points: [], visible: false },
+      { tool: "broken" },
+    ],
+    groups: [
+      { id: "g1", name: "Pair", members: ["a", "b"] },
+      { id: "g2", name: "Solo", members: ["a"] },
+    ],
+  };
+
+  it("lists each with its tool, earliest time and words", () => {
+    expect(drawingsOf(doc)).toEqual([
+      { id: "a", tool: "trend-line", time: 100 },
+      { id: "b", tool: "text", time: 50, label: "Range high" },
+      { id: "c", tool: "watermark", hidden: true },
+    ]);
+  });
+
+  it("reads nothing from what isn't a document", () => {
+    expect(drawingsOf(null)).toEqual([]);
+    expect(drawingsOf({ drawings: "x" })).toEqual([]);
+  });
+
+  it("takes one out, and out of its groups", () => {
+    const next = withoutDrawing(doc, "a");
+    expect(next?.drawings.map((d) => (d as { id?: string }).id)).toEqual(["b", "c", undefined]);
+    expect(next?.groups).toEqual([{ id: "g1", name: "Pair", members: ["b"] }]);
+  });
+
+  it("says when the drawing isn't there", () => {
+    expect(withoutDrawing(doc, "zz")).toBeUndefined();
   });
 });

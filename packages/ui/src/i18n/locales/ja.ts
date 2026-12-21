@@ -699,6 +699,10 @@ export const messages: Messages = {
   "chart.drawnOpen": "このチャートを開く",
   "chart.drawnClear": "{market} の描画をすべて削除",
   "chart.drawnClearConfirm": "削除？",
+  "chart.drawnList": "{market}の描画を表示",
+  "chart.drawnHide": "{market}の描画を隠す",
+  "chart.drawnShow": "チャートで表示",
+  "chart.drawnDelete": "この{name}を削除",
   "chart.drawnGone": "{market} はこの取引所に上場されていません。",
   "deepLink.opened": "リンクから {venue} の {market} を開きました",
   "deepLink.notListed":

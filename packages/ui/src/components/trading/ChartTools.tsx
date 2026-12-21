@@ -29,7 +29,7 @@ const railOf = (widget: Widget) =>
   (widget as unknown as { _rail?: { toggleFavorite(id: string, on?: boolean): void } })._rail;
 
 /** A tool's icon, as the rail draws it. */
-function ToolIcon({ tool }: { tool: string }) {
+export function ToolIcon({ tool }: { tool: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     ref.current?.replaceChildren(toolGlyph(document, tool));

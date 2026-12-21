@@ -92,3 +92,77 @@ export function drawnCharts(storage: DrawnChartStorage, prefixes: readonly strin
         (a.currency ?? "").localeCompare(b.currency ?? ""),
     );
 }
+
+/** One drawing on a chart, as the list of a market's drawings shows it. */
+export interface DrawingEntry {
+  /** The drawing's id in its document. */
+  id: string;
+  /** The library's tool id ("trend-line", "rectangle"): its name and icon. */
+  tool: string;
+  /** UTC seconds of its earliest anchor: where the chart goes to show it. None for one pinned to the screen. */
+  time?: number;
+  /** Its own words, when it carries some (a label, a note's text), on one line. */
+  label?: string;
+  /** Hidden by the trader on the chart. */
+  hidden?: boolean;
+}
+
+const LABEL_MAX = 60;
+
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
+
+/** The drawings in a stored document, in the order they were drawn; none for anything unreadable. */
+export function drawingsOf(document: unknown): DrawingEntry[] {
+  const list = record(document)?.drawings;
+  if (!Array.isArray(list)) return [];
+  const out: DrawingEntry[] = [];
+  for (const item of list) {
+    const drawing = record(item);
+    const id = drawing?.id;
+    const tool = drawing?.tool;
+    if (typeof id !== "string" || typeof tool !== "string") continue;
+    const entry: DrawingEntry = { id, tool };
+    const points = Array.isArray(drawing?.points) ? drawing.points : [];
+    const times = points
+      .map((point) => record(point)?.time)
+      .filter((time): time is number => typeof time === "number" && Number.isFinite(time));
+    if (drawing?.space !== "viewport" && times.length > 0) entry.time = Math.min(...times);
+    const text = record(drawing?.text)?.value;
+    if (typeof text === "string") {
+      const line = text.replace(/\s+/g, " ").trim();
+      if (line) entry.label = line.length > LABEL_MAX ? `${line.slice(0, LABEL_MAX - 1)}…` : line;
+    }
+    if (drawing?.visible === false) entry.hidden = true;
+    out.push(entry);
+  }
+  return out;
+}
+
+/**
+ * `document` without the drawing `id`, taken out of any group too (a group
+ * left with nobody in it goes); undefined when it isn't there.
+ */
+export function withoutDrawing<T>(document: T, id: string): T | undefined {
+  const doc = record(document);
+  const list = doc?.drawings;
+  if (!doc || !Array.isArray(list)) return undefined;
+  const drawings = list.filter((item) => record(item)?.id !== id);
+  if (drawings.length === list.length) return undefined;
+  const next: Record<string, unknown> = { ...doc, drawings };
+  if (Array.isArray(doc.groups)) {
+    next.groups = doc.groups
+      .map((item) => {
+        const group = record(item);
+        const members = group?.members;
+        return group && Array.isArray(members)
+          ? { ...group, members: members.filter((member) => member !== id) }
+          : item;
+      })
+      .filter((item) => {
+        const members = record(item)?.members;
+        return !Array.isArray(members) || members.length > 0;
+      });
+  }
+  return next as T;
+}
