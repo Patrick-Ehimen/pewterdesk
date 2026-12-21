@@ -2297,6 +2297,21 @@ svg.menu-ic {
   font-family: var(--mono);
   font-size: 11px;
 }
+/* A screener row's star, before its number. */
+.scr-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.scr-num .star {
+  font-size: 12px;
+}
+.scr-num .star:hover {
+  color: var(--pd-text);
+}
+.scr-num .star.on:hover {
+  color: var(--pd-brass);
+}
 .scr-filters,
 .scr-groups {
   padding: 0 12px 8px;

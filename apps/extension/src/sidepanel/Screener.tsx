@@ -19,7 +19,7 @@ import {
 } from "@pewterdesk/ui/src/lib/screens";
 import { useMemo, useState } from "react";
 import { pct, price, usd } from "../lib/format";
-import { addList } from "../lib/lists";
+import { addList, toggleCoin } from "../lib/lists";
 import { useHistories, useQuotes, useStored } from "../ui/hooks";
 import { Coin, IconButton, Live, SkeletonRows, signed, VenueSelect } from "../ui/parts";
 import { breadthOf, type Group, groupsOn, isNew, isTradfi, marketsIn } from "./screenerGroups";
@@ -84,6 +84,7 @@ export function Screener({
   const [adding, setAdding] = useState(false);
   const [saved, setSaved] = useState<string>();
   const [lists, setLists] = useStored("lists");
+  const [watchlist, setWatchlist] = useStored("watchlist");
   const { markets, quotes, summaries, status } = useQuotes(venue);
   const { histories } = useHistories(venue);
   const [now] = useState(() => Date.now());
@@ -296,9 +297,27 @@ export function Screener({
               {rows.slice(0, SHOWN).map((row, i) => {
                 const q = byMarket.get(row.market.id);
                 const coin = q?.coin ?? row.market.base;
+                const starred = watchlist.includes(coin);
                 return (
                   <tr key={row.market.id} onClick={() => onOpen(venue, coin)} className="click">
-                    <td className="l dim">{i + 1}</td>
+                    <td className="l dim">
+                      <span className="scr-num">
+                        {/* Stars the coin in place; the row's own click opens it. */}
+                        <button
+                          type="button"
+                          className={starred ? "star on" : "star"}
+                          aria-label={t(starred ? "ext.watch.unstar" : "ext.watch.star", { coin })}
+                          aria-pressed={starred}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void setWatchlist((l) => toggleCoin(l, coin));
+                          }}
+                        >
+                          {starred ? "★" : "☆"}
+                        </button>
+                        {i + 1}
+                      </span>
+                    </td>
                     <td className="l">
                       <span className="cell-coin">
                         <Coin
