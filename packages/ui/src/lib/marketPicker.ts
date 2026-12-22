@@ -3,7 +3,8 @@ import { matchesSearch } from "./screener";
 
 /**
  * The picker's tabs, after the venues' own market lists: starred markets,
- * all of the venue's own, what's moving, what's new, the venue's categories
+ * all of the venue's own, what's moving, what's new, what trades before its
+ * full listing (Bybit's pre-market perpetuals), the venue's categories
  * (Bybit's Innovation Zone, stocks, ETFs, commodities, forex), and
  * builder-deployed markets (HIP-3).
  */
@@ -12,6 +13,7 @@ export type PickerTab =
   | "perps"
   | "trending"
   | "new"
+  | "preMarket"
   | "innovation"
   | "stock"
   | "etf"
@@ -23,6 +25,7 @@ export const PICKER_TABS: readonly PickerTab[] = [
   "perps",
   "trending",
   "new",
+  "preMarket",
   "innovation",
   "stock",
   "etf",
@@ -99,13 +102,14 @@ const isNew = (market: Market, now: number) =>
   market.listedAt !== undefined && now - market.listedAt < NEW_FOR_MS;
 
 /**
- * The tabs worth showing: New, each category and HIP-3 only where the venue
+ * The tabs worth showing: New, Pre-market, each category and HIP-3 only where the venue
  * has such markets.
  */
 export function pickerTabs(markets: readonly Market[], now = Date.now()): PickerTab[] {
   return PICKER_TABS.filter((tab) => {
     if (tab === "hip3") return markets.some((m) => m.listedBy);
     if (tab === "new") return markets.some((m) => isNew(m, now));
+    if (tab === "preMarket") return markets.some((m) => m.preMarket);
     const category = CATEGORY_TABS.find((c) => c === tab);
     return !category || markets.some((m) => m.category === category);
   });
@@ -153,6 +157,8 @@ export function inPickerTab(
       return context.trending.has(row.market.id);
     case "new":
       return isNew(row.market, context.now);
+    case "preMarket":
+      return Boolean(row.market.preMarket);
     case "hip3":
       return Boolean(row.market.listedBy);
     default:

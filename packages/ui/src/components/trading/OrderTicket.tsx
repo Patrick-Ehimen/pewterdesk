@@ -474,11 +474,15 @@ export function OrderTicket({
   };
   const notesFor = (field: TicketCheck["field"]) =>
     checks.filter((c) => c.field === field).map(note);
-  const reason: MessageKey | undefined = !onSubmit
-    ? "quick.unavailable"
-    : !market
-      ? "ticket.needSize"
-      : (blocked ?? (errors > 0 ? "check.fix" : refusing ? "rules.ticketBlocked" : undefined));
+  // A pre-market market takes no orders from the app (Rust refuses them
+  // too): said here, before anything is filled in and sent.
+  const reason: MessageKey | undefined = market?.preMarket
+    ? "ticket.preMarket"
+    : !onSubmit
+      ? "quick.unavailable"
+      : !market
+        ? "ticket.needSize"
+        : (blocked ?? (errors > 0 ? "check.fix" : refusing ? "rules.ticketBlocked" : undefined));
   const unavailable = reason !== undefined || sending;
   const reasonText =
     reason === "quick.unavailable" && unavailableReason
@@ -500,6 +504,7 @@ export function OrderTicket({
     }
   };
   const submit = () => {
+    if (market?.preMarket) return;
     if (!onSubmit || !built || !("request" in built) || sending || errors > 0 || refusing) return;
     const small =
       confirmSkipUnder !== undefined && orderValue !== undefined && orderValue < confirmSkipUnder;
@@ -856,6 +861,7 @@ export function OrderTicket({
 
       {account ? (
         <>
+          {market?.preMarket && <p className="pd-ticket-blocked">{t("ticket.preMarket")}</p>}
           {errors > 0 && onSubmit && <p className="pd-ticket-blocked">{t("check.fix")}</p>}
           {rules.length > 0 && onSubmit && (
             <div className="pd-ticket-rules" aria-live="polite">

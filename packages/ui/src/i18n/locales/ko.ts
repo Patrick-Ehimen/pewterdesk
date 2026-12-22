@@ -1442,6 +1442,9 @@ export const messages: Messages = {
 
   "picker.perps": "무기한",
   "picker.trending": "인기",
+  "market.preMarket": "프리마켓",
+  "market.preMarketHint":
+    "정식 상장 전에 거래 중입니다. 여기서는 시장 데이터만 제공되며, 주문은 거래소 사이트에서 하세요.",
   "picker.new": "신규",
   "picker.innovation": "이노베이션 존",
   "picker.stocks": "주식",
@@ -1795,6 +1798,7 @@ export const messages: Messages = {
   "live.cancel": "꺼 둔 채로 두기",
   "ticket.halted": "이 마켓의 거래가 중단되었습니다. 거래소가 재개할 때까지 주문할 수 없습니다.",
   "ticket.liveOff": "이 계정의 실거래가 꺼져 있습니다. 계정 상세에서 켜세요.",
+  "ticket.preMarket": "프리마켓: 이 시장의 주문은 PewterDesk가 아닌 거래소 사이트에서 하세요.",
   "ticket.needSize": "수량을 입력하세요",
   "ticket.needPrice": "가격을 입력하세요",
   "ticket.needTrigger": "트리거 가격을 입력하세요",
@@ -3984,6 +3988,7 @@ export const messages: Messages = {
   "screens.group.all": "전체",
   "screens.group.quote": "{quote} 무기한",
   "screens.group.trending": "인기",
+  "screens.group.preMarket": "프리마켓",
   "screens.group.new": "신규",
   "screens.group.innovation": "이노베이션 존",
   "screens.group.memes": "밈",
@@ -3998,6 +4003,7 @@ export const messages: Messages = {
   "screens.group.commodity": "원자재",
   "screens.group.forex": "외환",
   "screens.groupHint.trending": "24시간 거래대금 상위 30개 마켓",
+  "screens.groupHint.preMarket": "정식 상장 전 거래 중 (시장 데이터만)",
   "screens.groupHint.new": "최근 30일 내 상장, 최신순",
   "screens.groupHint.innovation": "거래소의 이노베이션 존: 새롭고 위험도가 높은 상장",
   "screens.groupHint.memes": "밈 코인 (CoinGecko 섹터)",

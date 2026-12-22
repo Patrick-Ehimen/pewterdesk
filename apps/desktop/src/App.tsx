@@ -51,6 +51,7 @@ import {
   PnlShareDialog,
   PositionDrawer,
   PositionsTable,
+  PreMarketTag,
   QuickTrade,
   type ReplayProgress,
   type RowMode,
@@ -2236,6 +2237,7 @@ export function App() {
                     {selected.quote}
                   </strong>
                   <span className="app-quote-badge">{selected.quote}</span>
+                  <PreMarketTag market={selected} />
                 </>
               }
             />

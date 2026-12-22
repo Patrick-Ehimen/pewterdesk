@@ -1,4 +1,5 @@
 import type { Candle, CandleInterval, OrderBook, Trade, VenueId } from "@pewterdesk/core";
+import { PreMarketTag } from "@pewterdesk/ui/src/components/trading/PreMarketTag";
 import { t } from "@pewterdesk/ui/src/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { nextFunding } from "../lib/cardStats";
@@ -136,6 +137,7 @@ export function MarketView({
                   >
                     <b>{market.listedBy ? market.symbol : `${coin}-USD`}</b>
                     <span className="tag">{t("ext.market.perp")}</span>
+                    <PreMarketTag market={market} />
                     <span className="mk-caret" aria-hidden>
                       ▾
                     </span>

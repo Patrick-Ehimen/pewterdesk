@@ -25,6 +25,7 @@ const btcT = market("BTCUSDT", "BTC", "USDT");
 const btcC = market("BTCPERP", "BTC", "USDC");
 const fresh = market("NEWUSDT", "NEW", "USDT", { listedAt: NOW - 86_400_000 });
 const tsla = market("TSLAUSDT", "TSLA", "USDT", { category: "stock" });
+const openai = market("OPENAIUSDT", "OPENAI", "USDT", { category: "stock", preMarket: true });
 const all = [btcT, btcC, fresh, tsla];
 const quotes = new Map(all.map((m) => [m.id, quote(m, 0.01)] as const));
 
@@ -46,6 +47,10 @@ describe("groupsOn", () => {
   it("offers only the chips with markets in them", () => {
     expect(groupsOn(all, NOW)).toEqual(["all", "usdt", "usdc", "trending", "new", "stock"]);
     expect(groupsOn([btcT], NOW)).toEqual(["all", "trending"]);
+    expect(groupsOn([btcT, openai], NOW)).toEqual(["all", "trending", "preMarket", "stock"]);
+    expect(marketsIn("preMarket", [btcT, openai], quotes, NOW).map((m) => m.id)).toEqual([
+      "OPENAIUSDT",
+    ]);
   });
 });
 

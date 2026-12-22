@@ -11,6 +11,7 @@ import {
   type MessageKey,
   needsHistory,
   opsFor,
+  PreMarketTag,
   parseScreenNumber,
   type Rating,
   ratingOf,
@@ -554,6 +555,7 @@ export function ScreenerPage({ venue: onScreen, venues, onTrade }: ScreenerPageP
                               {t("screens.group.new")}
                             </span>
                           )}
+                          <PreMarketTag market={market} />
                           {market.maxLeverage > 0 && (
                             <span
                               className="screener-lev"

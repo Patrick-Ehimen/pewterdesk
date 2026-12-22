@@ -25,6 +25,7 @@ fn market(base: &str, step: &str) -> Market {
         listed_by: None,
         category: None,
         listed_at: None,
+        pre_market: false,
     }
 }
 

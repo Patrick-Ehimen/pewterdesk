@@ -137,6 +137,16 @@ describe("market picker", () => {
       expect(pickerTabs(listed, NOW + 60 * DAY)).not.toContain("new");
     });
 
+    it("offers Pre-market only where a market trades before its listing", () => {
+      const pre = { ...market("OPENAIUSDT"), category: "stock" as const, preMarket: true };
+      expect(pickerTabs([...listed, pre], NOW)).toContain("preMarket");
+      const view = pickerView(pickerRows([...listed, pre], undefined), "preMarket", new Set(), "", {
+        by: "name",
+        descending: false,
+      });
+      expect(view.map((r) => r.market.id)).toEqual(["OPENAIUSDT"]);
+    });
+
     it("puts each market under its category, and recent listings under New", () => {
       expect(ids("stock")).toEqual(["AAL"]);
       expect(ids("etf")).toEqual(["ARKK"]);

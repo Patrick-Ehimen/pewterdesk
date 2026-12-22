@@ -7,6 +7,7 @@ import {
   formatNumber,
   formatSigned,
   fundingApr,
+  PreMarketTag,
   type Rating,
   ratingOf,
   StarButton,
@@ -380,6 +381,7 @@ export function TokenDetails({
                 {market.maxLeverage}x
               </span>
             )}
+            <PreMarketTag market={market} />
           </h2>
           <p>
             <span className="token-price pd-num">

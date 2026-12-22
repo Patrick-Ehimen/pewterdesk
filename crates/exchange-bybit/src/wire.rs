@@ -148,6 +148,7 @@ pub fn market(i: &Instrument) -> Market {
             _ => None,
         },
         listed_at: i.launch_time.parse().ok().filter(|t| *t > 0),
+        pre_market: i.status == "PreLaunch",
     }
 }
 
@@ -751,6 +752,8 @@ mod tests {
         let live: Vec<Market> = list.iter().filter(|i| i.is_listed()).map(market).collect();
         assert_eq!(live.len(), 2);
         assert_eq!(live[1].id, "DEEPSEEKUSDT");
+        assert!(live[1].pre_market);
+        assert!(!live[0].pre_market);
         let btc = &live[0];
         assert_eq!(btc.symbol, "BTC-USDT");
         assert_eq!(btc.max_leverage, 150);

@@ -457,7 +457,13 @@ category?: MarketCategory | null,
  * When the market was listed, in milliseconds since the Unix epoch,
  * where the venue says.
  */
-listedAt?: number, };
+listedAt?: number, 
+/**
+ * Trading before its full listing: Bybit's pre-market perpetuals, a new
+ * listing's auction and early trading. Market data like any other, but
+ * the app sends it no orders. Left out (false) for an ordinary market.
+ */
+preMarket?: boolean, };
 
 /**
  * How a venue groups a market that isn't an ordinary crypto one.

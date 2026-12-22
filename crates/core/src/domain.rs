@@ -90,6 +90,12 @@ pub struct Market {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(type = "number")]
     pub listed_at: Option<u64>,
+    /// Trading before its full listing: Bybit's pre-market perpetuals, a new
+    /// listing's auction and early trading. Market data like any other, but
+    /// the app sends it no orders. Left out (false) for an ordinary market.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub pre_market: bool,
 }
 
 /// How a venue groups a market that isn't an ordinary crypto one.

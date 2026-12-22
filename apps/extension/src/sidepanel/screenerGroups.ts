@@ -4,7 +4,8 @@ import type { Quote } from "../lib/quotes";
 
 // The side panel Screener's narrowing chips and its breadth card (design/
 // extension 07a), after the app's Screener: tabs by settlement asset,
-// Trending, New, the venue's Innovation Zone and its TradFi categories.
+// Trending, New, Pre-market (Bybit's pre-market perpetuals), the venue's
+// Innovation Zone and its TradFi categories.
 // Arithmetic over the venue's market list and summaries; nothing new read.
 
 export type Group =
@@ -13,6 +14,7 @@ export type Group =
   | "usdc"
   | "trending"
   | "new"
+  | "preMarket"
   | "innovation"
   | "stock"
   | "etf"
@@ -25,6 +27,7 @@ export const GROUPS: readonly Group[] = [
   "usdc",
   "trending",
   "new",
+  "preMarket",
   "innovation",
   "stock",
   "etf",
@@ -74,6 +77,8 @@ export function marketsIn(
         .slice(0, TRENDING);
     case "new":
       return list.filter((m) => isNew(m, now));
+    case "preMarket":
+      return list.filter((m) => m.preMarket);
     default:
       return list.filter((m) => m.category === group);
   }
@@ -87,6 +92,7 @@ export function groupsOn(markets: readonly Market[], now: number): Group[] {
     if (g === "all" || g === "trending") return true;
     if (g === "usdt" || g === "usdc") return quotes.size > 1 && quotes.has(g.toUpperCase());
     if (g === "new") return markets.some((m) => isNew(m, now));
+    if (g === "preMarket") return markets.some((m) => m.preMarket);
     return categories.has(g);
   });
 }

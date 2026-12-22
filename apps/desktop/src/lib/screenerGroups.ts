@@ -35,7 +35,7 @@ export const CATEGORY_CHIPS = [
 ] as const satisfies readonly MarketCategory[];
 type CategoryChip = (typeof CATEGORY_CHIPS)[number];
 
-export type ScreenerChip = "trending" | "new" | SectorChip | CategoryChip;
+export type ScreenerChip = "trending" | "new" | "preMarket" | SectorChip | CategoryChip;
 
 /** The settlement assets the venue lists, the most-used first: the tabs after "All". */
 export function quoteTabs(markets: readonly Market[]): string[] {
@@ -95,6 +95,10 @@ export function chipMarkets(
   if (chip === "new") {
     return new Set(markets.filter((m) => isNew(m, context.now)).map((m) => m.id));
   }
+  // Trading before its full listing (Bybit's pre-market perpetuals).
+  if (chip === "preMarket") {
+    return new Set(markets.filter((m) => m.preMarket).map((m) => m.id));
+  }
   if (isCategory(chip)) {
     return new Set(markets.filter((m) => m.category === chip).map((m) => m.id));
   }
@@ -123,6 +127,7 @@ export function availableChips(
   const all: ScreenerChip[] = [
     "trending",
     "new",
+    "preMarket",
     ...CATEGORY_CHIPS.slice(0, 1),
     ...SECTOR_CHIPS,
     ...CATEGORY_CHIPS.slice(1),

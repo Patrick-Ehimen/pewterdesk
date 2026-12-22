@@ -50,6 +50,14 @@ describe("screener groups", () => {
     expect(chipMarkets("new", [fresh, old, unknown], context())).toEqual(new Set(["NEWUSDT"]));
   });
 
+  it("offers a Pre-market chip only while a market trades before its listing", () => {
+    const pre = market("DEEPSEEKUSDT", { category: "stock", preMarket: true });
+    const markets = [market("BTCUSDT"), pre];
+    expect(chipMarkets("preMarket", markets, context())).toEqual(new Set(["DEEPSEEKUSDT"]));
+    expect(availableChips(markets, context())).toEqual(["preMarket", "stock"]);
+    expect(availableChips([market("BTCUSDT")], context())).not.toContain("preMarket");
+  });
+
   it("finds a sector's coins whatever the venue calls them", () => {
     const markets = [
       market("1000PEPEUSDT"),

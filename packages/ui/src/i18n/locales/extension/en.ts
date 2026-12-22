@@ -305,6 +305,7 @@ export const extensionEn = {
   "ext.scr.group.usdc": "USDC",
   "ext.scr.group.trending": "Trending",
   "ext.scr.group.new": "New",
+  "ext.scr.group.preMarket": "Pre-market",
   "ext.scr.group.innovation": "Innovation",
   "ext.scr.group.stock": "Stocks",
   "ext.scr.group.etf": "ETFs",

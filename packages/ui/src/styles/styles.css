@@ -1530,6 +1530,22 @@ input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A market trading before its full listing (PreMarketTag): a status in
+   pewter, beside its name wherever it's shown. */
+.pd-premarket {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  color: var(--pd-pewter);
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 3px;
+  white-space: nowrap;
+}
 .pd-picker-names .pd-muted {
   display: flex;
   align-items: center;

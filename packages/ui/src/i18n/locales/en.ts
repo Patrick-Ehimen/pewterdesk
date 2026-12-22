@@ -1429,6 +1429,9 @@ export const en = {
   "picker.favorites": "Favorites",
   "picker.perps": "Perps",
   "picker.trending": "Trending",
+  "market.preMarket": "Pre-market",
+  "market.preMarketHint":
+    "Trading before its full listing. Market data only here: orders go through the venue's own site.",
   "picker.new": "New",
   "picker.innovation": "Innovation Zone",
   "picker.stocks": "Stocks",
@@ -1767,6 +1770,8 @@ export const en = {
   "ticket.halted":
     "Trading on this market is halted. No orders can be placed until the venue resumes it.",
   "ticket.liveOff": "Live trading is off for this account. Turn it on in the account's details.",
+  "ticket.preMarket":
+    "Pre-market: orders on this market go through the venue's own site, not PewterDesk.",
   "ticket.needSize": "Enter a size",
   "ticket.needPrice": "Enter a price",
   "ticket.needTrigger": "Enter a trigger price",
@@ -4000,6 +4005,7 @@ export const en = {
   "screens.group.all": "All",
   "screens.group.quote": "{quote} Perpetual",
   "screens.group.trending": "Trending",
+  "screens.group.preMarket": "Pre-market",
   "screens.group.new": "NEW",
   "screens.group.innovation": "Innovation Zone",
   "screens.group.memes": "Meme",
@@ -4014,6 +4020,7 @@ export const en = {
   "screens.group.commodity": "Commodities",
   "screens.group.forex": "FX",
   "screens.groupHint.trending": "The 30 busiest markets by 24h volume",
+  "screens.groupHint.preMarket": "Trading before their full listing (market data only)",
   "screens.groupHint.new": "Listed in the last 30 days, newest first",
   "screens.groupHint.innovation": "The venue's Innovation Zone: newer, riskier listings",
   "screens.groupHint.memes": "Meme coins (CoinGecko's sector)",

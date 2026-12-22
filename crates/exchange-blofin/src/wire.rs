@@ -228,6 +228,7 @@ pub fn markets(instruments: Vec<Instrument>) -> Vec<Market> {
                 max_leverage: i.max_leverage(),
                 category: category(&i.asset_class),
                 listed_at: (i.list_time > 0).then_some(i.list_time),
+                pre_market: false,
                 id: i.inst_id,
                 base: i.base_currency,
                 quote: i.quote_currency,

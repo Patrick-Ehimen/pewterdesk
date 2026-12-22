@@ -1447,6 +1447,9 @@ export const messages: Messages = {
 
   "picker.perps": "無期限",
   "picker.trending": "トレンド",
+  "market.preMarket": "プレマーケット",
+  "market.preMarketHint":
+    "正式上場前の取引です。ここでは市場データのみ：注文は取引所のサイトから行います。",
   "picker.new": "新規",
   "picker.innovation": "イノベーションゾーン",
   "picker.stocks": "株式",
@@ -1807,6 +1810,8 @@ export const messages: Messages = {
   "live.cancel": "オフのままにする",
   "ticket.halted": "この市場の取引は停止中です。取引所が再開するまで注文できません。",
   "ticket.liveOff": "このアカウントのライブ取引はオフです。アカウントの詳細でオンにしてください。",
+  "ticket.preMarket":
+    "プレマーケット：この市場の注文はPewterDeskではなく取引所のサイトから行います。",
   "ticket.needSize": "数量を入力してください",
   "ticket.needPrice": "価格を入力してください",
   "ticket.needTrigger": "トリガー価格を入力してください",
@@ -3992,6 +3997,7 @@ export const messages: Messages = {
   "screens.group.all": "すべて",
   "screens.group.quote": "{quote} 無期限",
   "screens.group.trending": "トレンド",
+  "screens.group.preMarket": "プレマーケット",
   "screens.group.new": "NEW",
   "screens.group.innovation": "イノベーションゾーン",
   "screens.group.memes": "ミーム",
@@ -4006,6 +4012,7 @@ export const messages: Messages = {
   "screens.group.commodity": "コモディティ",
   "screens.group.forex": "FX",
   "screens.groupHint.trending": "24時間出来高の上位30市場",
+  "screens.groupHint.preMarket": "正式上場前に取引中（市場データのみ）",
   "screens.groupHint.new": "過去30日以内に上場、新しい順",
   "screens.groupHint.innovation": "取引所のイノベーションゾーン：新しくリスクの高い上場銘柄",
   "screens.groupHint.memes": "ミームコイン（CoinGeckoのセクター）",

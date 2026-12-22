@@ -1,5 +1,6 @@
 import type { VenueId } from "@pewterdesk/core";
 import { Select } from "@pewterdesk/ui/src/components/common/Select";
+import { PreMarketTag } from "@pewterdesk/ui/src/components/trading/PreMarketTag";
 import { type MessageKey, t } from "@pewterdesk/ui/src/i18n";
 import {
   opsFor,
@@ -331,6 +332,7 @@ export function Screener({
                         {isNew(row.market, now) ? (
                           <span className="tag">{t("ext.scr.new")}</span>
                         ) : null}
+                        <PreMarketTag market={row.market} />
                       </span>
                     </td>
                     <td>{q ? price(q.price) : "—"}</td>

@@ -1463,6 +1463,9 @@ export const messages: Messages = {
 
   "picker.perps": "Perpétuos",
   "picker.trending": "Em alta",
+  "market.preMarket": "Pré-mercado",
+  "market.preMarketHint":
+    "Negociado antes da listagem completa. Aqui só há dados de mercado: as ordens são feitas no site da própria exchange.",
   "picker.new": "Novos",
   "picker.innovation": "Zona de inovação",
   "picker.stocks": "Ações",
@@ -1826,6 +1829,8 @@ export const messages: Messages = {
   "ticket.halted":
     "A negociação deste mercado está suspensa. Nenhuma ordem pode ser enviada até a corretora retomá-la.",
   "ticket.liveOff": "O trading real está desativado nesta conta. Ative-o nos detalhes da conta.",
+  "ticket.preMarket":
+    "Pré-mercado: ordens neste mercado são feitas no site da exchange, não no PewterDesk.",
   "ticket.needSize": "Informe um tamanho",
   "ticket.needPrice": "Informe um preço",
   "ticket.needTrigger": "Informe um preço de gatilho",
@@ -4070,6 +4075,7 @@ export const messages: Messages = {
   "screens.group.all": "Todos",
   "screens.group.quote": "Perpétuo {quote}",
   "screens.group.trending": "Em alta",
+  "screens.group.preMarket": "Pré-mercado",
   "screens.group.new": "NOVO",
   "screens.group.innovation": "Zona de inovação",
   "screens.group.memes": "Meme",
@@ -4084,6 +4090,7 @@ export const messages: Messages = {
   "screens.group.commodity": "Commodities",
   "screens.group.forex": "Câmbio",
   "screens.groupHint.trending": "Os 30 mercados com mais volume em 24h",
+  "screens.groupHint.preMarket": "Negociados antes da listagem completa (só dados de mercado)",
   "screens.groupHint.new": "Listados nos últimos 30 dias, os mais novos primeiro",
   "screens.groupHint.innovation":
     "A Zona de inovação da corretora: listagens mais novas e arriscadas",

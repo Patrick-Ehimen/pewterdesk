@@ -2177,6 +2177,23 @@ svg.menu-ic {
   border-top: 1px solid var(--pd-border);
 }
 
+/* A market trading before its full listing (PreMarketTag): a status in
+   pewter, as in the app. */
+.pd-premarket {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  color: var(--pd-pewter);
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
 /* market picker (06d) */
 .picker {
   display: flex;

@@ -1,4 +1,5 @@
 import type { VenueId } from "@pewterdesk/core";
+import { PreMarketTag } from "@pewterdesk/ui/src/components/trading/PreMarketTag";
 import { t } from "@pewterdesk/ui/src/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pct, price, usd } from "../lib/format";
@@ -35,6 +36,10 @@ export function MarketPicker({
   );
   const categories = useMemo(
     () => new Map((markets ?? []).map((m) => [m.id, m.category] as const)),
+    [markets],
+  );
+  const preMarket = useMemo(
+    () => new Set((markets ?? []).filter((m) => m.preMarket).map((m) => m.id)),
     [markets],
   );
   const rows = useMemo(() => {
@@ -116,6 +121,7 @@ export function MarketPicker({
                 <b>
                   {builder ? q.symbol : q.coin}
                   {builder ? <span className="tag">HIP-3</span> : null}
+                  <PreMarketTag market={{ preMarket: preMarket.has(q.market) }} />
                 </b>
                 <span>
                   {t(

@@ -1460,6 +1460,9 @@ export const messages: Messages = {
 
   "picker.perps": "Бессрочные",
   "picker.trending": "В тренде",
+  "market.preMarket": "Премаркет",
+  "market.preMarketHint":
+    "Торгуется до полного листинга. Здесь только рыночные данные: ордера размещаются на сайте самой биржи.",
   "picker.new": "Новые",
   "picker.innovation": "Зона инноваций",
   "picker.stocks": "Акции",
@@ -1823,6 +1826,8 @@ export const messages: Messages = {
     "Торги на этом рынке приостановлены. Ордера можно будет отправить после их возобновления.",
   "ticket.liveOff":
     "Реальная торговля для этого аккаунта выключена. Включите её в сведениях об аккаунте.",
+  "ticket.preMarket":
+    "Премаркет: ордера на этом рынке размещаются на сайте биржи, а не в PewterDesk.",
   "ticket.needSize": "Укажите объём",
   "ticket.needPrice": "Укажите цену",
   "ticket.needTrigger": "Укажите цену срабатывания",
@@ -4051,6 +4056,7 @@ export const messages: Messages = {
   "screens.group.all": "Все",
   "screens.group.quote": "Бессрочные {quote}",
   "screens.group.trending": "В тренде",
+  "screens.group.preMarket": "Премаркет",
   "screens.group.new": "НОВОЕ",
   "screens.group.innovation": "Зона инноваций",
   "screens.group.memes": "Мемы",
@@ -4065,6 +4071,7 @@ export const messages: Messages = {
   "screens.group.commodity": "Сырьё",
   "screens.group.forex": "Валюты",
   "screens.groupHint.trending": "30 самых торгуемых рынков по объёму за 24 ч",
+  "screens.groupHint.preMarket": "Торгуются до полного листинга (только рыночные данные)",
   "screens.groupHint.new": "Листинг за последние 30 дней, сначала новые",
   "screens.groupHint.innovation": "Зона инноваций площадки: новые и более рискованные листинги",
   "screens.groupHint.memes": "Мем-коины (сектор CoinGecko)",

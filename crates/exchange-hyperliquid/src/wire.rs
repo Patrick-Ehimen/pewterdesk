@@ -447,6 +447,7 @@ pub fn market(asset: &AssetMeta, quote: &str) -> Market {
         listed_by,
         category: None,
         listed_at: None,
+        pre_market: false,
     }
 }
 

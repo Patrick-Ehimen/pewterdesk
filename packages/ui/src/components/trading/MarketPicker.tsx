@@ -29,6 +29,7 @@ import { IconButton } from "../common/IconButton";
 import { Select } from "../common/Select";
 import { StarButton } from "../common/StarButton";
 import { ListedBy } from "./ListedBy";
+import { PreMarketTag } from "./PreMarketTag";
 import { TokenIcon } from "./TokenIcon";
 
 const GAP = 6;
@@ -41,6 +42,7 @@ const TAB_LABEL: Record<PickerTab, MessageKey> = {
   perps: "picker.perps",
   trending: "picker.trending",
   new: "picker.new",
+  preMarket: "market.preMarket",
   innovation: "picker.innovation",
   stock: "picker.stocks",
   etf: "picker.etfs",
@@ -434,7 +436,10 @@ export function MarketPicker({
                       <span className="pd-picker-name">
                         <TokenIcon market={m} size={24} />
                         <span className="pd-picker-names">
-                          <strong>{m.symbol}</strong>
+                          <strong>
+                            {m.symbol}
+                            <PreMarketTag market={m} />
+                          </strong>
                           <span className="pd-muted">
                             {m.maxLeverage}x
                             <ListedBy market={m} hint={false} />

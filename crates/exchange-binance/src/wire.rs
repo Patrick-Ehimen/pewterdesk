@@ -201,6 +201,7 @@ fn market(s: SymbolInfo) -> Market {
         symbol: format!("{}-{}", s.base_asset, s.quote_asset),
         max_leverage: max_leverage(s.required_margin_percent),
         listed_at: s.onboard_date.filter(|&t| t > 0),
+        pre_market: false,
         id: s.symbol,
         base: s.base_asset,
         quote: s.quote_asset,

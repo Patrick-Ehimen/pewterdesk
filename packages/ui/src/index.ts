@@ -290,6 +290,7 @@ export {
   type SymbolFor,
   TradeHistoryTable,
 } from "./components/trading/PositionsTable";
+export { PreMarketTag } from "./components/trading/PreMarketTag";
 export {
   QuickTrade,
   type QuickTradePosition,
