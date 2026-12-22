@@ -74,6 +74,7 @@ import {
   withoutDrawing,
 } from "../../lib/drawnCharts";
 import { decimalsOf, formatCompact, formatNumber, formatSigned } from "../../lib/format";
+import { lastCandlesRange } from "../../lib/goToDate";
 import { ALL_INTERVALS, type ChartType } from "../../lib/indicators";
 import { LOGO_HEIGHT, LOGO_WIDTH, logoImage } from "../../lib/logo";
 import {
@@ -106,7 +107,7 @@ import { touchFirst } from "../../lib/viewport";
 import type { ProfileRow } from "../../lib/volumeProfile";
 import { ChartColors } from "./ChartColors";
 import { ChartCurrency } from "./ChartCurrency";
-import { GoToDate } from "./ChartGoTo";
+import { GoToDate, type LastCandles } from "./ChartGoTo";
 import { ChartNewsBadges, ChartNewsCard, newsCardPlace } from "./ChartNews";
 import {
   type ChartReplay,
@@ -571,6 +572,7 @@ function Toolbar({
   onShowDrawing,
   onViewMoved,
   onViewLatest,
+  onShowLast,
 }: {
   widget: Widget | null;
   interval: CandleInterval;
@@ -594,6 +596,8 @@ function Toolbar({
   onViewMoved: () => void;
   /** The view is back on the newest candle: it follows them again. */
   onViewLatest: () => void;
+  /** Shows the newest N candles. */
+  onShowLast: (n: number) => Promise<LastCandles>;
 }) {
   const typeRef = useRef<HTMLButtonElement>(null);
   const indicatorRef = useRef<HTMLButtonElement>(null);
@@ -735,6 +739,8 @@ function Toolbar({
         compact={compact}
         onMove={onViewMoved}
         onLatest={onViewLatest}
+        onShowLast={onShowLast}
+        intervalMs={INTERVAL_MS[interval]}
       />
 
       <div className="pd-chart-spacer" />
@@ -1767,6 +1773,50 @@ export function OpenAlgoChart({
     const focus = takeFocus(venue, symbol);
     if (focus) void showDrawing(focus, symbol);
   }, [widget, marketId, currency, venue, showDrawing]);
+  /**
+   * Shows the newest `n` candles of the interval on screen: older history
+   * loaded first when fewer are on the chart, then the view set to them and
+   * kept at that many as new candles come (and on another interval).
+   */
+  const showLast = useCallback(
+    async (n: number): Promise<LastCandles> => {
+      if (!widget || widget.isDestroyed) return "failed";
+      const data = widget.series.getData();
+      const last = data.at(-1);
+      if (!last) return "failed";
+      view.current?.unpin();
+      // A replay has the candles it has: none are loaded for it here.
+      if (data.length < n && !replaying) {
+        const seconds = INTERVAL_MS[interval] / 1000;
+        try {
+          await widget.goTo({ from: last.time - (n - 1) * seconds, to: last.time });
+        } catch {
+          // Shown on what is loaded.
+        }
+      }
+      if (widget.isDestroyed) return "failed";
+      const count = widget.series.getData().length;
+      const range = lastCandlesRange(count, n, LATEST_MARGIN_BARS);
+      // Zoomed in or out, the candles take the width: the chart widens or
+      // narrows each one so just these fit, and the price axis fits them too
+      // (a dragged axis would leave some above or below).
+      widget.chart.setVisibleLogicalRange(range);
+      widget.chart.setAutoScale(true);
+      zoom.current = range.to - range.from;
+      if (!replaying) view.current?.repin();
+      if (count < n) return "short";
+      const across = barsOnScreen(widget);
+      const span = range.to - range.from;
+      if (across === undefined) return "done";
+      // The chart's narrowest candles can't fit that many: as many as fit, newest first.
+      if (across + 1 < span) return "clipped";
+      // Nor its widest so few: they're shown with more beside them.
+      if (across > span + 1) return "wide";
+      return "done";
+    },
+    [widget, interval, replaying],
+  );
+
   /** A drawing picked in the list: shown here, or its chart opened first. */
   const pickDrawing = (chart: DrawnChart, drawing: DrawingEntry) => {
     const symbol = drawnSymbol(chart);
@@ -2144,6 +2194,7 @@ export function OpenAlgoChart({
         onShowDrawing={pickDrawing}
         onViewMoved={() => view.current?.unpin()}
         onViewLatest={() => view.current?.repin()}
+        onShowLast={showLast}
       />
       <div ref={stageRef} className="pd-oachart-stage">
         <div ref={hostRef} className="pd-oachart-chart" />

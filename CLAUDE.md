@@ -1184,7 +1184,10 @@ day and an optional time on this machine's clock. On a live chart it is the
 library's `widget.goTo`, which pages older candles in through the chart's own
 feed; "Replay from here", or Go during a replay, starts the replay just before
 that moment (`jumpTo` on `useChartReplay`). "Go to now" resets the view to the
-latest candles, leaving a replay. It moves the view only. This is the trader's own practice, not a bot or a backtester: it
+latest candles, leaving a replay. Its "Show the last N candles" (5 to 5,000,
+kept under `pd.chartLastCandles`) loads older history when fewer are on the
+chart, sets the view to them and keeps that many across as new candles come
+and on another interval (`showLast`, `lastCandlesRange`). It moves the view only. This is the trader's own practice, not a bot or a backtester: it
 runs no strategy.
 
 ## App tour

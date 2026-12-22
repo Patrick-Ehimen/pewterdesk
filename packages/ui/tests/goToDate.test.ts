@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { dayInput, localMoment, replayStartFor } from "../src/lib/goToDate";
+import {
+  candleCount,
+  candleSpan,
+  dayInput,
+  lastCandlesRange,
+  localMoment,
+  replayStartFor,
+} from "../src/lib/goToDate";
 import { replayBarFrom } from "../src/lib/replayBar";
 
 describe("go to date", () => {
@@ -44,5 +51,28 @@ describe("replay bar place", () => {
     expect(replayBarFrom(null)).toBeUndefined();
     expect(replayBarFrom({ x: 0.5 })).toBeUndefined();
     expect(replayBarFrom({ x: "a", y: 0.5 })).toBeUndefined();
+  });
+});
+
+describe("the last N candles", () => {
+  it("takes a whole count within bounds", () => {
+    expect(candleCount("100")).toBe(100);
+    expect(candleCount(" 250 ")).toBe(250);
+    expect(candleCount("4")).toBeUndefined();
+    expect(candleCount("5001")).toBeUndefined();
+    expect(candleCount("12.5")).toBeUndefined();
+    expect(candleCount("")).toBeUndefined();
+  });
+
+  it("shows the newest N with the margin on the right", () => {
+    expect(lastCandlesRange(1000, 100, 4)).toEqual({ from: 899.5, to: 1003 });
+    // Fewer loaded than asked: from the first.
+    expect(lastCandlesRange(50, 100, 4)).toEqual({ from: -0.5, to: 53 });
+  });
+
+  it("says how long they cover", () => {
+    expect(candleSpan(100, 4 * 3_600_000)).toEqual({ days: 17 });
+    expect(candleSpan(60, 60_000)).toEqual({ hours: 1 });
+    expect(candleSpan(10, 3_600_000)).toEqual({ hours: 10 });
   });
 });

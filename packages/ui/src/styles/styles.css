@@ -2301,6 +2301,37 @@ input {
   width: 260px;
   padding: 4px;
 }
+.pd-goto-section {
+  display: grid;
+  gap: 8px;
+}
+.pd-goto-last {
+  padding-top: 8px;
+  border-top: 1px solid var(--pd-border);
+}
+.pd-goto-last-row {
+  display: flex;
+  gap: 6px;
+}
+.pd-goto-last-row .pd-input {
+  flex: 1;
+}
+.pd-goto-last-row button {
+  padding: 6px 12px;
+  color: var(--pd-text);
+  font-size: 12px;
+  background: var(--pd-surface);
+  border: 1px solid var(--pd-border-strong);
+  border-radius: var(--pd-radius);
+  cursor: pointer;
+}
+.pd-goto-last-row button:hover:not(:disabled) {
+  border-color: var(--pd-pewter);
+}
+.pd-goto-last-row button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .pd-goto-fields {
   display: grid;
   grid-template-columns: 1fr 92px;

@@ -38,3 +38,28 @@ export function localMoment(day: string, time = ""): number | undefined {
  * candle shown is the one before it, and playing reveals the date's own.
  */
 export const replayStartFor = (time: number) => time - 1;
+
+/** Candles the "last N" field takes: a handful at least, and no more than a chart holds well. */
+export const LAST_CANDLES_MIN = 5;
+export const LAST_CANDLES_MAX = 5000;
+
+/** A typed count of candles, or undefined when it isn't one the chart can show. */
+export function candleCount(text: string): number | undefined {
+  const n = Number(text.trim());
+  return Number.isInteger(n) && n >= LAST_CANDLES_MIN && n <= LAST_CANDLES_MAX ? n : undefined;
+}
+
+/**
+ * The logical range (bar indexes) that shows the newest `n` of `count` bars,
+ * with `margin` empty bars kept right of the newest, as the chart opens.
+ */
+export function lastCandlesRange(count: number, n: number, margin: number) {
+  const to = count - 1 + margin;
+  return { from: Math.max(-0.5, count - n - 0.5), to };
+}
+
+/** How long `n` candles of `intervalMs` cover: in days from a day up, else in hours. */
+export function candleSpan(n: number, intervalMs: number): { days: number } | { hours: number } {
+  const hours = (n * intervalMs) / 3_600_000;
+  return hours >= 24 ? { days: Math.round(hours / 24) } : { hours: Math.max(1, Math.round(hours)) };
+}
