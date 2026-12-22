@@ -288,11 +288,30 @@ impl Rest {
             .map_err(|_| VenueError::Network("unexpected Bybit server time".into()))
     }
 
+    /// Every linear instrument: the trading ones (all Bybit lists unless asked
+    /// for another status), then the pre-market perpetuals (`PreLaunch`), which
+    /// it lists only when asked by name. A pre-market list that can't be read
+    /// leaves them out rather than the whole list.
     async fn instruments(&self) -> Result<Vec<wire::Instrument>, VenueError> {
+        let mut all = self.instruments_by(None).await?;
+        if let Ok(pre) = self.instruments_by(Some("PreLaunch")).await {
+            all.extend(pre.into_iter().filter(|i| !i.is_tradable()));
+        }
+        Ok(all)
+    }
+
+    /// Every page of the instrument list, of one status or Bybit's default.
+    async fn instruments_by(
+        &self,
+        status: Option<&str>,
+    ) -> Result<Vec<wire::Instrument>, VenueError> {
         let mut all = Vec::new();
         let mut cursor = String::new();
         loop {
             let mut query = vec![("limit", INSTRUMENT_PAGE.to_string())];
+            if let Some(status) = status {
+                query.push(("status", status.to_owned()));
+            }
             if !cursor.is_empty() {
                 query.push(("cursor", cursor.clone()));
             }
@@ -661,7 +680,9 @@ impl BybitAdapter {
         Ok(fresh)
     }
 
-    /// Checks `market` is a live perpetual before a stream subscribes to it.
+    /// Checks `market` is a listed perpetual (trading or pre-market) before a
+    /// stream subscribes to it or an order is built; an order also needs its
+    /// tick and step, which only a trading one has (`Meta::steps`).
     async fn live_market(&self, market: &str) -> Result<Arc<Meta>, VenueError> {
         wire::validate_market(market)?;
         let meta = self.meta().await?;
@@ -756,7 +777,7 @@ impl ExchangeAdapter for BybitAdapter {
         *self.meta.lock().await = Some(Arc::new(Meta::new(&instruments)));
         Ok(instruments
             .iter()
-            .filter(|i| i.is_live())
+            .filter(|i| i.is_listed())
             .map(wire::market)
             .collect())
     }
@@ -1480,7 +1501,10 @@ impl ExchangeAdapter for BybitAdapter {
         let rest = self.rest_for(&account.address)?;
         let meta = self.live_market(&request.market).await?;
         let (tick, step) = meta.steps(&request.market).ok_or_else(|| {
-            VenueError::InvalidRequest(format!("{:?} has no price tick", request.market))
+            VenueError::InvalidRequest(format!(
+                "{:?} isn't open to orders from PewterDesk (pre-market)",
+                request.market
+            ))
         })?;
         let quote = self.quote(&request.market).await?;
         let body = orders::create(request, tick, step, quote)?;

@@ -14,10 +14,24 @@ import { DEFAULTS, load, type Stored, save } from "../lib/settings";
 /** What tells the service worker to look again when it changes. */
 const WATCHED: ReadonlySet<keyof Stored> = new Set(["settings", "watchlist"]);
 
+/** Each stored value as this page last read or wrote it. */
+const storedSeen = new Map<keyof Stored, unknown>();
+
 /** A stored value, kept in step with every other page's changes. */
 export function useStored<K extends keyof Stored>(key: K) {
-  const [value, setValue] = useState<Stored[K]>(DEFAULTS[key]);
-  const [ready, setReady] = useState(false);
+  // What this page last read, so a part opened later (the market picker)
+  // starts on it rather than on the defaults until storage answers.
+  const [value, setValueState] = useState<Stored[K]>(
+    () => (storedSeen.get(key) as Stored[K] | undefined) ?? DEFAULTS[key],
+  );
+  const [ready, setReady] = useState(() => storedSeen.has(key));
+  const setValue = useCallback(
+    (v: Stored[K]) => {
+      storedSeen.set(key, v);
+      setValueState(v);
+    },
+    [key],
+  );
   useEffect(() => {
     let live = true;
     void load(key).then((v) => {
@@ -33,7 +47,7 @@ export function useStored<K extends keyof Stored>(key: K) {
       live = false;
       chrome.storage.onChanged.removeListener(onChange);
     };
-  }, [key]);
+  }, [key, setValue]);
   const set = useCallback(
     async (next: Stored[K] | ((prev: Stored[K]) => Stored[K])) => {
       const resolved =
@@ -46,7 +60,7 @@ export function useStored<K extends keyof Stored>(key: K) {
         void chrome.runtime.sendMessage({ type: "settings:changed" } satisfies ToBackground);
       }
     },
-    [key],
+    [key, setValue],
   );
   return [value, set, ready] as const;
 }
@@ -58,6 +72,8 @@ const LOGO_INDEX_MS = 30 * 60_000;
 const LOGO_INDEX_KEY = "logos:v2";
 
 let logoIndexOnce: Promise<LogoIndex> | undefined;
+/** The logo index once read, for parts mounted after it (no skeleton flash). */
+let logoIndexRead: LogoIndex | undefined;
 
 /** A venue's quotes from one read of its markets and summaries. */
 async function venueQuotes(venue: VenueId): Promise<Quote[]> {
@@ -126,10 +142,13 @@ function readLogoIndex(): Promise<LogoIndex> {
 
 /** The logo index once it's read; undefined while it's being read. */
 export function useLogoIndex(): LogoIndex | undefined {
-  const [index, setIndex] = useState<LogoIndex>();
+  const [index, setIndex] = useState<LogoIndex | undefined>(() => logoIndexRead);
   useEffect(() => {
     let live = true;
-    readLogoIndex().then((i) => live && setIndex(i));
+    readLogoIndex().then((i) => {
+      logoIndexRead = i;
+      if (live) setIndex(i);
+    });
     return () => {
       live = false;
     };
@@ -334,11 +353,26 @@ function useKept<T>(key: string): T | undefined {
   return useKeptAt<T>(key)?.value;
 }
 
+/**
+ * The newest copy of each kept value this page has, as `useKeep` saw it: a
+ * part mounted later (the market picker over the market view) opens on it in
+ * its first frame, with no wait on the session storage or the worker.
+ */
+const keptSeen = new Map<string, Kept<unknown>>();
+
 /** The kept copy of `key` and when it was kept. */
 function useKeptAt<T>(key: string): { value: T; at: number } | undefined {
-  const [kept, setKept] = useState<{ key: string; value: T; at: number }>();
+  const [kept, setKept] = useState<{ key: string; value: T; at: number } | undefined>(() => {
+    const seen = keptSeen.get(key) as Kept<T> | undefined;
+    return seen ? { key, value: seen.value, at: seen.at } : undefined;
+  });
   useEffect(() => {
     let live = true;
+    const seen = keptSeen.get(key) as Kept<T> | undefined;
+    if (seen) {
+      setKept({ key, value: seen.value, at: seen.at });
+      return;
+    }
     chrome.storage.session
       .get(key)
       .then((got) => {
@@ -359,6 +393,7 @@ function useKeep<T>(key: string, value: T | undefined, everyMs: number) {
   useEffect(() => {
     if (value === undefined) return;
     const now = Date.now();
+    keptSeen.set(key, { at: now, value });
     if (wrote.current?.key === key && now - wrote.current.at < everyMs) return;
     wrote.current = { key, at: now };
     void chrome.storage.session

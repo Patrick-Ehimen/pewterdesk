@@ -4,7 +4,7 @@ import { num, price } from "../lib/format";
 
 // A small candle chart on a canvas: the side panel has no room (and the
 // extension no need) for the app's full chart library. Colours are read from
-// the theme's tokens when it paints.
+// the theme's tokens when it paints, and it paints again when the theme changes.
 
 const css = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -145,7 +145,16 @@ export function CandleChart({
     paint();
     const observer = new ResizeObserver(paint);
     observer.observe(canvas);
-    return () => observer.disconnect();
+    // A new theme or market colours repaint at once, not on the next candle.
+    const appearance = new MutationObserver(paint);
+    appearance.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-market"],
+    });
+    return () => {
+      observer.disconnect();
+      appearance.disconnect();
+    };
   }, [candles, units, height, markTitle, markSub, volume, withAxis]);
 
   return <canvas ref={ref} className="chart" style={{ height }} aria-hidden />;

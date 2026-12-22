@@ -113,18 +113,20 @@ export async function load<K extends keyof Stored>(key: K): Promise<Stored[K]> {
   const got = await chrome.storage.local.get(key);
   const value = got[key] as Stored[K] | undefined;
   if (value === undefined) return DEFAULTS[key];
-  // Settings added in a later version take their defaults.
-  if (key === "settings") {
-    const stored = value as Partial<Settings>;
-    const settings = { ...DEFAULT_SETTINGS, ...stored };
-    settings.cards = { ...DEFAULT_SETTINGS.cards, ...stored.cards };
-    if ((stored.version ?? 1) < 2) {
-      settings.badge = "none";
-      settings.version = 2;
-    }
-    return settings as Stored[K];
-  }
+  if (key === "settings") return withDefaults(value as Partial<Settings>) as Stored[K];
   return value;
+}
+
+/** Stored settings with those added in a later version at their defaults. */
+export function withDefaults(stored: Partial<Settings> | undefined): Settings {
+  if (!stored) return DEFAULT_SETTINGS;
+  const settings = { ...DEFAULT_SETTINGS, ...stored };
+  settings.cards = { ...DEFAULT_SETTINGS.cards, ...stored.cards };
+  if ((stored.version ?? 1) < 2) {
+    settings.badge = "none";
+    settings.version = 2;
+  }
+  return settings;
 }
 
 export function save<K extends keyof Stored>(key: K, value: Stored[K]): Promise<void> {

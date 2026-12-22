@@ -11,6 +11,7 @@ import {
   VENUES,
 } from "../lib/settings";
 import { THEMES } from "../lib/themes";
+import { applyAppearance } from "../ui/boot";
 import { useStored } from "../ui/hooks";
 import { Brand, Keys, Seg, VenueLogo, VenueSelect } from "../ui/parts";
 
@@ -43,7 +44,12 @@ function Setting({ title, desc, children }: { title: string; desc?: string; chil
 export function Options() {
   const [settings, setSettings, ready] = useStored("settings");
   const [section, setSection] = useState<Section>("appearance");
-  const change = (patch: Partial<Settings>) => void setSettings({ ...settings, ...patch });
+  const change = (patch: Partial<Settings>) => {
+    const next = { ...settings, ...patch };
+    // This page turns before the save goes round; the others on its change.
+    if ("theme" in patch || "colorblind" in patch) applyAppearance(next);
+    void setSettings(next);
+  };
 
   if (!ready) return null;
   return (

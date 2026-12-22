@@ -104,9 +104,19 @@ pub struct LotSizeFilter {
 }
 
 impl Instrument {
-    /// A perpetual that's trading. Dated futures (`LinearFutures`) share the
-    /// category but aren't perpetuals, which is all the terminal shows.
-    pub fn is_live(&self) -> bool {
+    /// A perpetual the terminal shows: trading, or pre-market (`PreLaunch`:
+    /// a new listing's auction and continuous trading before it opens in
+    /// full - DEEPSEEKUSDT, OPENAIUSDT), which has a book, trades and candles
+    /// like any other. Dated futures (`LinearFutures`) share the category but
+    /// aren't perpetuals, which is all the terminal shows.
+    pub fn is_listed(&self) -> bool {
+        self.contract_type == "LinearPerpetual"
+            && matches!(self.status.as_str(), "Trading" | "PreLaunch")
+    }
+
+    /// A perpetual that takes orders from the app: trading only. Pre-market
+    /// ones are market data here, never on the signing surface.
+    pub fn is_tradable(&self) -> bool {
         self.contract_type == "LinearPerpetual" && self.status == "Trading"
     }
 }
@@ -141,8 +151,9 @@ pub fn market(i: &Instrument) -> Market {
     }
 }
 
-/// What the streams need from the instrument list: which markets are live
-/// perpetuals, and each one's funding interval in seconds.
+/// What the streams need from the instrument list: which markets are listed
+/// perpetuals (trading or pre-market), and each one's funding interval in
+/// seconds; and what orders need, for the trading ones only.
 #[derive(Default)]
 pub struct Meta {
     pub funding_secs: HashMap<String, u32>,
@@ -150,15 +161,16 @@ pub struct Meta {
     pub steps: HashMap<String, (Decimal, Decimal)>,
     /// Each live market's highest leverage, which `set_leverage` keeps under.
     pub max_leverage: HashMap<String, Decimal>,
-    /// Each live market's base coin, which its logo is listed under.
+    /// Each listed market's base coin, which its logo is listed under.
     pub bases: HashMap<String, String>,
 }
 
 impl Meta {
     pub fn new(instruments: &[Instrument]) -> Self {
-        let live = || instruments.iter().filter(|i| i.is_live());
+        let listed = || instruments.iter().filter(|i| i.is_listed());
+        let live = || instruments.iter().filter(|i| i.is_tradable());
         Self {
-            funding_secs: live()
+            funding_secs: listed()
                 .map(|i| (i.symbol.clone(), i.funding_interval * 60))
                 .collect(),
             steps: live()
@@ -171,7 +183,7 @@ impl Meta {
             max_leverage: live()
                 .map(|i| (i.symbol.clone(), decimal(&i.leverage_filter.max_leverage)))
                 .collect(),
-            bases: live()
+            bases: listed()
                 .map(|i| (i.symbol.clone(), i.base_coin.clone()))
                 .collect(),
         }
@@ -187,6 +199,7 @@ impl Meta {
         self.max_leverage.get(market).copied()
     }
 
+    /// Whether `market` is a listed perpetual, trading or pre-market.
     pub fn is_live(&self, market: &str) -> bool {
         self.funding_secs.contains_key(market)
     }
@@ -727,11 +740,17 @@ mod tests {
               "baseCoin": "BTC", "quoteCoin": "USDT", "fundingInterval": 0,
               "leverageFilter": { "maxLeverage": "100.00" },
               "priceFilter": { "tickSize": "0.50" },
+              "lotSizeFilter": { "qtyStep": "0.001", "minOrderQty": "0.001" } },
+            { "symbol": "DEEPSEEKUSDT", "contractType": "LinearPerpetual", "status": "PreLaunch",
+              "baseCoin": "DEEPSEEK", "quoteCoin": "USDT", "fundingInterval": 480,
+              "leverageFilter": { "maxLeverage": "10.00" },
+              "priceFilter": { "tickSize": "0.01" },
               "lotSizeFilter": { "qtyStep": "0.001", "minOrderQty": "0.001" } }
         ]))
         .unwrap();
-        let live: Vec<Market> = list.iter().filter(|i| i.is_live()).map(market).collect();
-        assert_eq!(live.len(), 1);
+        let live: Vec<Market> = list.iter().filter(|i| i.is_listed()).map(market).collect();
+        assert_eq!(live.len(), 2);
+        assert_eq!(live[1].id, "DEEPSEEKUSDT");
         let btc = &live[0];
         assert_eq!(btc.symbol, "BTC-USDT");
         assert_eq!(btc.max_leverage, 150);
@@ -741,6 +760,11 @@ mod tests {
         let meta = Meta::new(&list);
         assert_eq!(meta.funding("BTCUSDT"), 8 * 3600);
         assert!(!meta.is_live("BTC-26DEC26"));
+        // A pre-market perpetual streams like any other, but takes no orders.
+        assert!(meta.is_live("DEEPSEEKUSDT"));
+        assert!(meta.steps("DEEPSEEKUSDT").is_none());
+        assert!(meta.max_leverage("DEEPSEEKUSDT").is_none());
+        assert!(meta.steps("BTCUSDT").is_some());
     }
 
     #[test]

@@ -95,151 +95,152 @@ export function MarketView({
   const change = q?.change ?? Number.NaN;
   const moved = shownPrice !== undefined ? shownPrice - shownPrice / (1 + change) : Number.NaN;
 
-  if (picking) {
-    return (
-      <MarketPicker
-        venue={venue}
-        venues={venues}
-        onClose={() => setPicking(false)}
-        onPick={(v, c) => {
-          setPicking(false);
-          onChange(v, c);
-        }}
-      />
-    );
-  }
-
+  // The picker opens over the market, which stays mounted beneath it, so
+  // its feeds keep running and closing the picker finds it as it was.
   return (
     <>
-      <div className="scroll mk">
-        {!markets ? (
-          <Loader label={t("ext.market.loading", { venue: VENUE_NAMES[venue] })} />
-        ) : !market ? (
-          <Empty
-            title={t("ext.market.notListed", { coin, venue: VENUE_NAMES[venue] })}
-            action={
-              <button type="button" className="btn sm" onClick={() => setPicking(true)}>
-                {t("ext.picker.open")}
-              </button>
-            }
-          />
-        ) : (
-          <>
-            <div className="mk-h">
-              <Coin coin={coin} size="lg" price={q?.price} venue={venue} market={market.id} />
-              <div className="t">
-                <button
-                  type="button"
-                  className="mk-name"
-                  onClick={() => setPicking(true)}
-                  aria-label={t("ext.picker.open")}
-                >
-                  <b>{market.listedBy ? market.symbol : `${coin}-USD`}</b>
-                  <span className="tag">{t("ext.market.perp")}</span>
-                  <span className="mk-caret" aria-hidden>
-                    ▾
-                  </span>
+      {picking ? (
+        <MarketPicker
+          venue={venue}
+          venues={venues}
+          onClose={() => setPicking(false)}
+          onPick={(v, c) => {
+            setPicking(false);
+            onChange(v, c);
+          }}
+        />
+      ) : null}
+      <div style={{ display: picking ? "none" : "contents" }}>
+        <div className="scroll mk">
+          {!markets ? (
+            <Loader label={t("ext.market.loading", { venue: VENUE_NAMES[venue] })} />
+          ) : !market ? (
+            <Empty
+              title={t("ext.market.notListed", { coin, venue: VENUE_NAMES[venue] })}
+              action={
+                <button type="button" className="btn sm" onClick={() => setPicking(true)}>
+                  {t("ext.picker.open")}
                 </button>
-                <span className="mk-venue">
-                  <VenueLogo venue={venue} />
-                  {VENUE_NAMES[venue]}
-                  {market.maxLeverage > 0 ? ` · ${market.maxLeverage}×` : ""}
+              }
+            />
+          ) : (
+            <>
+              <div className="mk-h">
+                <Coin coin={coin} size="lg" price={q?.price} venue={venue} market={market.id} />
+                <div className="t">
                   <button
                     type="button"
-                    className={starred ? "star on" : "star"}
-                    aria-label={t(starred ? "ext.watch.unstar" : "ext.watch.star", { coin })}
-                    onClick={() => void setWatchlist((l) => toggleCoin(l, coin))}
+                    className="mk-name"
+                    onClick={() => setPicking(true)}
+                    aria-label={t("ext.picker.open")}
                   >
-                    {starred ? "★" : "☆"}
+                    <b>{market.listedBy ? market.symbol : `${coin}-USD`}</b>
+                    <span className="tag">{t("ext.market.perp")}</span>
+                    <span className="mk-caret" aria-hidden>
+                      ▾
+                    </span>
                   </button>
-                  {settings.openInApp && (
+                  <span className="mk-venue">
+                    <VenueLogo venue={venue} />
+                    {VENUE_NAMES[venue]}
+                    {market.maxLeverage > 0 ? ` · ${market.maxLeverage}×` : ""}
                     <button
                       type="button"
-                      className="mk-app"
-                      title={t("ext.app.openHint")}
-                      aria-label={t("ext.app.openOn", { venue: VENUE_NAMES[venue] })}
-                      onClick={() => openInApp(venue, market.id)}
+                      className={starred ? "star on" : "star"}
+                      aria-label={t(starred ? "ext.watch.unstar" : "ext.watch.star", { coin })}
+                      onClick={() => void setWatchlist((l) => toggleCoin(l, coin))}
                     >
-                      <Icon name="app" />
+                      {starred ? "★" : "☆"}
                     </button>
-                  )}
-                </span>
+                    {settings.openInApp && (
+                      <button
+                        type="button"
+                        className="mk-app"
+                        title={t("ext.app.openHint")}
+                        aria-label={t("ext.app.openOn", { venue: VENUE_NAMES[venue] })}
+                        onClick={() => openInApp(venue, market.id)}
+                      >
+                        <Icon name="app" />
+                      </button>
+                    )}
+                  </span>
+                </div>
+                <div className="p">
+                  <b className={signed(change)}>
+                    {shownPrice !== undefined ? price(shownPrice) : "—"}
+                  </b>
+                  <span className={signed(change)}>
+                    {Number.isFinite(moved)
+                      ? `${moved >= 0 ? "+" : "−"}${priceAs(Math.abs(moved), shownPrice ?? 0)} (${pct(change)})`
+                      : ""}
+                  </span>
+                </div>
               </div>
-              <div className="p">
-                <b className={signed(change)}>
-                  {shownPrice !== undefined ? price(shownPrice) : "—"}
-                </b>
-                <span className={signed(change)}>
-                  {Number.isFinite(moved)
-                    ? `${moved >= 0 ? "+" : "−"}${priceAs(Math.abs(moved), shownPrice ?? 0)} (${pct(change)})`
-                    : ""}
-                </span>
+              <div className="mk-stats">
+                <div>
+                  <small>{t("ext.market.mark")}</small>
+                  <b>{q ? price(q.price) : "—"}</b>
+                </div>
+                <div>
+                  <small>
+                    {t("ext.market.funding")}
+                    {q ? <Countdown intervalSecs={q.fundingIntervalSecs} /> : null}
+                  </small>
+                  <b className={q ? signed(q.funding) : undefined}>{q ? pct(q.funding, 4) : "—"}</b>
+                </div>
+                <div>
+                  <small>{t("ext.stat.oi")}</small>
+                  <b>{q && q.oi > 0 ? usd(q.oi) : "—"}</b>
+                </div>
+                <div>
+                  <small>{t("ext.market.vol24")}</small>
+                  <b>{q ? usd(q.volume) : "—"}</b>
+                </div>
               </div>
-            </div>
-            <div className="mk-stats">
-              <div>
-                <small>{t("ext.market.mark")}</small>
-                <b>{q ? price(q.price) : "—"}</b>
+              <div className="mk-frames">
+                <Seg
+                  label={t("ext.market.interval")}
+                  value={interval}
+                  onChange={setFrame}
+                  options={INTERVALS.map((i) => ({ id: i, label: i === "1d" ? "1D" : i }))}
+                />
               </div>
-              <div>
-                <small>
-                  {t("ext.market.funding")}
-                  {q ? <Countdown intervalSecs={q.fundingIntervalSecs} /> : null}
-                </small>
-                <b className={q ? signed(q.funding) : undefined}>{q ? pct(q.funding, 4) : "—"}</b>
-              </div>
-              <div>
-                <small>{t("ext.stat.oi")}</small>
-                <b>{q && q.oi > 0 ? usd(q.oi) : "—"}</b>
-              </div>
-              <div>
-                <small>{t("ext.market.vol24")}</small>
-                <b>{q ? usd(q.volume) : "—"}</b>
-              </div>
-            </div>
-            <div className="mk-frames">
-              <Seg
-                label={t("ext.market.interval")}
-                value={interval}
-                onChange={setFrame}
-                options={INTERVALS.map((i) => ({ id: i, label: i === "1d" ? "1D" : i }))}
-              />
-            </div>
-            <Chart
-              venue={venue}
-              market={market.id}
-              symbol={market.symbol}
-              interval={interval}
-              units={units}
-            />
-            <Tabs
-              line
-              value={lower}
-              onChange={setLower}
-              tabs={[
-                { id: "book", label: t("ext.market.bookTrades") },
-                { id: "depth", label: t("ext.market.depth") },
-                { id: "funding", label: t("ext.market.fundingHistory") },
-              ]}
-            />
-            {lower === "book" && <BookTrades book={book.data} trades={tape.data} units={units} />}
-            {lower === "depth" && <DepthChart book={book.data} units={units} coin={coin} />}
-            {lower === "funding" && (
-              <FundingHistory
+              <Chart
                 venue={venue}
                 market={market.id}
-                intervalSecs={q?.fundingIntervalSecs ?? 3600}
+                symbol={market.symbol}
+                interval={interval}
+                units={units}
               />
-            )}
-          </>
-        )}
+              <Tabs
+                line
+                value={lower}
+                onChange={setLower}
+                tabs={[
+                  { id: "book", label: t("ext.market.bookTrades") },
+                  { id: "depth", label: t("ext.market.depth") },
+                  { id: "funding", label: t("ext.market.fundingHistory") },
+                ]}
+              />
+              {lower === "book" && <BookTrades book={book.data} trades={tape.data} units={units} />}
+              {lower === "depth" && <DepthChart book={book.data} units={units} coin={coin} />}
+              {lower === "funding" && (
+                <FundingHistory
+                  venue={venue}
+                  market={market.id}
+                  intervalSecs={q?.fundingIntervalSecs ?? 3600}
+                />
+              )}
+            </>
+          )}
+        </div>
+        <footer className="p-foot">
+          <Live status={status} />
+          <span>{VENUE_NAMES[venue]}</span>
+          <span className="sp" />
+          <span>{t("ext.readOnlyShort")}</span>
+        </footer>
       </div>
-      <footer className="p-foot">
-        <Live status={status} />
-        <span>{VENUE_NAMES[venue]}</span>
-        <span className="sp" />
-        <span>{t("ext.readOnlyShort")}</span>
-      </footer>
     </>
   );
 }
