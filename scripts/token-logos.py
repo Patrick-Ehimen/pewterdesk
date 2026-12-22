@@ -10,6 +10,9 @@ venues don't cover:
   underlying ticker, from financialmodelingprep.com's public images;
 - crypto coins: CoinGecko's logo (the same one the app would look up, saved
   so it shows at once), else Binance's public asset list;
+- private companies (Bybit's pre-IPO "stock" perpetuals, which have no
+  ticker): the company's own site icon, by its domain in COMPANY_SITES,
+  from icon.horse or Google's favicon service, whichever is larger;
 - anything still without one: a generated badge, the ticker's first letters
   on a colored disc. Not a real logo, and named `*.badge.svg` to say so.
 
@@ -70,6 +73,20 @@ COINGECKO_IDS = {
 }
 
 
+# Private companies Bybit lists as pre-IPO perpetuals (symbolType "stock",
+# no exchange ticker), by base coin: the site whose icon stands for them.
+# Each checked by eye; a new one goes here when Bybit lists it.
+COMPANY_SITES = {
+    "DANGOTE": "dangote.com",
+    "DEEPSEEK": "deepseek.com",
+    # Moonshot AI's own site has only a small icon: its product Kimi's.
+    "MOONSHOT": "kimi.com",
+    "OPENAI": "openai.com",
+    "OURA": "ouraring.com",
+    "POLYMARKET": "polymarket.com",
+}
+
+
 def get(url, data=None, tries=1):
     for attempt in range(tries):
         try:
@@ -94,19 +111,63 @@ def get_json(url, data=None, tries=1):
 
 
 def bybit_markets():
-    """Each live perpetual's base coin, with what Bybit says about it."""
-    coins, cursor = {}, ""
-    while True:
-        page = get_json(
-            "https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000"
-            + (f"&cursor={cursor}" if cursor else "")
-        )["result"]
-        for i in page["list"]:
-            if i["status"] == "Trading" and i["contractType"] == "LinearPerpetual":
-                coins.setdefault(i["baseCoin"], i)
-        cursor = page.get("nextPageCursor", "")
-        if not cursor:
-            return coins
+    """Each listed perpetual's base coin, with what Bybit says about it: the
+    trading ones, then the pre-market ones (PreLaunch), which Bybit lists only
+    when asked by status, as the app's adapter asks."""
+    coins = {}
+    for status in ("", "PreLaunch"):
+        cursor = ""
+        while True:
+            page = get_json(
+                "https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000"
+                + (f"&status={status}" if status else "")
+                + (f"&cursor={cursor}" if cursor else "")
+            )["result"]
+            for i in page["list"]:
+                if i["status"] in ("Trading", "PreLaunch") and (
+                    i["contractType"] == "LinearPerpetual"
+                ):
+                    coins.setdefault(i["baseCoin"], i)
+            cursor = page.get("nextPageCursor", "")
+            if not cursor:
+                break
+    return coins
+
+
+def visible(png):
+    """Whether a PNG has anything to see: a pixel that isn't transparent."""
+    decoded = decode_png(png) if png else None
+    if not decoded:
+        return False
+    _, _, rows = decoded
+    return any(px[3] > 128 for row in rows for px in row)
+
+
+def site_logo(domain, work):
+    """A company's site icon, as image bytes: the larger of icon.horse's and
+    Google's favicon service's, or None if neither has one."""
+    best, best_width = None, 0
+    for url in (
+        f"https://icon.horse/icon/{domain}",
+        f"https://www.google.com/s2/favicons?domain={domain}&sz=256",
+    ):
+        image, _ = get(url, tries=3)
+        if not image:
+            continue
+        source = work / "site"
+        source.write_bytes(image)
+        done = subprocess.run(
+            ["sips", "-g", "pixelWidth", str(source)], capture_output=True, text=True
+        )
+        found = re.search(r"pixelWidth: (\d+)", done.stdout)
+        width = int(found.group(1)) if found else 0
+        # A blank image (icon.horse sends one for some sites) isn't a logo.
+        if not visible(resized(image, work)):
+            continue
+        if width > best_width:
+            best, best_width = image, width
+    # A favicon this small would only be blurred up: a badge reads better.
+    return best if best_width >= 64 else None
 
 
 def plain(base):
@@ -327,15 +388,33 @@ def main():
     print(f"checking which of {len(coins)} coins the venues have a logo for...")
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         covered = dict(zip(coins, pool.map(lambda b: venue_has(b, aster), coins)))
-    missing = [b for b in coins if not covered[b]]
-    crypto = [b for b in missing if coins[b].get("symbolType", "") in ("", "innovation")]
+    # A private company's logo is kept here whatever the venues list: another
+    # venue's is borrowed for a stock only when both prices are known, and
+    # Aster lists logos (MOONSHOT) for markets it doesn't have.
+    #
+    # Likewise every stock, ETF, commodity and forex market: the app takes a
+    # venue's logo for those only when both prices are known, so the venues
+    # covering one isn't enough here.
+    is_crypto = lambda b: coins[b].get("symbolType", "") in ("", "innovation")  # noqa: E731
+    missing = [b for b in coins if not covered[b] or b in COMPANY_SITES or not is_crypto(b)]
+    crypto = [b for b in missing if is_crypto(b)]
     others = [b for b in missing if b not in crypto]
 
     print(f"asking CoinGecko about {len(crypto)} crypto coins (spaced out; a few minutes)...")
     from_coingecko = {b: coingecko_logo(b) for b in crypto}
 
+    # A coin CoinGecko couldn't be asked about keeps the logo it had.
+    kept = {}
+    for base in crypto:
+        if from_coingecko[base] is False:
+            for old in OUT.glob(f"{base}.*"):
+                if old.name.split(".")[0] == base:
+                    kept[old.name] = old.read_bytes()
+
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
+    for name, data in kept.items():
+        (OUT / name).write_bytes(data)
     binance = get_json("https://www.binance.com/bapi/asset/v2/public/asset/asset/get-all-asset")
     binance_logo = {
         row["assetCode"].upper(): row["logoUrl"]
@@ -346,6 +425,11 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for base in sorted(others):
+            if base in COMPANY_SITES:
+                image = site_logo(COMPANY_SITES[base], work)
+                if image and save_logo(base, image, work):
+                    real.append(base)
+                    continue
             ticker = (coins[base].get("underlyingTicker") or base).upper()
             image, _ = get(f"https://financialmodelingprep.com/image-stock/{ticker}.png")
             if image and save_logo(base, image, work):
@@ -357,7 +441,8 @@ def main():
         for base in sorted(crypto):
             image = from_coingecko[base]
             if image is False:
-                # Couldn't ask: left for the app to look up, not given a badge.
+                # Couldn't ask: its old logo is kept (above), else it's left
+                # for the app to look up, not given a badge.
                 continue
             if not image:
                 url = (
