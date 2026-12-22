@@ -454,6 +454,9 @@ const sharedSummaries = new Map<string, SharedSummaries>();
  * its market data is Demo Trading's (a comparison across venues, where demo
  * funds' volume would mean nothing); elsewhere it changes nothing.
  */
+/** Each summaries stream's last prices, kept after it stops. */
+const summariesSeen = new Map<string, MarketSummary[]>();
+
 export function useMarketSummaries(
   venue: VenueId,
   enabled: boolean,
@@ -471,12 +474,19 @@ export function useMarketSummaries(
     }
     let shared = sharedSummaries.get(key);
     if (!shared) {
-      shared = { listeners: new Set(), last: { status: "loading" } };
+      // A stream started again (the market picker reopened) shows the last
+      // prices it had at once; the stream's first update replaces them.
+      const seen = summariesSeen.get(key);
+      shared = {
+        listeners: new Set(),
+        last: seen ? { status: "live", data: seen } : { status: "loading" },
+      };
       sharedSummaries.set(key, shared);
     }
     const stream = shared;
     const emit = (next: Feed<MarketSummary[]>) => {
       stream.last = next;
+      if (next.status === "live") summariesSeen.set(key, next.data);
       for (const listener of stream.listeners) listener(next);
     };
     stream.listeners.add(setFeed);

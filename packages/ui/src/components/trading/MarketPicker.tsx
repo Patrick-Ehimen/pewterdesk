@@ -32,6 +32,8 @@ import { ListedBy } from "./ListedBy";
 import { TokenIcon } from "./TokenIcon";
 
 const GAP = 6;
+/** Rows drawn in the frame the picker opens; the rest follow in the next. */
+const FIRST_ROWS = 30;
 const TAB_KEY = "pd.picker.tab";
 
 const TAB_LABEL: Record<PickerTab, MessageKey> = {
@@ -147,6 +149,17 @@ export function MarketPicker({
     }
   };
   const [position, setPosition] = useState<{ top: number; left: number }>();
+  // Opening draws the first screenful at once and every other row a frame
+  // later, so a venue with hundreds of markets doesn't hold up the click.
+  const [allRows, setAllRows] = useState(false);
+  useEffect(() => {
+    if (!open) {
+      setAllRows(false);
+      return;
+    }
+    const frame = requestAnimationFrame(() => setAllRows(true));
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   const setOpen = (next: boolean) => {
     setOpenState(next);
@@ -399,7 +412,7 @@ export function MarketPicker({
             </div>
 
             <ul id={listId} className="pd-picker-list" aria-busy={loading || undefined}>
-              {rows.map((r) => {
+              {(allRows ? rows : rows.slice(0, FIRST_ROWS)).map((r) => {
                 const m = r.market;
                 const change = r.change24h;
                 const decimals = decimalsOf(r.rawPrice ?? "0");

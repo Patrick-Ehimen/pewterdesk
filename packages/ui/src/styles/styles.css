@@ -1348,8 +1348,9 @@ input {
   border: 1px solid var(--pd-border-strong);
   border-radius: 10px;
   box-shadow: 0 16px 40px -10px color-mix(in srgb, var(--pd-bg) 85%, transparent);
+  /* Hidden only until it's placed, which happens before the first paint:
+     no fade, so it's there the moment it's clicked. */
   opacity: 0;
-  transition: opacity 120ms ease;
 }
 .pd-picker[data-visible] {
   opacity: 1;
