@@ -79,6 +79,8 @@ export interface ScreenerRow {
   openInterest: number;
   /** Per funding interval. */
   funding: number;
+  /** Length of one funding interval, in seconds (3600 on Hyperliquid, 28800 on most). */
+  fundingIntervalSecs?: number;
   fundingApr: number;
   rsi1h?: number;
   /** OI change over the last OI_WINDOW_MS, measured while the app is open. */
@@ -124,6 +126,7 @@ export function screenerRows(
       volume: Number(s.dayVolume),
       openInterest: Number(s.openInterest) * price,
       funding,
+      fundingIntervalSecs: s.fundingIntervalSecs,
       fundingApr: fundingApr(funding, s.fundingIntervalSecs),
       rsi1h: closes ? rsi(closes) : undefined,
       oiChange: oiChanges.get(market.id),
