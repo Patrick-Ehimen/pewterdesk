@@ -19,5 +19,7 @@ export const dictationEn = {
   "dictation.err.notOnDevice":
     "This Mac can't recognize speech on the device in its language, and dictation never sends audio off it.",
   "dictation.err.heard": "Dictation stopped: {error}",
+  "dictation.err.silent":
+    "The microphone sent only silence. Allow PewterDesk in System Settings › Privacy & Security › Microphone, or pick another input in Sound settings.",
   "dictation.err.unknown": "Dictation didn't start.",
 };

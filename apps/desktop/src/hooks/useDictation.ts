@@ -17,6 +17,8 @@ interface Heard {
   text: string;
   done: boolean;
   error?: string;
+  /** The microphone sent only silence: macOS isn't letting the app hear. */
+  silent?: boolean;
 }
 
 type RustError =
@@ -182,6 +184,8 @@ export function useDictation(enabled = true): Dictation {
       if (payload.text.trim() && el?.isConnected) {
         typeInto(el, payload.text);
         setNow({ state: "idle" });
+      } else if (payload.silent) {
+        note(t("dictation.err.silent"), true);
       } else if (payload.error && !payload.text.trim()) {
         note(t("dictation.err.heard", { error: payload.error }), true);
       } else {

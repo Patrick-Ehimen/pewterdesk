@@ -40,6 +40,11 @@ pub struct Heard {
     /// A recognizer failure in words, with `done`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// With `done`: the microphone sent nothing but exact zeros, which is
+    /// what macOS gives an app it won't let hear (a real room always has
+    /// some noise), so the page can say so instead of "no speech".
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
 }
 
 /// The most a dictation brings back: anything past it is dropped.
@@ -62,8 +67,8 @@ mod mac {
         SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus,
     };
     use std::ptr::NonNull;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex};
     use tauri::{AppHandle, Emitter};
 
     /// One dictation in progress: the microphone, the request it feeds, and
@@ -103,6 +108,19 @@ mod mac {
             unsafe { SFSpeechRecognizer::requestAuthorization(&handler) };
         }
         rx.await.unwrap_or(false)
+    }
+
+    /// Whether a buffer holds anything but exact zeros (first channel; a
+    /// format without float samples counts as sound, to stay out of the way).
+    unsafe fn has_sound(buffer: &AVAudioPCMBuffer) -> bool {
+        let channels = buffer.floatChannelData();
+        if channels.is_null() {
+            return true;
+        }
+        let first = *channels;
+        let frames = buffer.frameLength() as usize;
+        let stride = buffer.stride().max(1);
+        (0..frames).any(|i| *first.as_ptr().add(i * stride) != 0.0)
     }
 
     /// Stops the microphone and lets the recognizer finish what it heard.
@@ -148,9 +166,16 @@ mod mac {
         let input = unsafe { engine.inputNode() };
         let format = unsafe { input.outputFormatForBus(0) };
         let feed = request.clone();
+        // Whether any sound at all came in (see `Heard::silent`).
+        let sound = Arc::new(AtomicBool::new(false));
+        let heard_sound = sound.clone();
         let tap = RcBlock::new(
             move |buffer: NonNull<AVAudioPCMBuffer>, _: NonNull<AVAudioTime>| {
-                unsafe { feed.appendAudioPCMBuffer(buffer.as_ref()) };
+                let buffer = unsafe { buffer.as_ref() };
+                if !heard_sound.load(Ordering::Relaxed) && unsafe { has_sound(buffer) } {
+                    heard_sound.store(true, Ordering::Relaxed);
+                }
+                unsafe { feed.appendAudioPCMBuffer(buffer) };
             },
         );
         unsafe {
@@ -190,6 +215,7 @@ mod mac {
                         done,
                         // An error with words already heard still types them in.
                         error: if finished { None } else { failed },
+                        silent: done && !sound.load(Ordering::Relaxed),
                     },
                 );
                 if done {

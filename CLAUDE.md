@@ -712,7 +712,9 @@ discover it on their own. The reasoning behind the rules is in
   holds no key and has no order button. Giving it anything the notes panel
   can't do is a security-relevant change.
 - `apps/desktop/src-tauri/src/dictation.rs` - dictation, and the app's only
-  use of the microphone (`Info.plist` says why, for macOS's prompts). macOS
+  use of the microphone (`Info.plist` says why, for macOS's prompts;
+  `Entitlements.plist` grants it under the hardened runtime, which otherwise
+  hands the app silence with no prompt). macOS
   only: `AVAudioEngine` feeds Apple's Speech framework with
   `requiresOnDeviceRecognition`, so the audio never leaves the machine; a
   Mac or language that can't recognize on the device is refused
