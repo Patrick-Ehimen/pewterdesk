@@ -1782,7 +1782,8 @@ is kept on this machine at once (`pd.notes`), signed in or not; signed in to
 PewterDesk Cloud (`notes`, behind the Plan page's sign-in) each is written
 there a moment later, and on sign-in the two copies merge (`mergeNotes`: the
 later change wins, a note deleted here stays deleted). An empty note is never
-written. A note keeps up to 20 pictures, PNG or JPEG up to 5 MB, checked by
+written. A click on a picture opens it over the whole window (`Viewer` in
+`NotesPanel.tsx`). A note keeps up to 20 pictures, PNG or JPEG up to 5 MB, checked by
 their bytes, added by the footer's button, the "/" menu, a paste or a drop
 (where it lands). Each is kept on this machine in IndexedDB
 (`lib/noteImages.ts`, as a `data:` URL, which the CSP allows), signed in or

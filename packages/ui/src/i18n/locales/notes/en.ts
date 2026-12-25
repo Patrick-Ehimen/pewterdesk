@@ -84,6 +84,7 @@ export const notesEn = {
   "notepad.img.add": "Add pictures (or paste or drop them)",
   "notepad.img.alt": "A picture in this note",
   "notepad.img.open": "View full size",
+  "notepad.img.close": "Close the picture",
   "notepad.img.caption": "Add a caption",
   "notepad.img.resize": "Drag to resize · double-click for full width",
   "notepad.img.remove": "Remove this picture",

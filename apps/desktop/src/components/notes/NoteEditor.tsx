@@ -1777,11 +1777,13 @@ function ImageBlock({
     >
       <div ref={picRef} className="nb-pic" style={width ? { width } : undefined}>
         {url ? (
+          // biome-ignore lint/a11y/useKeyWithClickEvents: ⌘Enter and the button below do the same
           <img
             src={url}
             alt={b.text || t("notepad.img.alt")}
+            title={t("notepad.img.open")}
             draggable={false}
-            onDoubleClick={onOpen}
+            onClick={onOpen}
           />
         ) : url === null ? (
           <div className="nb-pic-gone">

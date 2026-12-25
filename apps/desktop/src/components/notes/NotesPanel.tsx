@@ -57,7 +57,10 @@ function when(ms: number, now = Date.now()): string {
   return new Date(ms).toLocaleDateString(currentLocale(), { month: "short", day: "numeric" });
 }
 
-/** A note's picture full size, over the panel; arrows step through the others. */
+/**
+ * A note's picture over the whole window, as large as fits: the arrow keys (or
+ * the buttons) step through the others, Escape or a click on it closes it.
+ */
 function Viewer({
   images,
   at,
@@ -72,36 +75,49 @@ function Viewer({
   const img = images[at];
   const url = useImageUrl(img);
   const many = images.length > 1;
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-      if (e.key === "ArrowLeft" && many) onMove((at - 1 + images.length) % images.length);
-      if (e.key === "ArrowRight" && many) onMove((at + 1) % images.length);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [at, images.length, many, onClose, onMove]);
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  // Closed by the dialog itself, so the caret goes back to the note.
+  const close = () => ref.current?.close();
+  const step = (by: number) => onMove((at + by + images.length) % images.length);
   if (!img) return null;
   return (
-    <div className="notes-viewer" role="dialog" aria-modal="true" aria-label={t("notepad.img.alt")}>
+    <dialog
+      ref={ref}
+      className="notes-viewer"
+      aria-label={t("notepad.img.alt")}
+      onClose={onClose}
+      onKeyDown={(e) => {
+        if (!many) return;
+        if (e.key === "ArrowLeft") step(-1);
+        else if (e.key === "ArrowRight") step(1);
+      }}
+    >
       <div className="notes-viewer-bar">
         <span>{t("notepad.img.of", { n: at + 1, total: images.length })}</span>
-        <IconButton label={t("notepad.close")} onClick={onClose}>
+        <IconButton label={t("notepad.img.close")} onClick={close}>
           <LuX size={ICON} aria-hidden />
         </IconButton>
       </div>
       <div className="notes-viewer-pic">
-        {url ? <img src={url} alt={t("notepad.img.alt")} /> : <LuImageOff size={28} aria-hidden />}
+        {url ? (
+          // biome-ignore lint/a11y/useKeyWithClickEvents: Escape and the close button do the same
+          <img src={url} alt={t("notepad.img.alt")} draggable={false} onClick={close} />
+        ) : url === null ? (
+          <LuImageOff size={28} aria-hidden />
+        ) : (
+          <LuLoaderCircle size={28} aria-hidden className="notes-spin" />
+        )}
         {many && (
           <>
             <button
               type="button"
               className="notes-viewer-step prev"
               aria-label={t("notepad.img.prev")}
-              onClick={() => onMove((at - 1 + images.length) % images.length)}
+              onClick={() => step(-1)}
             >
               <LuChevronLeft size={18} aria-hidden />
             </button>
@@ -109,14 +125,14 @@ function Viewer({
               type="button"
               className="notes-viewer-step next"
               aria-label={t("notepad.img.next")}
-              onClick={() => onMove((at + 1) % images.length)}
+              onClick={() => step(1)}
             >
               <LuChevronRight size={18} aria-hidden />
             </button>
           </>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }
 
