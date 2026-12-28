@@ -63,6 +63,7 @@ import {
 } from "react-icons/lu";
 import { dateFormat, type MessageKey, t as tr } from "../../i18n";
 import { INTERVAL_MS } from "../../lib/chart";
+import { sessionsByFine } from "../../lib/chartLevels";
 import { loadChartTools } from "../../lib/chartTools";
 import { favoriteChartTypes, groupedChartTypes } from "../../lib/chartTypes";
 import { drawingTemplateStore } from "../../lib/drawingTemplates";
@@ -73,10 +74,20 @@ import {
   drawnCharts,
   withoutDrawing,
 } from "../../lib/drawnCharts";
+import {
+  type BigSpan,
+  beforeRecorded,
+  bigInSpan,
+  bookShownOn,
+  type FlowTools,
+  flowToolsOn,
+  recordedSpan,
+} from "../../lib/flowTools";
 import { decimalsOf, formatCompact, formatNumber, formatSigned } from "../../lib/format";
 import { lastCandlesRange } from "../../lib/goToDate";
 import { ALL_INTERVALS, type ChartType } from "../../lib/indicators";
 import { LOGO_HEIGHT, LOGO_WIDTH, logoImage } from "../../lib/logo";
+import { isNewFeature } from "../../lib/newFeatures";
 import {
   analysisDrawings,
   asInterval,
@@ -94,7 +105,7 @@ import {
   outOfAutoscale,
   registerMonthIntervals,
 } from "../../lib/openAlgoChart";
-import type { BookSample, FlowMinute } from "../../lib/orderFlow";
+import type { BigOrder, BookSample, FlowMinute } from "../../lib/orderFlow";
 import { toastError } from "../../lib/toasts";
 import {
   type ChartLevel,
@@ -105,15 +116,18 @@ import {
 } from "../../lib/tradeMarks";
 import { touchFirst } from "../../lib/viewport";
 import type { ProfileRow } from "../../lib/volumeProfile";
+import { NewTag } from "../common/NewTag";
 import { ChartColors } from "./ChartColors";
 import { ChartCurrency } from "./ChartCurrency";
 import { GoToDate, type LastCandles } from "./ChartGoTo";
+import { ChartLevelsLayer, CompareLayer, type LevelWords } from "./ChartLevelsLayer";
 import { ChartNewsBadges, ChartNewsCard, newsCardPlace } from "./ChartNews";
 import {
   type ChartReplay,
   newLiveGate,
   ReplayControls,
   type ReplayProgress,
+  type ReplayTrades,
   useChartReplay,
 } from "./ChartReplay";
 import {
@@ -125,15 +139,32 @@ import {
   usePopover,
 } from "./ChartToolbar";
 import { ChartTools, ToolIcon } from "./ChartTools";
+import {
+  cvdKey,
+  DELTA_ID,
+  DELTA_STUDIES,
+  type DeltaStudyId,
+  deltaNote,
+  followDeltas,
+  isDeltaStudy,
+  registerDeltaStudies,
+  setCvdMinutes,
+  setDeltaColors,
+} from "./CvdStudy";
 import { attachDragDraw } from "./chartDragDraw";
 import { attachChartShortcuts, registerToolShortcuts } from "./chartShortcuts";
 import { type Tokens, tokens, withAlpha } from "./chartTheme";
+import type { FlowAlertsControl } from "./FlowAlertsView";
+import { type FlowHistory, FlowMenu, type FlowMenuProps } from "./FlowMenu";
+import { BigTradesLayer, FlowLevelsLayer } from "./FlowToolLayers";
+import { useFitToolbar } from "./fitToolbar";
 import { registerFrameFilter } from "./frameFilter";
 import {
   attachHighlighterDot,
   attachHighlighterWidths,
   registerHighlighterDot,
 } from "./highlighterDot";
+import { useCompared, useLevelCandles, useSessionCandles } from "./levelCandles";
 import { registerLineText } from "./lineText";
 import {
   FOOTPRINT_TYPE,
@@ -195,6 +226,7 @@ const VOLUME_SHARE = 0.2;
     plots: stock.plots.map((plot) => ({ ...plot, priceScaleId: VOLUME_SCALE })),
   });
 }
+const NEUTRAL_READING: ReadonlySet<string> = new Set(["volume", DELTA_ID]);
 /** A reading this large is shown compact (1.2K), as volume is. */
 const COMPACT_FROM = 100_000;
 /** A changed layout is handed to the caller this long after the last change. */
@@ -573,7 +605,10 @@ function Toolbar({
   onViewMoved,
   onViewLatest,
   onShowLast,
+  flow,
 }: {
+  /** The order flow tools' menu; no button without it. */
+  flow?: FlowMenuProps;
   widget: Widget | null;
   interval: CandleInterval;
   onInterval: (interval: CandleInterval) => void;
@@ -599,6 +634,8 @@ function Toolbar({
   /** Shows the newest N candles. */
   onShowLast: (n: number) => Promise<LastCandles>;
 }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useFitToolbar(bar);
   const typeRef = useRef<HTMLButtonElement>(null);
   const indicatorRef = useRef<HTMLButtonElement>(null);
   const typeMenu = usePopover(typeRef);
@@ -625,6 +662,7 @@ function Toolbar({
 
   return (
     <div
+      ref={bar}
       className="pd-chart-toolbar"
       role="toolbar"
       aria-label={tr("chart.toolbar")}
@@ -640,7 +678,11 @@ function Toolbar({
       <span className="pd-chart-divider" aria-hidden />
 
       {quickTypes.length > 0 && (
-        <div className="pd-chart-group" role="radiogroup" aria-label={tr("chart.type")}>
+        <div
+          className="pd-chart-group pd-chart-quick"
+          role="radiogroup"
+          aria-label={tr("chart.type")}
+        >
           {quickTypes.map((id) => (
             // biome-ignore lint/a11y/useSemanticElements: toolbar-style radio, like the intervals
             <button
@@ -708,6 +750,8 @@ function Toolbar({
         ref={indicatorRef}
         type="button"
         className="pd-chart-tool pd-chart-indicators"
+        aria-label={tr("chart.indicators")}
+        title={tr("chart.indicators")}
         aria-haspopup="dialog"
         onClick={openIndicators}
       >
@@ -715,10 +759,12 @@ function Toolbar({
         {compact ? (
           <span className="pd-visually-hidden">{tr("chart.indicators")}</span>
         ) : (
-          tr("chart.indicators")
+          <span className="pd-chart-label">{tr("chart.indicators")}</span>
         )}
         {count > 0 && <span className="pd-chart-count">{count}</span>}
       </button>
+
+      {flow && <FlowMenu {...flow} compact={compact} />}
 
       {replay && (
         <button
@@ -730,7 +776,8 @@ function Toolbar({
           onClick={replay.mode === "off" ? replay.pick : replay.exit}
         >
           <LuHistory size={17} aria-hidden />
-          {!compact && tr("chart.replay")}
+          {!compact && <span className="pd-chart-label">{tr("chart.replay")}</span>}
+          {isNewFeature("flow.replay") && <NewTag dot />}
         </button>
       )}
       <GoToDate
@@ -1014,6 +1061,13 @@ function readings(study: IndicatorApi, index: number | undefined, decimals: numb
   return out.join("  ");
 }
 
+/** A delta study's note beside its figures: whose trades they are, or what it waits for. */
+function deltaReading(study: IndicatorApi, market: string, interval: string) {
+  const { from, waiting } = deltaNote(market, interval, study.settings());
+  const drawn = Object.values(study.values()).some((column) => column.some((v) => v !== null));
+  return { from, waiting: drawn ? undefined : waiting };
+}
+
 /** A volume profile row's up, down and total volume, as TradingView's readout gives them. */
 function ProfileReading({ row }: { row?: ProfileRow }) {
   return (
@@ -1043,9 +1097,12 @@ function Legend({
   decimals,
   problem,
   profileRow,
+  deltaKey,
   onChange,
 }: {
   widget: Widget;
+  /** The market, as the delta studies keep it. */
+  deltaKey: string;
   title?: string;
   market: Market;
   bar?: Bar;
@@ -1126,6 +1183,9 @@ function Legend({
           // A study in a pane of its own can fold that pane to a strip.
           const pane = study.paneIndex === pricePane ? undefined : study.paneIndex;
           const small = pane !== undefined && widget.chart.paneCollapsed(pane);
+          const delta = isDeltaStudy(study.indicatorId)
+            ? deltaReading(study, deltaKey, widget.interval())
+            : undefined;
           return (
             <li key={study.id}>
               <button
@@ -1136,17 +1196,19 @@ function Legend({
                 onDoubleClick={(e) => settings(study, e.currentTarget)}
               >
                 <span className="pd-ohlc-indicator-name">{name}</span>
-                {row?.params && <span className="pd-oachart-params">{row.params}</span>}
+                {delta
+                  ? delta.from && <span className="pd-oachart-params">{delta.from}</span>
+                  : row?.params && <span className="pd-oachart-params">{row.params}</span>}
               </button>
               {study.indicatorId === VPVR_ID ? (
                 <ProfileReading row={shown ? profileRow(study) : undefined} />
               ) : (
                 <span
                   className="pd-ohlc-indicator-values"
-                  // Volume's bars follow the candles; its reading stays neutral.
-                  style={{ color: study.indicatorId === "volume" ? undefined : row?.color }}
+                  // Bars coloured by direction have no colour of their own to read in.
+                  style={{ color: NEUTRAL_READING.has(study.indicatorId) ? undefined : row?.color }}
                 >
-                  {shown ? readings(study, index, decimals) : ""}
+                  {shown ? readings(study, index, decimals) || delta?.waiting : ""}
                 </span>
               )}
               <button
@@ -1312,12 +1374,75 @@ interface OpenAlgoChartProps {
   orderFlow?: OrderFlowInput;
   /** Hears whether the Footprint type is on screen, so trades are collected only then. */
   onFootprint?: (on: boolean) => void;
+  /**
+   * Hears whether a delta study needs the market's trades, so they are
+   * recorded for it: they come back as `orderFlow.trades`.
+   */
+  onCvd?: (on: boolean) => void;
+  /**
+   * The order flow tools on this chart, drawn from `orderFlow.recorded`; with
+   * `onFlowTools` the toolbar gets the menu that turns them on and off.
+   */
+  flowTools?: FlowTools;
+  onFlowTools?: (tools: FlowTools) => void;
+  /** Turns the book heatmap on or off from that menu; not offered without it. */
+  onHeatmap?: (on: boolean) => void;
+  /** This market's order flow alerts, for that menu; not offered without them. */
+  flowAlerts?: FlowAlertsControl;
+}
+
+/** The levels' names, in the language in use. */
+const levelWords = (): LevelWords => ({
+  key: (id) => tr(`flow.key.${id}`),
+  session: (id) => tr(`flow.session.${id}`),
+  openingHigh: tr("flow.opening.high"),
+  openingLow: tr("flow.opening.low"),
+  naked: (l) =>
+    tr(`flow.naked.${l.kind}`, {
+      // A day by its UTC date, a stretch of hours by when it began here.
+      day: dateFormat(
+        l.from - l.start < 86_400
+          ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
+          : { month: "short", day: "numeric", timeZone: "UTC" },
+      ).format(l.start * 1000),
+    }),
+});
+
+/** A big trade in words, for the card beside its bubble. */
+function describeOrder(order: BigOrder, market: Market): string[] {
+  const size = formatNumber(order.size, decimalsOf(market.sizeStep));
+  return [
+    tr(order.side === "buy" ? "flow.big.bought" : "flow.big.sold", { size, base: market.base }),
+    tr("flow.big.worth", {
+      value: formatCompact(order.price * order.size),
+      quote: market.quote,
+      price: formatNumber(order.price, decimalsOf(market.tickSize)),
+    }),
+    dateFormat({
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(order.time),
+    ...(order.venue ? [tr("flow.big.elsewhere", { venue: order.venue })] : []),
+  ];
 }
 
 export interface OrderFlowInput {
+  /** The trades by the minute, for the order flow tools. */
+  recorded?: readonly FlowMinute[];
+  /** Past days' largest orders, for big trades, and how their loading stands. */
+  past?: readonly BigSpan[];
+  history?: FlowHistory;
+  /** The trades by the minute, for the delta studies. */
+  trades?: readonly FlowMinute[];
   minutes?: readonly FlowMinute[];
   samples?: readonly BookSample[];
   heatmap?: boolean;
+  /** While a bar replay runs: how the loading of that day's trades stands. */
+  replay?: ReplayTrades;
 }
 
 const NO_ORDERS: readonly Order[] = [];
@@ -1357,6 +1482,11 @@ export function OpenAlgoChart({
   loading,
   orderFlow,
   onFootprint,
+  onCvd,
+  flowTools,
+  onFlowTools,
+  onHeatmap,
+  flowAlerts,
 }: OpenAlgoChartProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [widget, setWidget] = useState<Widget | null>(null);
@@ -1453,6 +1583,14 @@ export function OpenAlgoChart({
   /** The footprint (while it's the chart type) and the book heatmap (while on). */
   const footprintLayer = useRef<FootprintLayer>(undefined);
   const heatmapLayer = useRef<HeatmapLayer>(undefined);
+  /** The order flow tools: big trades over the candles, zones and unfinished auctions behind. */
+  const bigLayer = useRef<BigTradesLayer>(undefined);
+  const levelsLayer = useRef<FlowLevelsLayer>(undefined);
+  /** The levels marked by themselves behind the candles, and the markets compared over them. */
+  const marksLayer = useRef<ChartLevelsLayer>(undefined);
+  const compareLayer = useRef<CompareLayer>(undefined);
+  const marketRef = useRef(market);
+  marketRef.current = market;
   const footprintTo = useRef(onFootprint);
   footprintTo.current = onFootprint;
 
@@ -1462,6 +1600,8 @@ export function OpenAlgoChart({
     if (!host) return;
     const store = kept ? null : storage();
     registerVisibleRangeProfile();
+    registerDeltaStudies(tokens(host).brass, tokens(host).muted);
+    setDeltaColors(tokens(host));
     registerMonthIntervals();
     registerProfileChartTypes();
     registerFootprintType();
@@ -1527,9 +1667,23 @@ export function OpenAlgoChart({
     heatmap.setColors(tokens(host));
     footprintLayer.current = footprint;
     heatmapLayer.current = heatmap;
+    const big = new BigTradesLayer((order) => describeOrder(order, marketRef.current));
+    const flowLevels = new FlowLevelsLayer();
+    big.setColors(tokens(host));
+    flowLevels.setColors(tokens(host));
+    bigLayer.current = big;
+    levelsLayer.current = flowLevels;
+    const marks = new ChartLevelsLayer(levelWords());
+    const compared = new CompareLayer();
+    marks.setColors(tokens(host));
+    compared.setColors(tokens(host));
+    marksLayer.current = marks;
+    compareLayer.current = compared;
+    const leftChart = () => big.leave();
+    host.addEventListener("pointerleave", leftChart);
     /** On the price pane, once: again after a layout put back replaces the panes. */
     const putProfile = () => {
-      for (const layer of [sessionProfile, heatmap, footprint]) {
+      for (const layer of [marks, sessionProfile, heatmap, flowLevels, footprint, compared, big]) {
         chart.removePrimitive(layer);
         chart.addPrimitive(layer, 0);
       }
@@ -1555,7 +1709,9 @@ export function OpenAlgoChart({
       // A study just added takes the theme's colours at once.
       volumeOnPrice(made);
       styleVolume(made, tokens(host));
-      for (const study of chart.indicators()) study.legend()?.setOptions({ visible: false });
+      for (const study of chart.indicators()) {
+        study.legend()?.setOptions({ visible: false });
+      }
       syncProfiles(chart, profiles.current);
       redraw();
       layoutChanged();
@@ -1707,9 +1863,14 @@ export function OpenAlgoChart({
       theme = chartTheme(t);
       made.setTheme(theme);
       styleVolume(made, t);
+      setDeltaColors(t);
       sessionProfile.setColors(t);
       footprint.setColors(t);
       heatmap.setColors(t);
+      big.setColors(t);
+      flowLevels.setColors(t);
+      marks.setColors(t);
+      compared.setColors(t);
       restyled();
     });
     observer.observe(document.documentElement, {
@@ -1724,6 +1885,7 @@ export function OpenAlgoChart({
       clearTimeout(loadingLate);
       host.removeEventListener("pointerdown", unpin, true);
       host.removeEventListener("wheel", unpin, true);
+      host.removeEventListener("pointerleave", leftChart);
       drawingsListeners.delete(otherDrawings);
       for (const off of offs) off();
       drawn.clear();
@@ -1751,6 +1913,7 @@ export function OpenAlgoChart({
     sessionProfiles.current?.setTick(tick);
     footprintLayer.current?.setTick(tick);
     heatmapLayer.current?.setTick(tick);
+    levelsLayer.current?.setTick(tick);
   }, [widget, marketId, currency, tick, venue]);
 
   /** Takes the view to a drawing once this market's candles are on, and selects it. */
@@ -1840,11 +2003,39 @@ export function OpenAlgoChart({
   // Order flow: off on a chart in another currency, whose prices aren't the book's.
   const flowMinutes = converted ? undefined : orderFlow?.minutes;
   const flowSamples = converted ? undefined : orderFlow?.samples;
-  const heatOn = !converted && Boolean(orderFlow?.heatmap);
+  const heatOn = !converted && Boolean(orderFlow?.heatmap) && bookShownOn(flowTools, interval);
   // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
   useEffect(() => {
     footprintLayer.current?.setMinutes(flowMinutes ?? NO_MINUTES);
   }, [widget, flowMinutes]);
+  // The delta studies': sizes only, so a chart in another currency has them too.
+  const deltasOn = Boolean(
+    widget?.chart.indicators().some((study) => isDeltaStudy(study.indicatorId)),
+  );
+  // The feed goes by the market, not by its figures, which change as it trades.
+  const deltaMarket = useRef(market);
+  deltaMarket.current = market;
+  const feed = useMemo(
+    () =>
+      deltasOn && deltaMarket.current.id === market.id
+        ? source.deltas?.(deltaMarket.current, interval)
+        : undefined,
+    [deltasOn, source, market.id, interval],
+  );
+  useEffect(() => {
+    if (feed) return followDeltas(cvdKey(venue, market.id), chartCode(interval), feed, redraw);
+  }, [feed, venue, market.id, interval]);
+  // Trades are recorded for them only where the candles of this market don't say.
+  const recordDeltas = deltasOn && (!feed || feed.state() === "none" || Boolean(feed.elsewhere()));
+  const cvdTo = useRef(onCvd);
+  cvdTo.current = onCvd;
+  useEffect(() => {
+    cvdTo.current?.(recordDeltas);
+  }, [recordDeltas]);
+  const flowTrades = orderFlow?.trades;
+  useEffect(() => {
+    if (flowTrades) setCvdMinutes(cvdKey(venue, market.id), flowTrades);
+  }, [venue, market.id, flowTrades]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
   useEffect(() => {
     heatmapLayer.current?.setOn(heatOn);
@@ -1853,6 +2044,91 @@ export function OpenAlgoChart({
   useEffect(() => {
     heatmapLayer.current?.setSamples(flowSamples ?? NO_SAMPLES);
   }, [widget, flowSamples]);
+  const recorded = converted ? undefined : orderFlow?.recorded;
+  const past = converted ? undefined : orderFlow?.past;
+  const bigOn = Boolean(flowTools?.big);
+  const bigSize = flowTools?.bigSize ?? "some";
+  const bigMin = flowTools?.bigMin ?? 0;
+  // Apart from what's recorded, which changes every second.
+  const pastBig = useMemo(
+    () => (bigOn && past ? past.flatMap((span) => bigInSpan(span, bigSize, bigMin)) : []),
+    [bigOn, past, bigSize, bigMin],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    const minutes = recorded ?? NO_MINUTES;
+    const orders = bigOn
+      ? [...beforeRecorded(pastBig, minutes), ...bigInSpan(recordedSpan(minutes), bigSize, bigMin)]
+      : [];
+    bigLayer.current?.set(bigOn, orders, bigSize);
+  }, [widget, recorded, pastBig, bigOn, bigSize, bigMin]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    const minutes = recorded ?? NO_MINUTES;
+    levelsLayer.current?.set(Boolean(flowTools?.zones), Boolean(flowTools?.auctions), minutes);
+  }, [widget, recorded, flowTools]);
+  // The levels go by candles alone, but in the market's own currency: another
+  // market's, or a day's, wouldn't be converted.
+  const marked = converted ? undefined : flowTools;
+  const levelCandles = useLevelCandles(
+    widget,
+    source,
+    market.id,
+    Boolean(marked?.keyLevels),
+    marked?.naked ? marked.nakedBack : undefined,
+  );
+  const halves = useSessionCandles(
+    widget,
+    source,
+    market.id,
+    Boolean(marked?.sessions) && sessionsByFine(INTERVAL_MS[interval] / 1000),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    marksLayer.current?.setSessionCandles(halves);
+  }, [widget, halves]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    marksLayer.current?.set(marked, marked?.keyHidden[interval]);
+  }, [widget, marked, interval]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    marksLayer.current?.setCandles(levelCandles.days, levelCandles.fine);
+  }, [widget, levelCandles]);
+  const compareWith = useMemo(
+    () => (marked?.compare ?? []).filter((id) => id !== market.id),
+    [marked?.compare, market.id],
+  );
+  const compared = useCompared(widget, source, interval, compareWith, markets);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for a new chart, whose layers are new
+  useEffect(() => {
+    compareLayer.current?.set(compared);
+  }, [widget, compared]);
+  const turnStudy = (id: DeltaStudyId, on: boolean) => {
+    if (!widget) return;
+    if (on) widget.chart.addIndicator(id);
+    else for (const s of widget.chart.indicators()) if (s.indicatorId === id) s.remove();
+  };
+  const flowMenu: FlowMenuProps | undefined = flowTools &&
+    onFlowTools && {
+      tools: flowTools,
+      history: converted ? undefined : orderFlow?.history,
+      onTools: onFlowTools,
+      heatmap: orderFlow?.heatmap,
+      onHeatmap,
+      quote: market.quote,
+      since: flowToolsOn(flowTools) ? orderFlow?.recorded?.[0]?.start : undefined,
+      converted,
+      tooLong: INTERVAL_MS[interval] > INTERVAL_MS["1h"],
+      studies: DELTA_STUDIES.filter((id) =>
+        widget?.chart.indicators().some((study) => study.indicatorId === id),
+      ),
+      onStudy: turnStudy,
+      market,
+      markets,
+      interval,
+      alerts: flowAlerts,
+    };
   useEffect(() => {
     if (!widget || widget.interval() === chartCode(interval)) return;
     zoom.current = barsOnScreen(widget) ?? zoom.current;
@@ -2195,6 +2471,7 @@ export function OpenAlgoChart({
         onViewMoved={() => view.current?.unpin()}
         onViewLatest={() => view.current?.repin()}
         onShowLast={showLast}
+        flow={flowMenu}
       />
       <div ref={stageRef} className="pd-oachart-stage">
         <div ref={hostRef} className="pd-oachart-chart" />
@@ -2205,7 +2482,7 @@ export function OpenAlgoChart({
             {tr("chart.clearMarks")}
           </button>
         )}
-        <ReplayControls replay={replay} />
+        <ReplayControls replay={replay} trades={replaying ? orderFlow?.replay : undefined} />
         {widget && <ChartTools widget={widget} />}
         {widget && (
           <ChartColors
@@ -2230,6 +2507,7 @@ export function OpenAlgoChart({
         {widget && (
           <Legend
             widget={widget}
+            deltaKey={cvdKey(venue, market.id)}
             title={title}
             market={market}
             bar={hover?.bar ?? latest}

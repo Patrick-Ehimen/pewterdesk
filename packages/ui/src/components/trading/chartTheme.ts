@@ -27,8 +27,15 @@ export function tokens(el: HTMLElement) {
     info: v("--pd-info"),
     warning: v("--pd-warning"),
     muted: v("--pd-pewter"),
+    // The tag palette's lightness and chroma, for things told apart by hue.
+    tagL: v("--pd-tag-l") || "0.7",
+    tagC: v("--pd-tag-c") || "0.1",
   };
 }
+
+/** A hue of the tag palette, as a canvas takes it. */
+export const tagColor = (t: Tokens, hue: number, alpha = 1) =>
+  `oklch(${t.tagL} ${t.tagC} ${hue} / ${alpha})`;
 
 /** `color` (a token's #rrggbb or rgb()) at `alpha` opacity, for area fills. */
 export function withAlpha(color: string, alpha: number): string {

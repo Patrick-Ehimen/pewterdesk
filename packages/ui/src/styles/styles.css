@@ -2523,6 +2523,37 @@ input {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* Nothing in it is squeezed: what doesn't fit is taken off a step at a time
+   (`fitToolbar.ts`), and past that it scrolls */
+.pd-chart-toolbar > *,
+.pd-chart-tool,
+.pd-chart-tool > * {
+  flex-shrink: 0;
+}
+.pd-chart-toolbar[data-fit="icons"] .pd-chart-label,
+.pd-chart-toolbar[data-fit="tight"] .pd-chart-label,
+.pd-chart-toolbar[data-fit="tight"] .pd-chart-quick {
+  display: none;
+}
+/* A tag of words becomes the dot */
+.pd-chart-toolbar:is([data-fit="icons"], [data-fit="tight"]) .pd-new-tag {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--pd-brass);
+  color: transparent;
+}
+.pd-chart-toolbar[data-fit="tight"] {
+  gap: 1px;
+}
+.pd-chart-toolbar[data-fit="tight"] .pd-chart-tool {
+  padding: 0 4px;
+}
+.pd-chart-toolbar[data-fit="tight"] .pd-chart-divider {
+  margin: 0 2px;
+}
 .pd-chart-group {
   display: flex;
   align-items: center;
@@ -10318,4 +10349,389 @@ button.pd-drawer-exit:hover {
   height: 6px;
   border-radius: 50%;
   background: var(--pd-brass);
+}
+
+/* The chart's Order flow menu */
+.pd-flow-menu {
+  width: 340px;
+}
+.pd-flow-tabs {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  margin: 0 0 4px;
+}
+.pd-flow-tabs button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--pd-pewter);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pd-flow-tabs button:hover {
+  color: var(--pd-text);
+}
+.pd-flow-tabs button[data-checked] {
+  background: var(--pd-surface-raised);
+  color: var(--pd-text);
+}
+.pd-flow-lead {
+  margin: 0;
+  padding: 8px 8px 2px;
+  color: var(--pd-pewter);
+  font-size: 12px;
+}
+.pd-flow-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pd-flow-others {
+  padding: 6px 8px 8px;
+}
+.pd-flow-chips li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 9px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: var(--pd-radius);
+  color: var(--pd-text);
+  font-size: 12px;
+}
+.pd-flow-chips .pd-num {
+  color: var(--pd-pewter);
+}
+.pd-flow-chips button {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--pd-pewter);
+  cursor: pointer;
+}
+.pd-flow-chips button:hover {
+  background: var(--pd-surface-raised);
+  color: var(--pd-text);
+}
+.pd-flow-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+}
+/* The search for markets to compare, over the menu it opens from */
+.pd-compare {
+  width: min(420px, calc(100vw - 32px));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 10px;
+  background: var(--pd-surface);
+  color: var(--pd-text);
+}
+.pd-compare::backdrop {
+  background: color-mix(in srgb, var(--pd-bg) 70%, transparent);
+}
+.pd-compare-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--pd-border);
+  color: var(--pd-pewter);
+}
+.pd-compare-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 15px 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--pd-text);
+  font: inherit;
+  font-size: 15px;
+}
+/* The line under the field shows the focus, not a ring inside it. */
+.pd-compare-field:focus-within {
+  border-color: var(--pd-brass);
+}
+.pd-compare-field input:focus-visible {
+  box-shadow: none;
+}
+.pd-compare-list {
+  height: min(360px, 50vh);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pd-compare-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pd-compare-option > span:nth-child(2) {
+  flex: 1;
+}
+.pd-compare-option > svg:last-child {
+  color: var(--pd-pewter);
+}
+.pd-compare-option[data-active] {
+  background: var(--pd-surface-raised);
+}
+.pd-compare-option[aria-selected="true"] > svg:last-child {
+  color: var(--pd-brass-text);
+}
+.pd-compare-option[aria-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+.pd-compare-none {
+  margin: 0;
+  padding: 24px 10px;
+  color: var(--pd-pewter);
+  font-size: 13px;
+  text-align: center;
+}
+.pd-compare-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--pd-border);
+  color: var(--pd-pewter);
+  font-size: 12px;
+}
+.pd-flow-tool {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 10px 8px;
+}
+.pd-flow-tool + .pd-flow-tool {
+  border-top: 1px solid var(--pd-border);
+}
+.pd-flow-group {
+  margin: 6px 0 0;
+  padding: 12px 8px 2px;
+  border-top: 1px solid var(--pd-border-strong);
+  color: var(--pd-pewter);
+  font-size: 12px;
+  font-weight: 500;
+}
+.pd-flow-text {
+  display: grid;
+  gap: 2px;
+}
+.pd-flow-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pd-text);
+  font-size: 13px;
+}
+.pd-flow-text small {
+  color: var(--pd-pewter);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.pd-flow-options {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+.pd-flow-options .pd-segmented label {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+}
+.pd-flow-frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pd-flow-frames legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--pd-pewter);
+  font-size: 12px;
+}
+.pd-flow-frames button {
+  min-width: 38px;
+  padding: 4px 8px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: var(--pd-radius);
+  background: none;
+  color: var(--pd-pewter);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pd-flow-frames button:hover {
+  border-color: var(--pd-pewter);
+  color: var(--pd-text);
+}
+.pd-flow-frames button[aria-pressed="true"] {
+  border-color: var(--pd-brass);
+  background: var(--pd-surface-raised);
+  color: var(--pd-text);
+}
+.pd-level-hint {
+  margin: 0;
+  color: var(--pd-pewter);
+  font-size: 12px;
+}
+.pd-level-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  color: var(--pd-text);
+  font-size: 12px;
+}
+.pd-level-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pd-level-colors button:where(:not([role="switch"])) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: var(--pd-radius);
+  background: none;
+  color: var(--pd-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pd-level-colors button:where(:not([role="switch"])):hover,
+.pd-level-colors button[aria-expanded="true"] {
+  border-color: var(--pd-pewter);
+}
+.pd-level-colors button:where(:not([role="switch"])) > span {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.pd-level-colors .pd-level-reset {
+  border-color: transparent;
+  color: var(--pd-pewter);
+}
+.pd-level-colors[data-lines] {
+  flex-direction: column;
+  align-items: stretch;
+}
+.pd-level-line,
+.pd-level-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.pd-level-head {
+  color: var(--pd-pewter);
+  font-size: 12px;
+}
+.pd-level-head > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pd-level-colors[data-lines] .pd-level-reset {
+  align-self: flex-start;
+}
+.pd-level-picker {
+  padding: 10px;
+  border: 1px solid var(--pd-border);
+  border-radius: var(--pd-radius);
+  /* The picker's own ink, over the menu instead of its dark bar. */
+  --pd-float-ink: var(--pd-text);
+  --pd-float-bar: var(--pd-surface-raised);
+}
+.pd-level-picker .pd-color-swatch {
+  height: 16px;
+  aspect-ratio: auto;
+}
+.pd-flow-min {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pd-pewter);
+  font-size: 12px;
+}
+.pd-flow-min input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: var(--pd-radius);
+  background: var(--pd-bg);
+  color: var(--pd-text);
+  font: inherit;
+  font-family: var(--pd-font-mono);
+}
+.pd-flow-history {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0;
+  color: var(--pd-pewter);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.pd-flow-history p {
+  margin: 0;
+}
+.pd-flow-load {
+  padding: 5px 10px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: var(--pd-radius);
+  background: var(--pd-surface-raised);
+  color: var(--pd-text);
+  font: inherit;
+  cursor: pointer;
+}
+.pd-flow-load:hover {
+  border-color: var(--pd-pewter);
+}
+.pd-flow-note {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  color: var(--pd-warning);
+  font-size: 12px;
+}
+.pd-flow-status {
+  margin: 0;
+  padding: 8px;
+  border-top: 1px solid var(--pd-border);
+  color: var(--pd-pewter);
+  font-size: 12px;
 }

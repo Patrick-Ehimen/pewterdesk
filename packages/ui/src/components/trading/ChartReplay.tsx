@@ -518,8 +518,46 @@ function ReplayBar({ children }: { children: ReactNode }) {
   );
 }
 
+/** The day's trades for a replay's order flow, and how their loading stands. */
+export interface ReplayTrades {
+  /** `waiting`: a large file, loaded when asked for. `none`: nobody has them. */
+  state: "loading" | "waiting" | "ready" | "failed" | "none";
+  /** The file's size, where it's known. */
+  bytes?: number;
+  onLoad?: () => void;
+  /** The venue they're from, where it isn't the chart's own. */
+  venue?: string;
+}
+
+/** What the replay bar says of the day's trades. */
+function TradesNote({ trades }: { trades: ReplayTrades }) {
+  const { state, bytes, onLoad, venue } = trades;
+  const size = String(Math.max(1, Math.round((bytes ?? 0) / 1_000_000)));
+  if (state === "ready") {
+    return venue ? (
+      <span className="pd-replay-hint">{tr("replay.trades.from", { venue })}</span>
+    ) : null;
+  }
+  if (state === "waiting" || state === "failed") {
+    return (
+      <button type="button" className="pd-chart-tool" onClick={onLoad}>
+        {state === "waiting" ? tr("replay.trades.load", { size }) : tr("replay.trades.retry")}
+      </button>
+    );
+  }
+  return (
+    <span className="pd-replay-hint" role="status">
+      {state === "none"
+        ? tr("replay.trades.none")
+        : bytes
+          ? tr("replay.trades.loadingSize", { size })
+          : tr("replay.trades.loading")}
+    </span>
+  );
+}
+
 /** The transport over the chart: what's picked, and play, step, speed and exit. */
-export function ReplayControls({ replay }: { replay: ChartReplay }) {
+export function ReplayControls({ replay, trades }: { replay: ChartReplay; trades?: ReplayTrades }) {
   const { mode, state } = replay;
   if (mode === "off") return null;
   if (mode === "picking") {
@@ -591,6 +629,7 @@ export function ReplayControls({ replay }: { replay: ChartReplay }) {
           </button>
         ))}
       </div>
+      {trades && <TradesNote trades={trades} />}
       {replay.notice && <span className="pd-replay-hint">{replay.notice}</span>}
       {state?.bar && <span className="pd-replay-time">{barTime(state.bar.time)}</span>}
       <button

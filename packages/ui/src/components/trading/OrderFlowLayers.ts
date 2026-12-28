@@ -296,6 +296,28 @@ export class FootprintLayer implements IPrimitive {
   }
 }
 
+type Rgb = readonly [number, number, number];
+
+/** Any colour the browser draws, by drawing a pixel of it. */
+function rgbOf(pen: CanvasRenderingContext2D, color: string): Rgb {
+  pen.fillStyle = color;
+  pen.fillRect(0, 0, 1, 1);
+  const [red = 0, green = 0, blue = 0] = pen.getImageData(0, 0, 1, 1).data;
+  return [red, green, blue];
+}
+
+/** Samples further apart than this have a gap between them: the app was closed. */
+const BOOK_GAP_MS = 150_000;
+/** How long a sample stands where nothing follows it. */
+const BOOK_STANDS_MS = 60_000;
+
+/** When a sample stops standing: at the next one, or soon after where the recording broke off. */
+export function sampleEnd(time: number, next: number | undefined, now: number): number | undefined {
+  if (next !== undefined) return next - time > BOOK_GAP_MS ? time + BOOK_STANDS_MS : next;
+  // The newest reaches the chart's edge while it's live.
+  return now - time > BOOK_GAP_MS ? time + BOOK_STANDS_MS : undefined;
+}
+
 /** Draws the book's history behind the candles, while on. */
 export class HeatmapLayer implements IPrimitive {
   private host: PrimitiveHost | null = null;
@@ -303,6 +325,12 @@ export class HeatmapLayer implements IPrimitive {
   private tick = 0;
   private on = false;
   private samples: readonly BookSample[] = [];
+  private scale = 0;
+  /** The cells are put together here, a pixel each, and drawn as one picture. */
+  private canvas: HTMLCanvasElement | undefined;
+  private picture: ImageData | undefined;
+  /** Buyers' and sellers' colours as red, green, blue. */
+  private inks: { up: Rgb; down: Rgb } | undefined;
 
   attached(host: PrimitiveHost) {
     this.host = host;
@@ -316,6 +344,7 @@ export class HeatmapLayer implements IPrimitive {
 
   setColors(t: Tokens) {
     this.colors = colorsOf(t);
+    this.inks = undefined;
     this.host?.requestUpdate();
   }
   setTick(tick: number) {
@@ -330,6 +359,7 @@ export class HeatmapLayer implements IPrimitive {
   setSamples(samples: readonly BookSample[]) {
     if (samples === this.samples) return;
     this.samples = samples;
+    this.scale = 0;
     if (this.on) this.host?.requestUpdate();
   }
 
@@ -341,7 +371,8 @@ export class HeatmapLayer implements IPrimitive {
     if (bars.length === 0) return;
     const times = bars.map((b) => b.time);
     const seconds = barWidth(bars);
-    const scale = heatScale(samples);
+    if (!this.scale) this.scale = heatScale(samples);
+    const { scale } = this;
     if (!(scale > 0)) return;
     const { dpr } = rc;
     const xOf = (ms: number) => {
@@ -352,50 +383,105 @@ export class HeatmapLayer implements IPrimitive {
     const tickPx = this.tick > 0 ? Math.abs(y(0) - y(this.tick)) : 1;
     const cell = Math.max(1, tickPx);
     const width = rc.plotWidth;
+    const cols = Math.ceil(width);
+    const rows = Math.ceil(rc.plotHeight);
+    const sheet = this.sheet(cols, rows);
+    if (!sheet) return;
+    const { pen, picture, inks } = sheet;
+    const px = picture.data;
     ctx.save();
+    const now = Date.now();
     let prevBid: [number, number] | undefined;
     let prevAsk: [number, number] | undefined;
-    const line = (from: [number, number] | undefined, to: [number, number], color: string) => {
+    const bids = new Path2D();
+    const asks = new Path2D();
+    const line = (from: [number, number] | undefined, to: [number, number], path: Path2D) => {
       if (!from) return;
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(from[0] * dpr, from[1] * dpr);
-      ctx.lineTo(to[0] * dpr, from[1] * dpr);
-      ctx.lineTo(to[0] * dpr, to[1] * dpr);
-      ctx.stroke();
+      path.moveTo(from[0] * dpr, from[1] * dpr);
+      path.lineTo(to[0] * dpr, from[1] * dpr);
+      path.lineTo(to[0] * dpr, to[1] * dpr);
     };
-    ctx.lineWidth = Math.max(1, dpr);
     for (let i = 0; i < samples.length; i++) {
       const s = samples[i] as (typeof samples)[number];
       const x = xOf(s.time);
       if (x === undefined) continue;
       const next = samples[i + 1];
-      const nextX = next ? (xOf(next.time) ?? x + 1) : rc.timeScale.indexToX(bars.length - 0.5);
+      const end = sampleEnd(s.time, next?.time, now);
+      const broken = end !== undefined && end !== next?.time;
+      const nextX =
+        end === undefined ? rc.timeScale.indexToX(bars.length - 0.5) : (xOf(end) ?? x + 1);
       // Each pixel column shows the last look within it.
-      if (next && Math.floor(nextX) === Math.floor(x)) continue;
-      if (nextX < 0 || x > width) continue;
-      const w = Math.max(1, nextX - x);
+      if (next && !broken && Math.floor(nextX) === Math.floor(x)) continue;
+      if (nextX < 0 || x > width) {
+        prevBid = undefined;
+        prevAsk = undefined;
+        continue;
+      }
+      const left = Math.max(0, Math.floor(x));
+      const right = Math.min(cols, Math.max(left + 1, Math.floor(nextX)));
       for (let j = 0; j < s.prices.length; j++) {
-        const size = s.sizes[j] as number;
         const price = s.prices[j] as number;
-        const intensity = Math.min(1, size / scale);
+        const intensity = Math.min(1, (s.sizes[j] as number) / scale);
         if (intensity < 0.02) continue;
-        const ask = price >= s.ask;
-        ctx.fillStyle = withAlpha(ask ? colors.down : colors.up, 0.06 + 0.64 * intensity);
-        ctx.fillRect(x * dpr, (y(price) - cell / 2) * dpr, w * dpr, cell * dpr);
+        const middle = y(price);
+        const top = Math.max(0, Math.round(middle - cell / 2));
+        const bottom = Math.min(rows, Math.max(top + 1, Math.round(middle + cell / 2)));
+        const ink = price >= s.ask ? inks.down : inks.up;
+        const alpha = Math.round(255 * (0.06 + 0.64 * intensity));
+        for (let row = top; row < bottom; row++) {
+          for (let at = (row * cols + left) * 4, k = left; k < right; k++, at += 4) {
+            // Prices that share a pixel show the largest.
+            if ((px[at + 3] as number) >= alpha) continue;
+            px[at] = ink[0];
+            px[at + 1] = ink[1];
+            px[at + 2] = ink[2];
+            px[at + 3] = alpha;
+          }
+        }
       }
       // The best bid and ask, traced as steps.
       if (Number.isFinite(s.bid)) {
         const at: [number, number] = [x, y(s.bid)];
-        line(prevBid, at, colors.up);
+        line(prevBid, at, bids);
         prevBid = at;
       }
       if (Number.isFinite(s.ask)) {
         const at: [number, number] = [x, y(s.ask)];
-        line(prevAsk, at, colors.down);
+        line(prevAsk, at, asks);
         prevAsk = at;
       }
+      // No line across the hours nothing was recorded.
+      if (broken) {
+        prevBid = undefined;
+        prevAsk = undefined;
+      }
     }
+    pen.putImageData(picture, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(pen.canvas, 0, 0, cols * dpr, rows * dpr);
+    ctx.lineWidth = Math.max(1, dpr);
+    ctx.strokeStyle = colors.up;
+    ctx.stroke(bids);
+    ctx.strokeStyle = colors.down;
+    ctx.stroke(asks);
     ctx.restore();
+  }
+
+  /** A clear picture `cols` by `rows`, what puts it on a canvas, and the colours to fill it with. */
+  private sheet(cols: number, rows: number) {
+    if (cols < 1 || rows < 1 || !this.colors) return undefined;
+    this.canvas ??= document.createElement("canvas");
+    const { canvas } = this;
+    if (canvas.width !== cols || canvas.height !== rows) {
+      canvas.width = cols;
+      canvas.height = rows;
+      this.picture = undefined;
+    }
+    const pen = canvas.getContext("2d", { willReadFrequently: true });
+    if (!pen) return undefined;
+    this.inks ??= { up: rgbOf(pen, this.colors.up), down: rgbOf(pen, this.colors.down) };
+    if (this.picture) this.picture.data.fill(0);
+    else this.picture = pen.createImageData(cols, rows);
+    return { pen, picture: this.picture, inks: this.inks };
   }
 }
