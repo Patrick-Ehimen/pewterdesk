@@ -74,8 +74,8 @@ interface HeaderActionsProps {
  * The header's right end. Seven actions are always there (the watchlist
  * star, search, quick trade, the floating window, notes, alerts and
  * notifications); the
- * rest (layout, sound, language, theme, settings) roll out to their left on
- * hover. Then the wallet.
+ * rest (layout, sound, language, theme, settings) roll out to their left
+ * when the chevron is clicked. Then the wallet.
  */
 export function HeaderActions({
   marketSymbol,
@@ -105,14 +105,14 @@ export function HeaderActions({
   onOpenAccount,
 }: HeaderActionsProps) {
   const locale = currentLocale();
-  // Clicking the chevron keeps the rest of the actions out; hovering shows them anyway.
+  // The chevron rolls the rest of the actions out, and back in on a second click.
   const [moreOpen, setMoreOpen] = useState(false);
 
   return (
     <div className="app-actions">
       {/* The rest of the actions: rolled up, and out to the left when the
-          pointer is over the bar, one of them has the focus or its menu is
-          open, or the chevron has been clicked. */}
+          chevron is clicked, or while one of them has the focus or its menu
+          is open. */}
       <div className="app-actions-more" data-open={moreOpen || undefined}>
         <div className="app-actions-roll">
           <IconButton

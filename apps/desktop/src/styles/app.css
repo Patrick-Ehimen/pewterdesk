@@ -1084,8 +1084,8 @@ button.app-status-venue[aria-expanded="true"] {
   gap: 4px;
 }
 /* The actions past the first six: rolled up to nothing, and out to the left
-   when the bar is hovered, one of them is focused or has its menu open, or
-   the chevron has pinned them out. They lie over whatever is to the left
+   when the chevron is clicked, or while one of them has the keyboard's focus
+   or its menu open; never on hover. They lie over whatever is to the left
    (the market, the tabs) on a panel of their own, so nothing in the header
    moves to make room. */
 .app-actions {
@@ -1117,7 +1117,6 @@ button.app-status-venue[aria-expanded="true"] {
   border-radius: var(--pd-radius);
   box-shadow: -10px 0 18px -6px color-mix(in srgb, var(--pd-bg) 80%, transparent);
 }
-.app-actions:hover .app-actions-more,
 .app-actions-more:focus-within,
 .app-actions-more:has([aria-expanded="true"]),
 .app-actions-more[data-open] {
@@ -1130,7 +1129,6 @@ button.app-status-venue[aria-expanded="true"] {
   color: var(--pd-pewter-dim);
   transition: transform 180ms ease;
 }
-.app-actions:hover .app-actions-toggle,
 .app-actions-toggle[aria-pressed="true"] {
   transform: rotate(180deg);
 }
