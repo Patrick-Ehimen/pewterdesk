@@ -971,6 +971,26 @@ export const fxClient = {
   history: (dates: string[]) => call<FxDay[]>("fx_history", { dates }),
 };
 
+/** A past day's largest market orders in a market, from the venue's daily file. */
+export interface TradeDay {
+  /** The file is up; it comes the morning after (UTC). */
+  published: boolean;
+  /** Its size to download. */
+  bytes: number;
+  /** Over what was allowed, and not read. */
+  tooLarge: boolean;
+  orders: { time: number; buy: boolean; price: number; size: number }[];
+  /** What traded each minute at each price, where it was asked for; a minute with no trade isn't in it. */
+  minutes: { start: number; prices: number[]; buys: number[]; sells: number[] }[];
+}
+
+/** Binance's and Bybit's daily trade files, read in Rust. */
+export const archiveClient = {
+  /** `date` as `YYYY-MM-DD` (UTC); `maxBytes` 0 only asks the file's size; `flow` brings the minutes too. */
+  day: (venue: VenueId, market: string, date: string, maxBytes: number, flow = false) =>
+    call<TradeDay>("trade_day", { venue, market, date, maxBytes, flow }),
+};
+
 /** One day's Fear & Greed Index: 0 is extreme fear, 100 extreme greed. */
 export interface FearGreedDay {
   /** The day's start, in Unix seconds. */

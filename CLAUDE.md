@@ -336,6 +336,19 @@ discover it on their own. The reasoning behind the rules is in
   nothing of the account's, drags nothing and offers no replay, so a converted
   price can't reach `protect`, an order or the replay account. Changing the
   source, or letting a rate reach an order, is a security-relevant change.
+- `apps/desktop/src-tauri/src/trade_archive.rs` - a past day's largest
+  trades in a market, for the charts' Big trades, from the daily trade files
+  Binance and Bybit publish (`data.binance.vision`, `public.bybit.com`, the
+  two fixed addresses `BINANCE` and `BYBIT`). Data sources, not the venues'
+  trading APIs: no key, nothing signed, one read-only GET a file (or a HEAD
+  for its size), no redirects followed, two at a time. The page names a
+  venue, a market (capitals, digits and a dash) and a date, each checked
+  before Rust builds the URL. A file is unpacked as it arrives and never
+  written: caps on the download, on what it unpacks to and on a line, and
+  only the day's 1,000 largest orders and, where a bar replay asks (`flow`),
+  what traded each minute at each price (prices to 0.005%, 600,000 rows at
+  most, or the day is refused), as numbers, leave the module. Adding
+  a host is a security-relevant change.
 - `apps/desktop/src-tauri/src/news_wire.rs` - the live news wire, for the
   News feed panel: posts from X and headlines from two aggregators, Tree
   News (Tree of Alpha) and Phoenix News, over their websockets. Data
