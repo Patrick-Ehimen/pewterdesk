@@ -1877,6 +1877,14 @@ the app has quit (`lib/daemonAlerts.ts`, `sync_daemon_alerts`), and what it
 fired shows in "Fired today" when the app is back. Without it, nothing
 fires once the app is quit: there is no backend.
 
+## New features
+
+Whatever is built gets a "New" mark for 30 days (`NEW_FOR_DAYS`), whether or
+not it's been used (`lib/newFeatures.ts` in `packages/ui`, `NewTag`): with each
+new feature, add its id and the day it was built to `BUILT`, and show the tag
+where the trader meets it (`isNewFeature(id) && <NewTag />`). It goes by itself;
+drop the id and its tag once it has expired.
+
 ## Interface strings
 
 Every user-facing string goes through `t("key")` from `@pewterdesk/ui`; don't

@@ -1,0 +1,18 @@
+// Features marked "New" for a while after they're built, so a trader can
+// find what an update brought. Each is listed with the day it was built; the
+// mark goes by itself `NEW_FOR_DAYS` later, whether or not it's been used.
+
+/** A feature's id to the day it was built (UTC). Add new ones here; drop them once they've expired. */
+const BUILT = {
+  "command.search": "2026-12-26",
+} as const;
+
+export type NewFeature = keyof typeof BUILT;
+
+/** How long a feature stays marked. */
+export const NEW_FOR_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/** Whether a feature was built in the last `NEW_FOR_DAYS`. */
+export const isNewFeature = (id: NewFeature, now: number = Date.now()): boolean =>
+  now < Date.parse(BUILT[id]) + NEW_FOR_DAYS * DAY_MS;

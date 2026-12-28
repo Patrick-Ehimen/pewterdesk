@@ -11,6 +11,7 @@ export const flowEn = {
 
   "chart.type.footprint": "Footprint",
   "view.chart.heatmap": "Order book heatmap",
+  "feature.new": "New",
 
   "algo.kind.iceberg": "Iceberg",
   "algo.kind.swarm": "Swarm",

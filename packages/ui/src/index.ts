@@ -37,6 +37,7 @@ export {
 } from "./components/common/DateRangePicker";
 export { IconButton } from "./components/common/IconButton";
 export { MarketSearch } from "./components/common/MarketSearch";
+export { NewTag } from "./components/common/NewTag";
 export {
   type CentreNote,
   NotificationCentre,
@@ -403,6 +404,7 @@ export { LOGO_BARS, LOGO_DESK, LOGO_PEWTER, logoImage } from "./lib/logo";
 export * from "./lib/mapScans";
 export * from "./lib/mapStats";
 export { RSI_CANDLES, RSI_FRAMES, type RsiFrame, rsiNowAndBefore } from "./lib/marketMaps";
+export * from "./lib/newFeatures";
 export type {
   AnalysisKind,
   AnalysisLevel,

@@ -10302,3 +10302,21 @@ button.pd-drawer-exit:hover {
   line-height: 1.45;
   color: var(--oac-mut);
 }
+
+/* A feature built lately */
+.pd-new-tag {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--pd-brass) 18%, transparent);
+  color: var(--pd-brass-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.pd-new-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pd-brass);
+}
