@@ -8012,7 +8012,9 @@ button.pd-drawer-exit:hover {
   text-align: center;
 }
 
-/* Command palette */
+/* Command palette: a search bar that drops its results below it. Flat, with
+   one-line rows; the accent is on the search icon, the picked row and the
+   second Enter. */
 .pd-cmd-backdrop {
   position: fixed;
   inset: 0;
@@ -8020,33 +8022,26 @@ button.pd-drawer-exit:hover {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 14vh 16px 16px;
-  background: color-mix(in srgb, var(--pd-bg) 68%, transparent);
-  backdrop-filter: blur(5px);
+  padding: 16vh 16px 16px;
+  background: color-mix(in srgb, var(--pd-bg) 72%, transparent);
 }
-/* A rim of the theme's colours, and their glow behind it */
 .pd-cmd {
   display: flex;
   flex-direction: column;
-  width: min(680px, 100%);
-  max-height: min(640px, 80vh);
-  background:
-    linear-gradient(var(--pd-surface), var(--pd-surface)) padding-box,
-    linear-gradient(120deg, var(--pd-brass), var(--pd-warning) 45%, var(--pd-info)) border-box;
-  border: 1.5px solid transparent;
-  border-radius: 16px;
-  box-shadow:
-    0 24px 70px color-mix(in srgb, var(--pd-bg) 75%, transparent),
-    0 0 46px -8px color-mix(in srgb, var(--pd-brass) 42%, transparent),
-    0 0 70px -14px color-mix(in srgb, var(--pd-info) 34%, transparent);
+  width: min(640px, 100%);
+  max-height: min(560px, 76vh);
+  background: var(--pd-surface);
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px -12px color-mix(in srgb, var(--pd-bg) 90%, transparent);
   color: var(--pd-text);
   overflow: hidden;
-  animation: pd-cmd-in 0.16s ease-out;
+  animation: pd-cmd-in 0.12s ease-out;
 }
 @keyframes pd-cmd-in {
   from {
     opacity: 0;
-    transform: translateY(-8px) scale(0.985);
+    transform: translateY(-6px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -8054,98 +8049,90 @@ button.pd-drawer-exit:hover {
     animation: none;
   }
 }
+.pd-cmd kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--pd-border-strong);
+  border-radius: 4px;
+  color: var(--pd-pewter);
+  font: 11px var(--pd-font-mono);
+}
 .pd-cmd-input {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
-  background:
-    radial-gradient(
-      90% 180% at 0% 0%,
-      color-mix(in srgb, var(--pd-brass) 16%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      70% 180% at 100% 0%,
-      color-mix(in srgb, var(--pd-info) 13%, transparent),
-      transparent 70%
-    );
+  height: 58px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--pd-border);
 }
 .pd-cmd-search {
-  display: grid;
   flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  color: var(--pd-on-brass);
-  background: linear-gradient(135deg, var(--pd-brass-hover), var(--pd-warning));
-  border-radius: 10px;
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--pd-brass) 45%, transparent);
+  width: 20px;
+  color: var(--pd-brass-text);
 }
 .pd-cmd-input input {
   flex: 1;
   min-width: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--pd-border-strong);
-  border-radius: 11px;
-  background: var(--pd-bg);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--pd-text);
-  font: 16px var(--pd-font-mono);
-  transition:
-    border-color 0.12s,
-    box-shadow 0.12s;
+  caret-color: var(--pd-brass-text);
+  font: 17px var(--pd-font-mono);
 }
-/* Its own focus ring, rounded with the field, in place of the app's square outline. */
+/* The one field in the dialog, always focused: its caret is the focus mark. */
 .pd-cmd-input input:focus,
 .pd-cmd-input input:focus-visible {
   outline: none;
-  border-color: var(--pd-brass);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--pd-brass) 24%, transparent),
-    0 0 18px color-mix(in srgb, var(--pd-brass) 22%, transparent);
+  box-shadow: none;
 }
 .pd-cmd-input input::placeholder {
   color: var(--pd-pewter);
-  font-family: inherit;
+  font: 15px var(--pd-font-sans);
 }
-.pd-cmd-input kbd {
-  padding: 3px 8px;
-  border: 1px solid var(--pd-border-strong);
-  border-radius: 6px;
-  color: var(--pd-pewter);
-  font: 11px var(--pd-font-mono);
-}
+/* What Enter would send: its badge and terms on the left, the key on the right. */
 .pd-cmd-preview {
-  display: flex;
+  --tone: var(--pd-border-strong);
+  display: grid;
+  flex: none;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
-  margin: 12px 14px 0;
+  gap: 3px 14px;
+  margin: 12px 12px 4px;
   padding: 12px 14px;
-  border: 1px solid var(--pd-border-strong);
-  border-radius: 10px;
+  border: 1px solid var(--tone);
+  border-radius: 8px;
 }
 .pd-cmd-preview[data-tone="buy"] {
+  --tone: var(--pd-buy);
   background: var(--pd-buy-tint);
-  border-color: var(--pd-buy);
 }
 .pd-cmd-preview[data-tone="sell"] {
+  --tone: var(--pd-sell);
   background: var(--pd-sell-tint);
-  border-color: var(--pd-sell);
 }
 .pd-cmd-preview[data-armed] {
-  background: var(--pd-surface-raised);
+  box-shadow: 0 0 0 1px var(--tone);
+}
+/* Another row is picked: Enter wouldn't run this. */
+.pd-cmd-preview[data-idle] {
+  background: none;
+  border-color: var(--pd-border);
 }
 .pd-cmd-badge {
-  flex: none;
-  padding: 3px 8px;
+  grid-row: 1 / span 2;
+  padding: 4px 8px;
   border-radius: 4px;
   background: var(--pd-surface-raised);
   color: var(--pd-pewter);
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 .pd-cmd-preview[data-tone="buy"] .pd-cmd-badge {
   color: var(--pd-buy);
@@ -8153,68 +8140,126 @@ button.pd-drawer-exit:hover {
 .pd-cmd-preview[data-tone="sell"] .pd-cmd-badge {
   color: var(--pd-sell);
 }
-.pd-cmd-preview-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.pd-cmd-preview-main strong {
+.pd-cmd-preview strong {
+  grid-column: 2;
   font: 500 15px var(--pd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.pd-cmd-preview strong:not(:has(+ .pd-cmd-preview-detail)) {
+  grid-row: 1 / span 2;
 }
 .pd-cmd-preview-detail {
+  grid-column: 2;
   color: var(--pd-pewter);
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 .pd-cmd-preview-hint {
   display: inline-flex;
-  flex: none;
+  grid-row: 1 / span 2;
+  grid-column: 3;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   color: var(--pd-pewter);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .pd-cmd-preview[data-armed] .pd-cmd-preview-hint {
-  color: var(--pd-brass-text);
+  color: var(--pd-text);
   font-weight: 600;
+}
+.pd-cmd-preview[data-armed] kbd {
+  background: var(--pd-brass);
+  border-color: var(--pd-brass);
+  color: var(--pd-on-brass);
 }
 .pd-cmd-list {
   flex: 1;
   min-height: 0;
-  padding: 4px 10px 10px;
+  padding: 4px 8px 8px;
   overflow-y: auto;
+  scroll-padding: 34px 0 8px;
 }
 .pd-cmd-list h3 {
   margin: 0;
-  padding: 12px 8px 6px;
-  color: var(--pd-brass-text);
-  font-size: 11px;
+  padding: 12px 10px 5px;
+  color: var(--pd-pewter);
+  font-size: 12px;
+  font-weight: 500;
+}
+/* A line to try, coloured as it reads: what it does, the coin, the rest. */
+.pd-cmd-line,
+.pd-cmd-tag {
+  --tone: var(--pd-pewter);
+}
+.pd-cmd-line[data-tone="buy"],
+.pd-cmd-tag[data-tone="buy"] {
+  --tone: var(--pd-buy);
+}
+.pd-cmd-line[data-tone="sell"],
+.pd-cmd-tag[data-tone="sell"] {
+  --tone: var(--pd-sell);
+}
+.pd-cmd-line[data-tone="info"],
+.pd-cmd-tag[data-tone="info"] {
+  --tone: var(--pd-info);
+}
+.pd-cmd-line[data-tone="brass"],
+.pd-cmd-tag[data-tone="brass"] {
+  --tone: var(--pd-brass-text);
+}
+.pd-cmd-line {
+  color: var(--pd-pewter);
+  font-family: var(--pd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.pd-cmd-line b {
+  color: var(--tone);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+}
+.pd-cmd-line strong {
+  color: var(--pd-text);
+  font-weight: 600;
+}
+.pd-cmd-tag {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tone) 13%, transparent);
+  color: var(--tone);
+  font: 500 11.5px var(--pd-font-sans);
 }
 .pd-cmd-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  padding: 7px 10px 7px 8px;
+  height: 36px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 6px;
   background: none;
   color: var(--pd-text);
   font: inherit;
+  font-size: 13.5px;
   text-align: left;
   cursor: pointer;
 }
+/* Mixed from the text colour, so it shows on every theme, white ones too. */
 .pd-cmd-row[data-active] {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--pd-brass) 17%, transparent),
-    var(--pd-surface-raised) 70%
+    color-mix(in srgb, var(--pd-brass) 14%, transparent),
+    color-mix(in srgb, var(--pd-text) 6%, transparent) 60%
   );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pd-brass) 38%, transparent);
+}
+.pd-cmd-row[data-active]::before {
+  position: absolute;
+  left: 0;
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--pd-brass);
+  content: "";
 }
 .pd-cmd-row:disabled {
   color: var(--pd-pewter);
@@ -8224,76 +8269,49 @@ button.pd-drawer-exit:hover {
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  transition: transform 0.1s ease;
-}
-.pd-cmd-icon[data-tone] {
-  color: var(--tone);
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--tone) 42%, transparent),
-    color-mix(in srgb, var(--tone) 16%, transparent)
-  );
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--tone) 50%, transparent),
-    0 2px 10px color-mix(in srgb, var(--tone) 22%, transparent);
-}
-.pd-cmd-icon[data-tone="brass"] {
-  --tone: var(--pd-brass-text);
-}
-.pd-cmd-icon[data-tone="info"] {
-  --tone: var(--pd-info);
-}
-.pd-cmd-icon[data-tone="warning"] {
-  --tone: var(--pd-warning);
-}
-.pd-cmd-icon[data-tone="plain"] {
-  --tone: var(--pd-pewter);
+  width: 20px;
+  height: 20px;
+  color: var(--pd-pewter);
 }
 .pd-cmd-row[data-active] .pd-cmd-icon {
-  transform: scale(1.07);
-}
-.pd-cmd-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
+  color: var(--pd-text);
 }
 .pd-cmd-label {
   overflow: hidden;
-  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pd-cmd-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--pd-pewter);
-  font: 12px var(--pd-font-mono);
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-/* A market's day, as a chip */
-.pd-cmd-change {
+/* Codes line up, so what each opens reads as a column. */
+.pd-cmd-code {
   display: inline-block;
-  padding: 3px 8px;
-  font-weight: 600;
-  border-radius: 7px;
-}
-.pd-cmd-change[data-trend="up"] {
-  background: var(--pd-buy-tint);
-}
-.pd-cmd-change[data-trend="down"] {
-  background: var(--pd-sell-tint);
+  min-width: 52px;
+  font-family: var(--pd-font-mono);
 }
 .pd-cmd-mono {
   font-family: var(--pd-font-mono);
   font-variant-numeric: tabular-nums;
 }
 .pd-cmd-meta {
+  display: inline-flex;
   flex: none;
+  margin-left: auto;
   color: var(--pd-pewter);
   font: 12px var(--pd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+/* A market's day, in a column of its own beside the price. */
+.pd-cmd-change {
+  min-width: 72px;
+  text-align: right;
 }
 .pd-cmd-empty {
   margin: 0;
@@ -8303,37 +8321,18 @@ button.pd-drawer-exit:hover {
 }
 .pd-cmd-foot {
   display: flex;
-  justify-content: space-between;
+  flex: none;
+  justify-content: flex-end;
   gap: 16px;
-  padding: 9px 16px;
-  background: var(--pd-bg);
+  padding: 8px 18px;
   border-top: 1px solid var(--pd-border);
   color: var(--pd-pewter);
   font-size: 12px;
 }
-.pd-cmd-foot > :first-child {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--pd-font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pd-cmd-foot > :last-child {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-}
-.pd-cmd-foot kbd {
+.pd-cmd-foot > span {
   display: inline-flex;
   align-items: center;
-  margin-left: 6px;
-  padding: 1px 5px;
-  color: var(--pd-brass-text);
-  font: 11px var(--pd-font-mono);
-  background: var(--pd-surface-raised);
-  border: 1px solid var(--pd-border-strong);
-  border-radius: 5px;
+  gap: 6px;
 }
 
 /* Maps page: the smaller views (performance, volatility, funding, open

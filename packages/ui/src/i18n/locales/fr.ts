@@ -1822,8 +1822,7 @@ export const messages: Messages = {
   "cmd.cancelFor": "Annuler {count} ordres {base}",
   "cmd.cancelBadge": "Annuler",
   "cmd.noTrading": "Aucun compte ne peut trader",
-  "cmd.tips":
-    "Essayez : buy 0.01 btc at 80000 · sell 50% eth · tp eth 2600 · buy 1 sol at 110 to 100 x5 · theme",
+  "cmd.try": "Essayez",
   "cmd.scaled": "échelonné {from} → {to} · {count} ordres",
   "cmd.ofPosition": "{percent} % de votre {side} de {size}",
   "cmd.exitAt": "{exit} sur {base} à {price}",

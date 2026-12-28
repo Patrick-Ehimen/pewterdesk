@@ -1814,8 +1814,7 @@ export const messages: Messages = {
   "cmd.cancelFor": "Cancelar {count} órdenes de {base}",
   "cmd.cancelBadge": "Cancelar",
   "cmd.noTrading": "Ninguna cuenta puede operar",
-  "cmd.tips":
-    "Prueba: buy 0.01 btc at 80000 · sell 50% eth · tp eth 2600 · buy 1 sol at 110 to 100 x5 · theme",
+  "cmd.try": "Prueba",
   "cmd.scaled": "escalonada {from} → {to} · {count} órdenes",
   "cmd.ofPosition": "{percent}% de tu {side} de {size}",
   "cmd.exitAt": "{exit} en {base} a {price}",

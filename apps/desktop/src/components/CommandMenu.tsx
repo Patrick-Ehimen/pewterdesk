@@ -11,7 +11,6 @@ import type {
 import {
   CommandPalette,
   closeOrder,
-  currentLocale,
   formatNumber,
   formatSigned,
   type MessageKey,
@@ -28,7 +27,6 @@ import {
   LuBell,
   LuChartCandlestick,
   LuChartPie,
-  LuClock,
   LuFlaskConical,
   LuLayoutDashboard,
   LuLayoutGrid,
@@ -52,6 +50,7 @@ import type { AlgoTarget } from "../lib/algos";
 import { algoLine, algoWhere } from "../lib/algoText";
 import { actionFor } from "../lib/cli";
 import {
+  findMarket,
   type Intent,
   loadRecent,
   orderFor,
@@ -64,7 +63,8 @@ import {
 } from "../lib/commands";
 import { closeRequest } from "../lib/float";
 import { type FunctionCode, matchFunctions } from "../lib/functionCodes";
-import { PAGES, type Page } from "../lib/pages";
+import { keyLabel, onMac } from "../lib/hotkeys";
+import { PAGES, type Page, SHORTCUT_PAGES } from "../lib/pages";
 
 const PAGE_LABEL: Record<Page, MessageKey> = {
   trade: "nav.trade",
@@ -83,36 +83,50 @@ const PAGE_LABEL: Record<Page, MessageKey> = {
   settings: "settings.title",
 };
 
-const PAGE_ICON: Record<Page, { icon: ReactNode; tone: PaletteItem["tone"] }> = {
-  trade: { icon: <LuChartCandlestick size={17} />, tone: "brass" },
-  charts: { icon: <LuLayoutDashboard size={17} />, tone: "info" },
-  maps: { icon: <LuMap size={17} />, tone: "warning" },
-  screener: { icon: <LuListFilter size={17} />, tone: "info" },
-  portfolio: { icon: <LuChartPie size={17} />, tone: "brass" },
-  rules: { icon: <LuShieldCheck size={17} />, tone: "info" },
-  venues: { icon: <LuStore size={17} />, tone: "warning" },
-  news: { icon: <LuNewspaper size={17} />, tone: "brass" },
-  ai: { icon: <LuSparkles size={17} />, tone: "info" },
-  plan: { icon: <LuNotebookPen size={17} />, tone: "brass" },
-  traders: { icon: <LuTrophy size={17} />, tone: "info" },
-  ideas: { icon: <LuLightbulb size={17} />, tone: "brass" },
-  backtest: { icon: <LuFlaskConical size={17} />, tone: "brass" },
-  settings: { icon: <LuSettings size={17} />, tone: "plain" },
+const PAGE_ICON: Record<Page, ReactNode> = {
+  trade: <LuChartCandlestick size={16} />,
+  charts: <LuLayoutDashboard size={16} />,
+  maps: <LuMap size={16} />,
+  screener: <LuListFilter size={16} />,
+  portfolio: <LuChartPie size={16} />,
+  rules: <LuShieldCheck size={16} />,
+  venues: <LuStore size={16} />,
+  news: <LuNewspaper size={16} />,
+  ai: <LuSparkles size={16} />,
+  plan: <LuNotebookPen size={16} />,
+  traders: <LuTrophy size={16} />,
+  ideas: <LuLightbulb size={16} />,
+  backtest: <LuFlaskConical size={16} />,
+  settings: <LuSettings size={16} />,
 };
 
-/** `items` with their icons on `tone`, where they haven't one of their own. */
-const toned = (items: PaletteItem[], tone: PaletteItem["tone"]) =>
-  items.map((item) => ({ tone, ...item }));
-
-/** "2 hr. ago", in the app's language. */
-function ago(time: number, now: number): string {
-  const format = new Intl.RelativeTimeFormat(currentLocale(), { style: "short", numeric: "auto" });
-  const minutes = Math.round((time - now) / 60_000);
-  if (Math.abs(minutes) < 60) return format.format(minutes, "minute");
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 24) return format.format(hours, "hour");
-  return format.format(Math.round(hours / 24), "day");
-}
+/**
+ * Lines to try, and what each is. `off` prices one that far from the coin's
+ * mark, so the buy rests below the market and the target sits above it;
+ * `price` stands in while there's no mark.
+ */
+const EXAMPLES: readonly {
+  verb: string;
+  coin: string;
+  rest?: string;
+  off?: number;
+  price?: string;
+  what: MessageKey;
+  tone: "buy" | "sell" | "info" | "brass";
+}[] = [
+  {
+    verb: "buy 0.01",
+    coin: "btc",
+    rest: "at",
+    off: 0.98,
+    price: "80000",
+    what: "ticket.limit",
+    tone: "buy",
+  },
+  { verb: "sell 50%", coin: "eth", what: "ticket.reduceOnly", tone: "sell" },
+  { verb: "tp", coin: "eth", off: 1.05, price: "2600", what: "drawer.tp", tone: "info" },
+  { verb: "", coin: "btc", rest: "dom", what: "fn.DOM", tone: "brass" },
+];
 
 interface CommandMenuProps {
   open: boolean;
@@ -197,7 +211,6 @@ export function CommandMenu({
 
   if (!open) return null;
 
-  const now = Date.now();
   const text = query.trim().toLowerCase();
   const intent = parseCommand(query, { markets, current, positions, orders });
   const markOf = (id: string) => Number(summaries?.find((s) => s.market === id)?.markPrice);
@@ -221,17 +234,18 @@ export function CommandMenu({
   const sideWord = (side: "buy" | "sell") => t(side === "buy" ? "side.buy" : "side.sell");
 
   const actions: PaletteItem[] = [];
-  let preview: PalettePreview | undefined;
-  const describe = (id: string, shown: Omit<PalettePreview, "hint" | "armed">) => {
-    // The armed action, or else the first, is the one spelled out.
-    if (armed === id || (!preview && !armed)) {
-      preview = {
-        ...shown,
-        hint: noTrading ? undefined : t(armed === id ? "cmd.confirm" : "cmd.review"),
-        armed: armed === id,
-      };
-    }
-  };
+  /** What a row would do, spelled out while it's picked, with what Enter does next. */
+  const describe = (
+    id: string,
+    shown: Omit<PalettePreview, "hint" | "armed">,
+  ): { id: string; preview: PalettePreview } => ({
+    id,
+    preview: {
+      ...shown,
+      hint: t(armed === id ? "cmd.confirm" : "cmd.review"),
+      armed: armed === id,
+    },
+  });
   const orderRows = (order: Extract<Intent, { kind: "order" }>) => {
     const { market, side, size, price } = order;
     const mark = markOf(market.id);
@@ -244,22 +258,18 @@ export function CommandMenu({
           ? t("cmd.atMarket", { price: formatNumber(mark) })
           : t("ticket.market")
         : t("cmd.atLimit", { price: formatNumber(price ?? "") });
-      describe(id, {
-        badge: `${sideWord(side)} / ${t(side === "buy" ? "side.long" : "side.short")}`,
-        tone: side,
-        title: `${formatNumber(size)} ${market.base} · ${how}`,
-        detail: Number.isFinite(at)
-          ? t("cmd.value", { value: formatNumber(Number(size) * at, 2), quote: market.quote })
-          : undefined,
-      });
       actions.push({
-        id,
-        icon: <LuArrowRight size={17} />,
-        label: (
-          <>
-            {head} <span className="pd-cmd-mono">{how}</span>
-          </>
-        ),
+        ...describe(id, {
+          badge: `${sideWord(side)} / ${t(side === "buy" ? "side.long" : "side.short")}`,
+          tone: side,
+          title: `${formatNumber(size)} ${market.base} · ${how}`,
+          detail: Number.isFinite(at)
+            ? t("cmd.value", { value: formatNumber(Number(size) * at, 2), quote: market.quote })
+            : undefined,
+        }),
+        icon: <LuArrowRight size={16} />,
+        label: head,
+        detail: how,
         disabled: noTrading,
         onRun: twice(id, () =>
           place ? place(orderFor(order, maxSlippageBps, atMarket)) : Promise.resolve(),
@@ -275,23 +285,19 @@ export function CommandMenu({
       });
       // Every part is the same size, so the value is that size times the prices' sum.
       const prices = parts.reduce((sum, o) => sum + (o.type === "limit" ? Number(o.price) : 0), 0);
-      describe("order:scaled", {
-        badge: `${sideWord(side)} / ${t(side === "buy" ? "side.long" : "side.short")}`,
-        tone: side,
-        title: `${formatNumber(size)} ${market.base} · ${how}`,
-        detail: t("cmd.value", {
-          value: formatNumber(Number(parts[0]?.size) * prices, 2),
-          quote: market.quote,
-        }),
-      });
       actions.push({
-        id: "order:scaled",
-        icon: <LuArrowRight size={17} />,
-        label: (
-          <>
-            {head} <span className="pd-cmd-mono">{how}</span>
-          </>
-        ),
+        ...describe("order:scaled", {
+          badge: `${sideWord(side)} / ${t(side === "buy" ? "side.long" : "side.short")}`,
+          tone: side,
+          title: `${formatNumber(size)} ${market.base} · ${how}`,
+          detail: t("cmd.value", {
+            value: formatNumber(Number(parts[0]?.size) * prices, 2),
+            quote: market.quote,
+          }),
+        }),
+        icon: <LuArrowRight size={16} />,
+        label: head,
+        detail: how,
         disabled: noTrading,
         // One after another, so they rest in the order they were priced.
         onRun: twice("order:scaled", async () => {
@@ -325,24 +331,20 @@ export function CommandMenu({
         ? t("cmd.atMarket", { price: formatNumber(mark) })
         : t("ticket.market");
     const label = `${sideWord(request.side)} ${formatNumber(request.size)} ${market.base}`;
-    describe("reduce", {
-      badge: t("ticket.reduceOnly"),
-      tone: request.side,
-      title: `${label} · ${how}`,
-      detail: t("cmd.ofPosition", {
-        percent: formatNumber((Number(request.size) / Number(position.size)) * 100, 0),
-        size: formatNumber(position.size),
-        side: t(position.side === "long" ? "side.long" : "side.short").toLowerCase(),
-      }),
-    });
     actions.push({
-      id: "reduce",
-      icon: <LuArrowRight size={17} />,
-      label: (
-        <>
-          {label} <span className="pd-cmd-mono">{how}</span>
-        </>
-      ),
+      ...describe("reduce", {
+        badge: t("ticket.reduceOnly"),
+        tone: request.side,
+        title: `${label} · ${how}`,
+        detail: t("cmd.ofPosition", {
+          percent: formatNumber((Number(request.size) / Number(position.size)) * 100, 0),
+          size: formatNumber(position.size),
+          side: t(position.side === "long" ? "side.long" : "side.short").toLowerCase(),
+        }),
+      }),
+      icon: <LuArrowRight size={16} />,
+      label,
+      detail: how,
       disabled: noTrading,
       onRun: twice("reduce", () => (place ? place(request) : Promise.resolve())),
     });
@@ -352,19 +354,18 @@ export function CommandMenu({
     const label = price
       ? t("cmd.exitAt", { exit: name, base: market.base, price: formatNumber(price) })
       : t("cmd.exitOff", { exit: name, base: market.base });
-    describe("protect", {
-      badge: t("col.tpsl"),
-      tone: "plain",
-      title: label,
-      detail: t("cmd.onPosition", {
-        size: formatNumber(position.size),
-        side: t(position.side === "long" ? "side.long" : "side.short").toLowerCase(),
-        entry: formatNumber(position.entryPrice),
-      }),
-    });
     actions.push({
-      id: "protect",
-      icon: <LuShield size={17} />,
+      ...describe("protect", {
+        badge: t("col.tpsl"),
+        tone: "plain",
+        title: label,
+        detail: t("cmd.onPosition", {
+          size: formatNumber(position.size),
+          side: t(position.side === "long" ? "side.long" : "side.short").toLowerCase(),
+          entry: formatNumber(position.entryPrice),
+        }),
+      }),
+      icon: <LuShield size={16} />,
       label,
       disabled: protect ? undefined : t("cmd.noTrading"),
       onRun: twice("protect", () =>
@@ -379,15 +380,14 @@ export function CommandMenu({
       base,
       side: t(position.side === "long" ? "side.long" : "side.short").toLowerCase(),
     });
-    describe("close", {
-      badge: t("cmd.closeBadge"),
-      tone: position.side === "long" ? "sell" : "buy",
-      title: label,
-      detail: `${t("account.upnl")} ${formatSigned(position.unrealizedPnl)}`,
-    });
     actions.push({
-      id: "close",
-      icon: <LuX size={17} />,
+      ...describe("close", {
+        badge: t("cmd.closeBadge"),
+        tone: position.side === "long" ? "sell" : "buy",
+        title: label,
+        detail: `${t("account.upnl")} ${formatSigned(position.unrealizedPnl)}`,
+      }),
+      icon: <LuX size={16} />,
       label,
       disabled: noTrading,
       onRun: twice("close", () =>
@@ -398,10 +398,9 @@ export function CommandMenu({
     const label = intent.market
       ? t("cmd.cancelFor", { count: intent.orders.length, base: intent.market.base })
       : t("cmd.cancelAll", { count: intent.orders.length });
-    describe("cancel", { badge: t("cmd.cancelBadge"), tone: "plain", title: label });
     actions.push({
-      id: "cancel",
-      icon: <LuX size={17} />,
+      ...describe("cancel", { badge: t("cmd.cancelBadge"), tone: "plain", title: label }),
+      icon: <LuX size={16} />,
       label,
       disabled: cancel ? undefined : t("cmd.noTrading"),
       onRun: twice("cancel", () =>
@@ -412,29 +411,27 @@ export function CommandMenu({
     const action = actionFor(intent, maxSlippageBps, algoTarget);
     const spec = action.kind === "algo" ? action.spec : undefined;
     const label = algoLine(intent);
-    describe("algo", {
-      badge: t("cmd.algoBadge"),
-      tone: intent.side,
-      title: label,
-      detail: spec ? algoWhere(spec) : undefined,
-    });
     actions.push({
-      id: "algo",
-      icon: <LuArrowRight size={17} />,
+      ...describe("algo", {
+        badge: t("cmd.algoBadge"),
+        tone: intent.side,
+        title: label,
+        detail: spec ? algoWhere(spec) : undefined,
+      }),
+      icon: <LuArrowRight size={16} />,
       label,
       disabled: spec && startAlgo ? undefined : t("cmd.noAlgos"),
       onRun: twice("algo", () => (spec && startAlgo ? startAlgo(spec) : Promise.resolve())),
     });
   } else if (intent?.kind === "halt") {
-    describe("halt", {
-      badge: t("cmd.haltBadge"),
-      tone: "plain",
-      title: t("cmd.halt"),
-      detail: t("cmd.haltDetail"),
-    });
     actions.push({
-      id: "halt",
-      icon: <LuX size={17} />,
+      ...describe("halt", {
+        badge: t("cmd.haltBadge"),
+        tone: "plain",
+        title: t("cmd.halt"),
+        detail: t("cmd.haltDetail"),
+      }),
+      icon: <LuX size={16} />,
       label: t("cmd.halt"),
       disabled: halt ? undefined : t("cmd.noAlgos"),
       onRun: twice("halt", () => (halt ? halt() : Promise.resolve())),
@@ -451,20 +448,16 @@ export function CommandMenu({
         : undefined;
     return {
       id: `market:${m.id}`,
-      icon: <TokenIcon market={m} size={30} />,
+      icon: <TokenIcon market={m} size={20} />,
       label: m.symbol,
-      detail: s && formatNumber(s.markPrice),
-      meta:
-        change === undefined ? (
-          t("cmd.go")
-        ) : (
-          <span
-            className={`pd-cmd-change ${trendClass(change)}`}
-            data-trend={change < 0 ? "down" : "up"}
-          >
-            {formatSigned(change)}%
+      meta: s && (
+        <>
+          <span>{formatNumber(s.markPrice)}</span>
+          <span className={`pd-cmd-change ${trendClass(change ?? 0)}`}>
+            {change === undefined ? "" : `${formatSigned(change)}%`}
           </span>
-        ),
+        </>
+      ),
       onRun: () => {
         onMarket(m.id);
         return undefined;
@@ -472,28 +465,35 @@ export function CommandMenu({
     };
   });
 
-  const matches = (label: string) => !intent && (!text || label.toLowerCase().includes(text));
+  // Pages and the app's own actions show once their name is typed.
+  const matches = (label: string) => !intent && !!text && label.toLowerCase().includes(text);
+  const mac = onMac();
+  /** The page's own shortcut, for the first nine. */
+  const shortcut = (p: Page) => {
+    const n = SHORTCUT_PAGES.indexOf(p);
+    return n >= 0 && n < 9 ? `${keyLabel("mod", mac)}${n + 1}` : undefined;
+  };
   const pageRows: PaletteItem[] = PAGES.filter((p) => matches(t(PAGE_LABEL[p]))).map((p) => ({
     id: `page:${p}`,
-    ...PAGE_ICON[p],
+    icon: PAGE_ICON[p],
     label: t(PAGE_LABEL[p]),
-    meta: t("cmd.go"),
+    meta: shortcut(p),
     onRun: () => {
       onPage(p);
       return undefined;
     },
   }));
   const appRows: PaletteItem[] = [
-    { id: "app:alerts", icon: <LuBell size={17} />, label: t("alerts.title"), run: onAlerts },
+    { id: "app:alerts", icon: <LuBell size={16} />, label: t("alerts.title"), run: onAlerts },
     {
       id: "app:float",
-      icon: <LuPictureInPicture2 size={17} />,
+      icon: <LuPictureInPicture2 size={16} />,
       label: t("float.open"),
       run: onFloat,
     },
     {
       id: "app:layout",
-      icon: <LuLayoutGrid size={17} />,
+      icon: <LuLayoutGrid size={16} />,
       label: t("layout.editor"),
       run: onLayout,
     },
@@ -519,7 +519,7 @@ export function CommandMenu({
     .filter((th) => named("theme", th.label))
     .map((th) => ({
       id: `theme:${th.value}`,
-      icon: <LuPalette size={17} />,
+      icon: <LuPalette size={16} />,
       label: th.label,
       meta: t("menu.theme"),
       onRun: () => {
@@ -531,7 +531,7 @@ export function CommandMenu({
     .filter((v) => named("venue", v.label))
     .map((v) => ({
       id: `venue:${v.id}`,
-      icon: <LuStore size={17} />,
+      icon: <LuStore size={16} />,
       label: v.label,
       meta: t("venues.switch"),
       onRun: () => {
@@ -539,32 +539,14 @@ export function CommandMenu({
         return undefined;
       },
     }));
-  const recentRows: PaletteItem[] = text
-    ? []
-    : recent.map((r) => ({
-        id: `recent:${r.text}`,
-        icon: <LuClock size={17} />,
-        label: <span className="pd-cmd-mono">{r.text}</span>,
-        meta: ago(r.time, now),
-        // Back into the line, to look over before it's run again.
-        onRun: () => {
-          setQuery(r.text);
-          return false;
-        },
-      }));
-
   // Function codes: "btc dom", "dom" for the market on screen, "btc " for them all.
   const functionRows: PaletteItem[] = (intent ? [] : matchFunctions(query, markets, current)).map(
     ({ code, market }) => ({
       id: `fn:${code}:${market.id}`,
-      icon: <TokenIcon market={market} size={30} />,
-      label: (
-        <span>
-          {market.symbol} <span className="pd-cmd-mono">{code}</span>
-        </span>
-      ),
+      icon: <TokenIcon market={market} size={20} />,
+      label: <span className="pd-cmd-code">{code}</span>,
       detail: t(`fn.${code}`),
-      meta: t("cmd.go"),
+      meta: market.symbol,
       onRun: () => {
         onFunction(code, market);
         return undefined;
@@ -572,16 +554,50 @@ export function CommandMenu({
     }),
   );
 
-  const sections: PaletteSection[] = [
-    { id: "functions", title: t("cmd.functions"), items: toned(functionRows, "info") },
-    { id: "actions", title: t("cmd.actions"), items: toned(actions, "brass") },
+  const results: PaletteSection[] = [
+    { id: "functions", title: t("cmd.functions"), items: functionRows },
+    { id: "actions", title: t("cmd.actions"), items: actions },
     { id: "markets", title: t("panel.markets"), items: marketRows },
-    { id: "recent", title: t("cmd.recent"), items: toned(recentRows, "plain") },
     { id: "pages", title: t("nav.menu"), items: pageRows },
-    { id: "app", title: t("cmd.app"), items: toned(appRows, "info") },
-    { id: "venues", title: t("nav.venues"), items: toned(venueRows, "warning") },
-    { id: "themes", title: t("menu.theme"), items: toned(themeRows, "brass") },
+    { id: "app", title: t("cmd.app"), items: appRows },
+    { id: "venues", title: t("nav.venues"), items: venueRows },
+    { id: "themes", title: t("menu.theme"), items: themeRows },
   ];
+  // Nothing typed, or nothing found: a few lines to try, put in the line to
+  // look over before they're run.
+  const examples: PaletteSection = {
+    id: "examples",
+    title: t("cmd.try"),
+    suggest: true,
+    items: EXAMPLES.map(({ verb, coin, rest, off, price, what, tone }) => {
+      const market = findMarket(coin, markets, current);
+      const mark = market ? markOf(market.id) : Number.NaN;
+      // Three figures: a price someone would type.
+      const at = off && mark > 0 ? String(Number((mark * off).toPrecision(3))) : price;
+      const [word, ...size] = verb.split(" ");
+      const line = [verb, coin, rest, at].filter(Boolean).join(" ");
+      return {
+        id: `example:${what}`,
+        icon: market ? <TokenIcon market={market} size={20} /> : <LuArrowRight size={16} />,
+        label: (
+          <span className="pd-cmd-line" data-tone={tone}>
+            {word && <b>{word}</b>} {size.join(" ")} <strong>{coin}</strong>{" "}
+            {rest === "dom" ? <b>{rest}</b> : rest} {at}
+          </span>
+        ),
+        meta: (
+          <span className="pd-cmd-tag" data-tone={tone}>
+            {t(what)}
+          </span>
+        ),
+        onRun: () => {
+          setQuery(line);
+          return false;
+        },
+      };
+    }),
+  };
+  const sections = results.some((s) => s.items.length > 0) ? results : [examples];
 
   return (
     <CommandPalette
@@ -593,9 +609,8 @@ export function CommandMenu({
       }}
       onClose={onClose}
       placeholder={t("cmd.placeholder")}
-      preview={preview}
       sections={sections}
-      tips={t("cmd.tips")}
+      history={recent.map((r) => r.text)}
       empty={t("cmd.empty")}
     />
   );

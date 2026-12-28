@@ -1744,8 +1744,7 @@ export const en = {
   "cmd.cancelFor": "Cancel {count} {base} orders",
   "cmd.cancelBadge": "Cancel",
   "cmd.noTrading": "No account that can trade",
-  "cmd.tips":
-    "Try: buy 0.01 btc at 80000 · sell 50% eth · tp eth 2600 · buy 1 sol at 110 to 100 x5 · theme",
+  "cmd.try": "Try",
   "cmd.scaled": "scaled {from} → {to} · {count} orders",
   "cmd.ofPosition": "{percent}% of your {size} {side}",
   "cmd.exitAt": "{exit} on {base} at {price}",

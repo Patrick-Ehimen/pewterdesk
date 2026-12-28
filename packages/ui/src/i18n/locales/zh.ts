@@ -1727,8 +1727,7 @@ export const messages: Messages = {
   "cmd.cancelFor": "取消 {count} 个 {base} 挂单",
   "cmd.cancelBadge": "取消",
   "cmd.noTrading": "没有可交易的账户",
-  "cmd.tips":
-    "试试：buy 0.01 btc at 80000 · sell 50% eth · tp eth 2600 · buy 1 sol at 110 to 100 x5 · theme",
+  "cmd.try": "试试",
   "cmd.scaled": "分批 {from} → {to} · {count} 笔",
   "cmd.ofPosition": "你 {size} {side}仓位的 {percent}%",
   "cmd.exitAt": "{base} {exit}设为 {price}",

@@ -1783,8 +1783,7 @@ export const messages: Messages = {
   "cmd.cancelFor": "{base}の注文{count}件を取消",
   "cmd.cancelBadge": "取消",
   "cmd.noTrading": "取引できるアカウントがありません",
-  "cmd.tips":
-    "例: buy 0.01 btc at 80000 · sell 50% eth · tp eth 2600 · buy 1 sol at 110 to 100 x5 · theme",
+  "cmd.try": "例",
   "cmd.scaled": "分割 {from} → {to} · {count}件",
   "cmd.ofPosition": "{size}の{side}の{percent}%",
   "cmd.exitAt": "{base}の{exit}を{price}に設定",

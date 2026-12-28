@@ -1772,8 +1772,7 @@ export const messages: Messages = {
   "cmd.cancelFor": "{base} 주문 {count}건 취소",
   "cmd.cancelBadge": "취소",
   "cmd.noTrading": "거래할 수 있는 계정이 없습니다",
-  "cmd.tips":
-    "예: buy 0.01 btc at 80000 · sell 50% eth · tp eth 2600 · buy 1 sol at 110 to 100 x5 · theme",
+  "cmd.try": "예",
   "cmd.scaled": "분할 {from} → {to} · {count}건",
   "cmd.ofPosition": "{size} {side}의 {percent}%",
   "cmd.exitAt": "{base} {exit} {price}",
