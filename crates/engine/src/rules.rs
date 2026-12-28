@@ -229,6 +229,12 @@ pub struct Tilt {
 #[serde(rename_all = "camelCase")]
 pub struct Rules {
     pub preset: Preset,
+    /// The firm's own evaluation the preset is ("hyroCore"), where it's one.
+    /// A name only, beside `preset` rather than in it: the app and `pdd` share
+    /// the file, and a build that met a preset it didn't know would read no
+    /// rules at all. One that doesn't know this still checks every limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firm: Option<String>,
     pub breach: Breach,
     pub challenge: Challenge,
     pub trade_loss: TradeLoss,
@@ -248,6 +254,7 @@ impl Default for Rules {
     fn default() -> Self {
         Self {
             preset: Preset::Own,
+            firm: None,
             breach: Breach::WarnLock,
             challenge: Challenge {
                 size: 10_000.0,
@@ -350,7 +357,10 @@ impl Rules {
             && within(self.cool_off.minutes, 0.0, 1440.0)
             && within(self.tilt.revenge.minutes, 0.0, 1440.0)
             && within(self.tilt.size_creep.factor, 1.0, 100.0)
-            && within(self.tilt.overtrading.factor, 1.0, 100.0);
+            && within(self.tilt.overtrading.factor, 1.0, 100.0)
+            && self.firm.as_ref().is_none_or(|f| {
+                (1..=32).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_alphanumeric())
+            });
         if ok {
             Ok(())
         } else {
@@ -361,7 +371,9 @@ impl Rules {
     /// Whether these rules start the challenge over from `old`'s: another
     /// preset or account size.
     fn restarts(&self, old: &Rules) -> bool {
-        self.preset != old.preset || self.challenge.size != old.challenge.size
+        self.preset != old.preset
+            || self.firm != old.firm
+            || self.challenge.size != old.challenge.size
     }
 
     /// Whether these rules let through anything `old` would have refused.
@@ -1822,6 +1834,7 @@ mod tests {
         assert!(change(|r| r.tilt.revenge.on = false));
         // Another preset or size starts over, which waits too.
         assert!(change(|r| r.preset = Preset::Classic));
+        assert!(change(|r| r.firm = Some("hyroCore".into())));
         assert!(change(|r| r.challenge.size = 20_000.0));
     }
 
@@ -2299,6 +2312,29 @@ mod tests {
         assert!(saved.sets[0].on);
         assert_eq!(saved.sets[0].progress.peak, 10_500.0);
         assert!(Saved::read(b"not json").sets.is_empty());
+    }
+
+    #[test]
+    fn a_firm_is_a_name_beside_a_preset_every_build_knows() {
+        let mut rules = Rules::default();
+        // Rules without one are written as they always were.
+        let plain = serde_json::to_value(&rules).unwrap();
+        assert!(plain.get("firm").is_none());
+        assert_eq!(serde_json::from_value::<Rules>(plain).unwrap(), rules);
+
+        rules.preset = Preset::OneStep;
+        rules.firm = Some("hyroCore".into());
+        assert!(rules.valid().is_ok());
+        let kept = serde_json::to_value(&rules).unwrap();
+        assert_eq!(kept["preset"], "oneStep");
+        assert_eq!(kept["firm"], "hyroCore");
+        assert_eq!(serde_json::from_value::<Rules>(kept).unwrap(), rules);
+
+        // One a later build adds is kept, not a reason to drop the rules.
+        rules.firm = Some("someOtherFirm".into());
+        assert!(rules.valid().is_ok());
+        rules.firm = Some("not a name".into());
+        assert!(rules.valid().is_err());
     }
 
     fn release(title: &str, currency: &str, impact: Impact, from_noon_min: i64) -> CalendarEvent {

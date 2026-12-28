@@ -1,19 +1,23 @@
 import { venueLogos } from "@pewterdesk/assets";
-import type { VenueId } from "@pewterdesk/core";
-import { t } from "@pewterdesk/ui";
+import type { Position, VenueId } from "@pewterdesk/core";
+import { isNewFeature, NewTag, t } from "@pewterdesk/ui";
 import { useEffect, useState } from "react";
-import { LuPlus, LuShield } from "react-icons/lu";
+import { LuPlus, LuSlidersHorizontal } from "react-icons/lu";
 import { useRulesStatus } from "../../hooks/useTradingRules";
 import {
+  DEFAULT_RULES,
   newRules,
   type RulesAccount,
   type RulesStatus,
   type RulesView,
   sameAccount,
   type TradingRules,
+  withPreset,
 } from "../../lib/tradingRules";
+import { DeleteRules } from "../rules/DeleteRules";
 import { RulesDashboard } from "../rules/RulesDashboard";
 import { RulesEditor } from "../rules/RulesEditor";
+import { RulesStart } from "../rules/RulesStart";
 
 const keyOf = (account: RulesAccount) => `${account.venue}:${account.id}`;
 
@@ -29,6 +33,10 @@ interface TradingRulesPageProps {
   status?: RulesStatus;
   /** Why that account couldn't be read, when it couldn't. */
   error?: string;
+  /** Its open positions, while it's the live account that's on screen. */
+  positions?: readonly Position[];
+  /** Opens one of them, to close or protect it. */
+  onPosition?: (position: Position) => void;
   /** A venue's name. */
   venueLabel: (venue: VenueId) => string;
   /** A market's coin, for the lists. */
@@ -42,11 +50,11 @@ interface TradingRulesPageProps {
 }
 
 /**
- * Trading rules (after the Rules mockups in `design/`): each account has its
- * own - a prop firm's, a venue's. A row of accounts runs across the top, the
- * one on screen picked to begin with and again whenever the venue changes;
- * under it, that account's dashboard (its limits, a challenge, the tilt
- * signals) or its editor. Rust keeps the rules and checks each account's
+ * Trading rules (after mockups 120-124 in `design/screens`): each account has
+ * its own - a prop firm's, a venue's. A row of accounts runs across the top,
+ * the one on screen picked to begin with and again whenever the venue
+ * changes; under it, where that account stands, or the presets to start from
+ * where it has no rules. Rust keeps the rules and checks each account's
  * orders against its own.
  */
 export function TradingRulesPage({
@@ -56,6 +64,8 @@ export function TradingRulesPage({
   views,
   status,
   error,
+  positions,
+  onPosition,
   venueLabel,
   coinOf,
   onSave,
@@ -67,8 +77,9 @@ export function TradingRulesPage({
   // The account on screen's rules to begin with, and again when the venue
   // or the account on screen changes. An account without rules shows none.
   const [picked, setPicked] = useState(hereKey);
-  // Whose rules are being edited: a saved set's, or new ones for the account on screen.
-  const [editing, setEditing] = useState<"saved" | "new">();
+  // What's being edited: the saved set, or new rules for the account on
+  // screen, begun from a preset.
+  const [editing, setEditing] = useState<"saved" | TradingRules>();
   useEffect(() => {
     setPicked(hereKey);
     setEditing(undefined);
@@ -93,31 +104,12 @@ export function TradingRulesPage({
   const logo = (v: VenueId, size: number) => (
     <img className="rules-venue-logo" src={venueLogos[v]} alt="" width={size} height={size} />
   );
-  const state = (v: RulesView) =>
-    v.pending
-      ? { tone: "waiting", text: t("rules.state.waiting") }
-      : v.on
-        ? { tone: "on", text: t("rules.state.on") }
-        : { tone: "off", text: t("rules.off") };
-  /** New rules for the account on screen, or the way to connect one. */
-  const add = () => (here ? setEditing("new") : onConnect());
-
-  if (editing === "new" && here) {
-    // Named after the venue and sized to the account, to start with; the
-    // rest is the trader's to fill in.
-    const start = newRules(here);
-    const blank: RulesView = {
-      ...start,
-      name: venueLabel(venue),
-      rules:
-        equity === undefined
-          ? start.rules
-          : { ...start.rules, challenge: { ...start.rules.challenge, size: Math.round(equity) } },
-    };
+  if (editing && editing !== "saved" && here) {
+    // Named after the venue to start with; the rest is the trader's to fill in.
     return (
       <RulesEditor
         key={`new:${hereKey}`}
-        view={blank}
+        view={{ ...newRules(here), name: venueLabel(venue), rules: editing }}
         saved={false}
         account={accountName(here)}
         logo={logo(here.venue, 18)}
@@ -140,6 +132,7 @@ export function TradingRulesPage({
         account={accountName(view.account)}
         logo={logo(view.account.venue, 18)}
         equity={onScreen ? equity : shown.status?.equity}
+        status={shown.status}
         onCancel={() => setEditing(undefined)}
         onSave={async (name, on, rules) => {
           await onSave(view.account, name, on, rules);
@@ -151,86 +144,94 @@ export function TradingRulesPage({
 
   return (
     <div className="page rules-page">
-      {/* The accounts with rules, and a way to add the one on screen's. */}
-      <div className="rules-tabs" role="tablist" aria-label={t("rules.tabs")}>
-        {views.map((v) => {
-          const s = state(v);
-          return (
+      <header className="rules-bar">
+        <h1>{t("nav.rules")}</h1>
+        {isNewFeature("rules.page") && <NewTag />}
+        {/* The accounts with rules, and a way to add the one on screen's. */}
+        <div className="rules-tabs" role="tablist" aria-label={t("rules.tabs")}>
+          {views.map((v) => (
             <button
               key={keyOf(v.account)}
               type="button"
               role="tab"
               aria-selected={keyOf(v.account) === picked}
               className="rules-tab"
+              title={accountName(v.account)}
               onClick={() => setPicked(keyOf(v.account))}
             >
-              <span className="rules-tab-logo">{logo(v.account.venue, 22)}</span>
-              <span className="rules-tab-text">
-                <strong>{v.name || accountName(v.account)}</strong>
-                {v.name && v.name !== accountName(v.account) && (
-                  <small>{accountName(v.account)}</small>
-                )}
-              </span>
-              <span className="rules-tab-state" data-tone={s.tone}>
-                {s.text}
-              </span>
+              {logo(v.account.venue, 18)}
+              {v.name || accountName(v.account)}
+              {v.pending ? (
+                <small data-waiting>{t("rules.page.waiting")}</small>
+              ) : v.on ? (
+                <i>
+                  <span className="pd-visually-hidden">{t("rules.state.on")}</span>
+                </i>
+              ) : (
+                <small>{t("rules.page.off")}</small>
+              )}
             </button>
-          );
-        })}
-        {!hereHasRules && (
-          <button
-            type="button"
-            className="rules-tab rules-tab-add"
-            aria-label={t("rules.add", { venue: venueLabel(venue) })}
-            title={t("rules.add", { venue: venueLabel(venue) })}
-            onClick={add}
-          >
-            <LuPlus size={18} aria-hidden />
-          </button>
+          ))}
+          {!hereHasRules && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!view}
+              className="rules-tab"
+              title={t("rules.add", { venue: venueLabel(venue) })}
+              onClick={() => setPicked(hereKey)}
+            >
+              <LuPlus size={15} aria-hidden />
+              {t("rules.page.add")}
+            </button>
+          )}
+        </div>
+        {view && (
+          <div className="rules-bar-end">
+            <DeleteRules
+              key={keyOf(view.account)}
+              name={view.name || accountName(view.account)}
+              on={view.on}
+              onDelete={async () => {
+                await onRemove(view.account);
+                // Gone: back to the account on screen.
+                setPicked(hereKey);
+              }}
+            />
+            <button type="button" className="rules-button" onClick={() => setEditing("saved")}>
+              <LuSlidersHorizontal size={15} aria-hidden />
+              {t("rules.page.edit")}
+            </button>
+          </div>
         )}
-      </div>
+      </header>
       {view ? (
         <RulesDashboard
+          key={keyOf(view.account)}
           view={view}
-          venue={venueLabel(view.account.venue)}
-          equity={onScreen ? equity : undefined}
           status={shown.status}
           error={shown.error}
+          positions={onScreen ? positions : undefined}
+          onPosition={onPosition}
           now={now}
           coinOf={coinOf}
-          onEdit={() => setEditing("saved")}
-          onDelete={async () => {
-            await onRemove(view.account);
-            // Gone: back to the account on screen.
-            setPicked(hereKey);
-          }}
           // Saving what's in force again isn't a loosening: it applies at
           // once and drops the change that was waiting.
           onKeep={() => onSave(view.account, view.name, view.on, view.rules)}
         />
       ) : (
-        // Nothing set for this venue: no rules are shown, only the way to add them.
-        <div className="rules-panel rules-connect">
-          <span className="rules-connect-icon" aria-hidden>
-            {here ? logo(venue, 36) : <LuShield size={30} />}
-          </span>
-          <h2>
-            {here
-              ? t("rules.emptyTitle", { venue: venueLabel(venue) })
-              : t("rules.connectTitle", { venue: venueLabel(venue) })}
-          </h2>
-          <p>{t(here ? "rules.emptyBody" : "rules.connectBody")}</p>
-          <button type="button" className="rules-button rules-primary rules-add" onClick={add}>
-            {here ? (
-              <>
-                <LuPlus size={16} aria-hidden />
-                {t("rules.add", { venue: venueLabel(venue) })}
-              </>
-            ) : (
-              t("wallet.connect")
-            )}
-          </button>
-        </div>
+        <RulesStart
+          key={hereKey}
+          venue={venueLabel(venue)}
+          logo={logo(venue, 18)}
+          connected={here !== undefined}
+          equity={equity}
+          onPick={(preset, size) => {
+            const rules = withPreset(DEFAULT_RULES, preset);
+            setEditing({ ...rules, challenge: { ...rules.challenge, size } });
+          }}
+          onConnect={onConnect}
+        />
       )}
     </div>
   );

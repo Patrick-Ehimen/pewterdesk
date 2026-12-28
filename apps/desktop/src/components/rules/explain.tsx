@@ -2,6 +2,7 @@ import { formatNumber, Hint, type MessageKey, Tooltip, t } from "@pewterdesk/ui"
 import { LuArrowRight, LuCircleHelp } from "react-icons/lu";
 import type { ChangeField, RuleChange, TradingRules } from "../../lib/tradingRules";
 import { span } from "./parts";
+import { PRESET_NAME } from "./presets";
 
 /** A "?" beside a rule's name: what the rule means, on hover or keyboard focus. */
 export function InfoTip({ label, help }: { label: string; help: MessageKey }) {
@@ -39,12 +40,6 @@ const BREACH: Record<TradingRules["breach"], MessageKey> = {
   warnLock: "rules.breach.warnLock",
   lock: "rules.breach.lock",
 };
-const PRESET: Record<TradingRules["preset"], MessageKey> = {
-  classic: "rules.preset.classic",
-  oneStep: "rules.preset.oneStep",
-  instant: "rules.preset.instant",
-  own: "rules.preset.own",
-};
 
 const usd = (v: number) => `${formatNumber(v, v % 1 === 0 ? 0 : 2)} USD`;
 const off = () => t("rules.off");
@@ -54,13 +49,13 @@ export function fieldValue(field: ChangeField, rules: TradingRules): string {
   const c = rules.challenge;
   switch (field) {
     case "start":
-      return `${t(PRESET[rules.preset])} · ${usd(c.size)}`;
+      return `${t(PRESET_NAME[rules.preset])} · ${usd(c.size)}`;
     case "breach":
       return t(BREACH[rules.breach]);
     case "target":
       return `${c.targetPct}%`;
     case "days":
-      return `${c.minDays}–${c.maxDays}`;
+      return c.maxDays > 0 ? `${c.minDays}–${c.maxDays}` : `${c.minDays}+`;
     case "daily":
       return `${c.dailyPct}%`;
     case "max":

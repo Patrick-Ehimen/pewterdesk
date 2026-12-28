@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { spread } from "../src/components/rules/RulesDashboard";
+import { spread } from "../src/lib/rulesRoom";
 
 describe("the equity chart's labels", () => {
   const places = (items: { at: number }[]) => items.map((i) => Number(i.at.toFixed(3)));

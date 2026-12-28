@@ -2425,10 +2425,13 @@ export function App() {
           <TradingRulesPage
             venue={venue}
             account={address}
-            equity={accountData ? Number(accountData.equity) : undefined}
+            // The venue account's own, never the paper or replay one's.
+            equity={!paperOn && accountData ? Number(accountData.equity) : undefined}
             views={tradingRules.views}
             status={tradingRules.status}
             error={tradingRules.error}
+            positions={paperOn ? undefined : accountData?.positions}
+            onPosition={(p) => setDrawerFor({ market: p.market, side: p.side })}
             venueLabel={(id) => VENUES[id].label}
             coinOf={baseFor}
             onSave={tradingRules.save}

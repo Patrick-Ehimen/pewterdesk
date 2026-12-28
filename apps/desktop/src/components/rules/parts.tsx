@@ -1,5 +1,6 @@
-import { dateFormat, formatNumber } from "@pewterdesk/ui";
-import { type ReactNode, useState } from "react";
+import { dateFormat, formatNumber, type MessageKey, t } from "@pewterdesk/ui";
+import { Fragment, type ReactNode, useState } from "react";
+import { roomTone } from "../../lib/rulesRoom";
 
 /** An amount in USD, as the rules show them: "500.00". */
 export const money = (v: number) => formatNumber(v, 2);
@@ -14,96 +15,54 @@ export const span = (minutes: number) =>
 
 export type Tone = "ok" | "warn" | "over" | "info" | "brass" | "muted";
 
-/** A small outlined label: "41.6% USED", "OK", "NEEDS A STOP". */
-export function Badge({ tone = "muted", children }: { tone?: Tone; children: ReactNode }) {
-  return (
-    <span className="rules-badge" data-tone={tone}>
-      <i aria-hidden />
-      {children}
-    </span>
-  );
-}
-
-/** How much of something is used, with an optional tick (where a warning starts). */
-export function Bar({
-  label,
-  share,
-  tone = "ok",
-  tick,
-}: {
-  label: string;
-  /** 0 to 1; unset draws the empty track. */
-  share?: number;
-  tone?: Tone;
-  tick?: number;
-}) {
-  const filled = Math.min(Math.max(share ?? 0, 0), 1);
-  return (
-    <div
-      className="rules-bar"
-      data-tone={tone}
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(filled * 100)}
-    >
-      <span className="rules-bar-fill" style={{ width: `${filled * 100}%` }} />
-      {tick !== undefined && <span className="rules-bar-tick" style={{ left: `${tick * 100}%` }} />}
-    </div>
-  );
-}
+/** A moment's time of day in UTC, as the rules are written: "12:30". */
+export const utcClock = (at: number) => new Date(at).toISOString().slice(11, 16);
 
 /**
- * How much of something is used, as a ring with the share in its middle: the
- * challenge's cards. Unset draws the empty ring and a dash.
+ * A sentence with its `{name}` places filled by figures or controls, so a
+ * translation can put them where its own word order has them.
  */
-export function Ring({
+export function Sentence({ of, slots }: { of: MessageKey; slots: Record<string, ReactNode> }) {
+  return t(of)
+    .split(/\{(\w+)\}/)
+    .map((part, i) =>
+      // The odd parts are the names between the braces.
+      i % 2 ? <Fragment key={part}>{slots[part]}</Fragment> : part,
+    );
+}
+
+/** How much of a limit is used, as a row of ticks; its name says what of. */
+export function Meter({
   label,
   share,
-  tone = "ok",
-  size = 64,
+  count = 30,
 }: {
   label: string;
+  /** 0 to 1, or past it; unset draws none filled. */
   share?: number;
-  tone?: Tone;
-  size?: number;
+  /** One tick each for a few things counted; thirty for an amount. */
+  count?: number;
 }) {
-  const filled = Math.min(Math.max(share ?? 0, 0), 1);
-  // A circle of circumference 100, so the dash is the share in percent.
-  const r = 100 / (2 * Math.PI);
+  const used = Math.min(Math.max(share ?? 0, 0), 1);
+  // Something used always shows: one tick at least.
+  const filled = used > 0 ? Math.max(Math.round(used * count), 1) : 0;
   return (
     <div
-      className="rules-ring"
-      data-tone={tone}
+      className="rules-meter"
+      data-tone={roomTone(share ?? 0)}
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(filled * 100)}
-      style={{ width: size, height: size }}
+      aria-valuenow={Math.round(used * 100)}
     >
-      <svg viewBox="0 0 40 40" aria-hidden>
-        <circle className="rules-ring-track" cx="20" cy="20" r={r} />
-        <circle
-          className="rules-ring-fill"
-          cx="20"
-          cy="20"
-          r={r}
-          strokeDasharray={`${filled * 100} 100`}
-        />
-      </svg>
-      <span className="pd-num">
-        {share === undefined ? "–" : Math.round(Math.min(share, 9.99) * 100)}
-        {share !== undefined && <small>%</small>}
-      </span>
+      {Array.from({ length: count }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a tick is its place in the row
+        <i key={i} data-used={i < filled || undefined} />
+      ))}
     </div>
   );
 }
-
-/** The tone of a limit that's `share` used: fine, close, or reached. */
-export const usedTone = (share: number): Tone =>
-  share >= 1 ? "over" : share >= 0.8 ? "warn" : "ok";
 
 interface NumberFieldProps {
   label: string;
@@ -116,6 +75,8 @@ interface NumberFieldProps {
   whole?: boolean;
   /** Wider, for an amount of money. */
   wide?: boolean;
+  /** Inside a sentence: as wide as its number. */
+  inline?: boolean;
 }
 
 /** A number with its unit beside it. What's typed is kept until it reads as a number. */
@@ -127,19 +88,23 @@ export function NumberField({
   disabled,
   whole,
   wide,
+  inline,
 }: NumberFieldProps) {
   const [text, setText] = useState<string>();
+  const shown = text ?? String(value);
   return (
     <span
       className="rules-field"
       data-disabled={disabled || undefined}
       data-wide={wide || undefined}
+      data-inline={inline || undefined}
     >
       <input
+        style={inline ? { width: `${Math.max(shown.length, 1) + 0.5}ch` } : undefined}
         inputMode={whole ? "numeric" : "decimal"}
         aria-label={label}
         disabled={disabled}
-        value={text ?? String(value)}
+        value={shown}
         onChange={(e) => {
           const next = e.target.value.replace(",", ".");
           if (!(whole ? /^\d*$/ : /^\d*\.?\d*$/).test(next)) return;

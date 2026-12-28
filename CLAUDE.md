@@ -1225,21 +1225,36 @@ Amounts go through `formatMoney` and its kin, never anything an order is built f
 
 ## Trading rules
 
-The Trading rules page (`components/rules/`, after the Rules mockups in
-`design/`) edits each account's rules (one set per account, picked at the
-top of "Your rules") and shows where the chosen account stands: Rust keeps
-both (`crates/engine/src/rules.rs`; `lib/tradingRules.ts` mirrors its `Rules` and
+The Trading rules page (`components/rules/`, after mockups 120-123 in
+`design/screens/`) edits each account's rules (one set per account, a tab each
+along the top) and shows where the chosen account stands: Rust keeps both
+(`crates/engine/src/rules.rs`; `lib/tradingRules.ts` mirrors its `Rules` and
 `Status`), and `hooks/useTradingRules.ts` reads them on a timer, raises the
 notifications (a limit close, a lock, a cool-off, a revenge trade) and feeds
-the banner above the workspace. Each rule has a "?" tip and, in the editor, a
-sentence spelling out what it comes to in the account's numbers
-(`components/rules/explain.tsx`, strings in `locales/rules/en.ts`). Max
-position is one market's position size (notional, what's held there
-included); max leverage is every position's together over equity. The editor
-says whether a save applies now or at 00:00 UTC, and marks each changed row
-with what's in force (`ruleChanges` in `lib/tradingRules.ts` mirrors Rust's
-`looser_than` to explain it; Rust decides), and the dashboard lists a waiting
-change with a way to keep the current rules. The ticket's refusals carry the
+the banner above the workspace. The dashboard (`RulesDashboard.tsx`) opens on
+how much may still be lost, or for how long new positions are stopped; then
+equity between the target and the floors (`EquityCorridor.tsx`, one reading a
+day plus now), the UTC day as one line with its trades, hours, news and
+cool-off (`DayStrip.tsx`), what each limit has left, and the tilt signals.
+Stopped, it says what still works and lists the open positions, whose Manage
+opens the position drawer: the page places nothing itself. Unread or off, it
+shows the limits only, never a figure for what's used. The arithmetic is
+`lib/rulesRoom.ts`; it explains, Rust decides. An account with no rules gets
+the presets drawn to one scale (`RulesStart.tsx`). All but "My own
+rules" hold HyroTrader's published terms for new accounts (`PRESET_TERMS`,
+November 2026: Two-Step, One-Step, Hyro Instant, Hyro Core). Rust keeps Hyro
+Core as `oneStep`
+with `firm: "hyroCore"` (`toKept`), never a new `Preset`: the app and `pdd`
+share the file, and an older build reads a preset it doesn't know as no rules. The editor
+(`RulesEditor.tsx`) is a sentence per rule with its controls in it (`Sentence`
+in `parts.tsx`, strings in `locales/rules/en.ts`), each with a "?" tip and what
+it comes to in the account's numbers, beside a ladder of what the rules allow
+(`AllowLadder.tsx`). Max position is one market's position size (notional,
+what's held there included); max leverage is every position's together over
+equity. The editor says whether a save applies now or at 00:00 UTC, and marks
+each changed row with what's in force (`ruleChanges` in `lib/tradingRules.ts`
+mirrors Rust's `looser_than` to explain it; Rust decides), and the dashboard
+lists a waiting change with a way to keep the current rules. The ticket's refusals carry the
 figures and any waiting limit (`checkText`). Rules are checked on any venue's orders,
 from that venue's fills and closed trades (Hyperliquid's and Aster's are
 built from their fills); if they can't be read, an opening order is refused

@@ -39,7 +39,14 @@ import {
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { trackFeed } from "../lib/feedActivity";
-import type { RuleCheck, RulesStatus, RulesView, TradingRules } from "../lib/tradingRules";
+import {
+  type KeptView,
+  type RuleCheck,
+  type RulesStatus,
+  type TradingRules,
+  toKept,
+  viewFromKept,
+} from "../lib/tradingRules";
 import { hasBackend, invoke, isWeb, openChannel } from "./shell";
 
 /**
@@ -64,6 +71,8 @@ const venueErrorKinds = new Set([
   "key",
   "blocked",
 ]);
+
+const rulesViews = async (views: Promise<KeptView[]>) => (await views).map(viewFromKept);
 
 /** The trading rules' reasons for refusing an order, by the code Rust sends. */
 const BLOCK_TEXT: Record<string, MessageKey> = {
@@ -209,7 +218,7 @@ export const venueClient = {
    * accounts only. Resolves once the venue has accepted it.
    */
   /** Every account's trading rules: whether they're on, and any change waiting. */
-  tradingRules: () => call<RulesView[]>("trading_rules", {}),
+  tradingRules: () => rulesViews(call<KeptView[]>("trading_rules", {})),
 
   /**
    * Saves `account`'s rules under `name`. Tightening applies now; a
@@ -222,11 +231,14 @@ export const venueClient = {
     name: string,
     on: boolean,
     rules: TradingRules,
-  ) => call<RulesView[]>("set_trading_rules", { venue, account, name, on, rules }),
+  ) =>
+    rulesViews(
+      call<KeptView[]>("set_trading_rules", { venue, account, name, on, rules: toKept(rules) }),
+    ),
 
   /** Forgets `account`'s rules at once, on or off. */
   deleteTradingRules: (venue: VenueId, account: string) =>
-    call<RulesView[]>("delete_trading_rules", { venue, account }),
+    rulesViews(call<KeptView[]>("delete_trading_rules", { venue, account })),
 
   /** Where `account` stands against the rules; null while they aren't its. */
   tradingRulesStatus: (venue: VenueId, account: string) =>

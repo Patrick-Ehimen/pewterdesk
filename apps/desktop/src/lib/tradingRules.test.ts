@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULES, nextUtcMidnight, ruleChanges, type TradingRules } from "./tradingRules";
+import {
+  DEFAULT_RULES,
+  fromKept,
+  nextUtcMidnight,
+  PRESETS,
+  ruleChanges,
+  type TradingRules,
+  toKept,
+  withPreset,
+} from "./tradingRules";
 
 const base: TradingRules = DEFAULT_RULES;
 const fields = (next: TradingRules) => ruleChanges(base, next);
@@ -45,5 +54,42 @@ describe("nextUtcMidnight", () => {
   it("is the start of the next UTC day", () => {
     const at = Date.UTC(2026, 10, 11, 17, 30);
     expect(nextUtcMidnight(at)).toBe(Date.UTC(2026, 10, 12));
+  });
+});
+
+describe("PRESET_TERMS", () => {
+  it("holds HyroTrader's terms: target, day, in all, trading days", () => {
+    const terms = (preset: "classic" | "oneStep" | "instant" | "hyroCore") => {
+      const c = withPreset(base, preset).challenge;
+      // Every limit is fixed, from the day's opening equity, with no deadline.
+      expect([c.maxKind, c.dailyFrom, c.maxDays]).toEqual(["static", "equity", 0]);
+      return [c.targetPct, c.dailyPct, c.maxPct, c.minDays];
+    };
+    expect(terms("classic")).toEqual([10, 5, 10, 4]);
+    expect(terms("oneStep")).toEqual([10, 4, 8, 3]);
+    expect(terms("instant")).toEqual([0, 3, 5, 0]);
+    expect(terms("hyroCore")).toEqual([10, 3, 5, 4]);
+  });
+});
+
+describe("a preset as Rust keeps it", () => {
+  it("comes back as it went, whichever it is", () => {
+    for (const preset of PRESETS) {
+      const rules = withPreset(base, preset);
+      expect(fromKept(toKept(rules))).toEqual(rules);
+    }
+  });
+
+  it("keeps Hyro Core under a preset every build knows, with its own terms", () => {
+    const kept = toKept(withPreset(base, "hyroCore"));
+    expect(kept).toMatchObject({ preset: "oneStep", firm: "hyroCore" });
+    expect(kept.challenge).toMatchObject({
+      targetPct: 10,
+      dailyPct: 3,
+      maxPct: 5,
+      maxKind: "static",
+      minDays: 4,
+      maxDays: 0,
+    });
   });
 });

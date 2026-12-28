@@ -38,7 +38,7 @@ describe("trading rules", () => {
     const classic = withPreset({ ...mine, tradesPerDay: 4 }, "classic");
     expect(classic.challenge).toEqual({ size: 50_000, ...PRESET_TERMS.classic });
     expect(classic.tradesPerDay).toBe(4);
-    expect(amounts(classic)).toEqual({ target: 4000, daily: 2500, max: 5000, tradeLoss: 500 });
+    expect(amounts(classic)).toEqual({ target: 5000, daily: 2500, max: 5000, tradeLoss: 500 });
   });
 
   it("knows whether the trading hours are open, and for how long", () => {

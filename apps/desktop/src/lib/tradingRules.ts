@@ -10,7 +10,7 @@ import { formatNumber, t } from "@pewterdesk/ui";
  */
 
 /** The challenge the rules start from; "own" is no challenge, just limits. */
-export const PRESETS = ["classic", "oneStep", "instant", "own"] as const;
+export const PRESETS = ["classic", "oneStep", "instant", "hyroCore", "own"] as const;
 export type Preset = (typeof PRESETS)[number];
 
 /** What reaching a limit does. */
@@ -69,35 +69,49 @@ export interface TradingRules {
 type Terms = Omit<Challenge, "size">;
 
 /**
- * Terms typical of each kind of challenge: generic starting points, not any
- * firm's official rules, and edited freely afterwards.
+ * HyroTrader's terms for a new account, as published in November 2026: its
+ * Two-Step, One-Step, Hyro Instant and Hyro Core (hyrotrader.com, the home
+ * page's table, /faq/rules and /faq/evaluation-process). Every loss limit is
+ * fixed and a share of the starting balance; the day's is measured from the
+ * equity at 00:00 UTC. All are edited freely afterwards. Two-Step's target is
+ * its first phase's (`SECOND_TARGET` the next). What isn't tracked: at most
+ * 40% of a target from one day, and Instant's 3 trading days before a payout.
  */
 export const PRESET_TERMS: Record<Preset, Terms> = {
   classic: {
-    targetPct: 8,
+    targetPct: 10,
     dailyPct: 5,
-    dailyFrom: "balance",
+    dailyFrom: "equity",
     maxPct: 10,
-    maxKind: "intraday",
-    minDays: 5,
-    maxDays: 30,
+    maxKind: "static",
+    minDays: 4,
+    maxDays: 0,
   },
   oneStep: {
     targetPct: 10,
     dailyPct: 4,
-    dailyFrom: "balance",
-    maxPct: 6,
-    maxKind: "intraday",
+    dailyFrom: "equity",
+    maxPct: 8,
+    maxKind: "static",
     minDays: 3,
-    maxDays: 30,
+    maxDays: 0,
   },
   instant: {
     targetPct: 0,
     dailyPct: 3,
     dailyFrom: "equity",
-    maxPct: 6,
-    maxKind: "eod",
+    maxPct: 5,
+    maxKind: "static",
     minDays: 0,
+    maxDays: 0,
+  },
+  hyroCore: {
+    targetPct: 10,
+    dailyPct: 3,
+    dailyFrom: "equity",
+    maxPct: 5,
+    maxKind: "static",
+    minDays: 4,
     maxDays: 0,
   },
   own: {
@@ -111,8 +125,41 @@ export const PRESET_TERMS: Record<Preset, Terms> = {
   },
 };
 
+/** The target of a two-phase challenge's second phase, set by hand on reaching it. */
+export const SECOND_TARGET: Partial<Record<Preset, number>> = { classic: 5 };
+
 /** Whether a preset has a profit target and a count of trading days at all. */
-export const hasTarget = (preset: Preset) => preset === "classic" || preset === "oneStep";
+export const hasTarget = (preset: Preset) =>
+  preset === "classic" || preset === "oneStep" || preset === "hyroCore";
+
+/** Rules as Rust keeps them: a firm's own evaluation is a name beside a plain preset. */
+export type KeptRules = Omit<TradingRules, "preset"> & {
+  preset: Exclude<Preset, "hyroCore">;
+  firm?: string;
+};
+
+/** Hyro Core is kept as a one-phase challenge with a name, so any build of `pdd` reads it. */
+export function toKept({ preset, ...rules }: TradingRules): KeptRules {
+  return preset === "hyroCore"
+    ? { ...rules, preset: "oneStep", firm: "hyroCore" }
+    : { ...rules, preset };
+}
+
+export function fromKept({ firm, ...rules }: KeptRules): TradingRules {
+  return firm === "hyroCore" ? { ...rules, preset: "hyroCore" } : rules;
+}
+
+/** An account's rules as Rust sends them. */
+export type KeptView = Omit<RulesView, "rules" | "pending"> & {
+  rules: KeptRules;
+  pending?: { on: boolean; rules: KeptRules; at: number } | null;
+};
+
+export const viewFromKept = (view: KeptView): RulesView => ({
+  ...view,
+  rules: fromKept(view.rules),
+  pending: view.pending && { ...view.pending, rules: fromKept(view.pending.rules) },
+});
 
 export const DEFAULT_RULES: TradingRules = {
   preset: "own",
@@ -227,6 +274,21 @@ export function amounts(rules: TradingRules) {
 const minutesOf = (clockTime: string) =>
   Number(clockTime.slice(0, 2)) * 60 + Number(clockTime.slice(3));
 
+/** Whether the trading hours (UTC) are open at a moment. */
+export function openAt(hours: TradingRules["hours"], at: Date): boolean {
+  const from = minutesOf(hours.from);
+  const to = minutesOf(hours.to);
+  if (from === to) return false;
+  const m = at.getUTCHours() * 60 + at.getUTCMinutes();
+  const within = from < to ? m >= from && m < to : m >= from || m < to;
+  if (!within) return false;
+  if (hours.days === "everyDay") return true;
+  // The day a window belongs to is the one it started on.
+  const started = from > to && m < to ? new Date(at.getTime() - 86_400_000) : at;
+  const day = started.getUTCDay();
+  return day >= 1 && day <= 5;
+}
+
 /**
  * Whether the trading hours are open at `now`, and how many minutes until
  * that changes. Hours are UTC; a window that ends before it starts runs
@@ -236,23 +298,13 @@ export function hoursNow(
   hours: TradingRules["hours"],
   now: Date,
 ): { open: boolean; minutes: number | undefined } {
-  const from = minutesOf(hours.from);
-  const to = minutesOf(hours.to);
-  if (from === to) return { open: false, minutes: undefined };
-  const openAt = (at: Date) => {
-    const m = at.getUTCHours() * 60 + at.getUTCMinutes();
-    const within = from < to ? m >= from && m < to : m >= from || m < to;
-    if (!within) return false;
-    if (hours.days === "everyDay") return true;
-    // The day a window belongs to is the one it started on.
-    const started = from > to && m < to ? new Date(at.getTime() - 86_400_000) : at;
-    const day = started.getUTCDay();
-    return day >= 1 && day <= 5;
-  };
-  const open = openAt(now);
+  if (hours.from === hours.to) return { open: false, minutes: undefined };
+  const open = openAt(hours, now);
   // A week of minutes at most: the next weekday window is never further.
   for (let ahead = 1; ahead <= 7 * 1440; ahead++) {
-    if (openAt(new Date(now.getTime() + ahead * 60_000)) !== open) return { open, minutes: ahead };
+    if (openAt(hours, new Date(now.getTime() + ahead * 60_000)) !== open) {
+      return { open, minutes: ahead };
+    }
   }
   return { open, minutes: undefined };
 }

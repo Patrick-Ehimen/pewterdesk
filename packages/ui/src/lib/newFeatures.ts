@@ -5,6 +5,8 @@
 /** A feature's id to the day it was built (UTC). Add new ones here; drop them once they've expired. */
 const BUILT = {
   "command.search": "2026-12-26",
+  "rules.page": "2026-12-26",
+  "rules.hyroCore": "2026-12-26",
 } as const;
 
 export type NewFeature = keyof typeof BUILT;
