@@ -11,6 +11,7 @@ import { registerInterval } from "openalgo-charts";
 import type { DrawingInput, DrawingStyle } from "openalgo-charts/draw";
 import type { LiveGate } from "../components/trading/ChartReplay";
 import { ALL_INTERVALS } from "./indicators";
+import type { DeltaFeed } from "./orderFlow";
 import type { ChartLevel } from "./tradeMarks";
 
 // What the price chart (OpenAlgo Charts) needs from the app: where its
@@ -43,6 +44,8 @@ export interface BarSource {
    * chart can draw at once while the venue's history loads.
    */
   cached?: (market: string, interval: CandleInterval) => Candle[] | undefined;
+  /** What was bought and sold at market, for the delta studies; they go by the recorded trades without it. */
+  deltas?: (market: Market, interval: CandleInterval) => DeltaFeed;
 }
 
 /** Most candles asked of a venue in one request. */

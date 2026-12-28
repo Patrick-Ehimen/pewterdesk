@@ -81,6 +81,21 @@ export interface FlowMinute {
   sells: number[];
   /** Every trade of the minute is in it: false where recording began or stopped inside it. */
   complete: boolean;
+  /** Its largest market orders; none on a minute recorded before they were kept. */
+  big?: BigOrder[];
+}
+
+/** A market order, put together from its trades (`tallyOrders`). */
+export interface BigOrder {
+  /** Milliseconds since the epoch. */
+  time: number;
+  side: "buy" | "sell";
+  /** The average price it traded at. */
+  price: number;
+  /** In base units. */
+  size: number;
+  /** The venue it traded on, where that isn't the chart's own market. */
+  venue?: string;
 }
 
 /** Trades by minute and price: minute start to price to [buy, sell]. */
@@ -111,6 +126,7 @@ export function flowMinute(
   start: number,
   byPrice: Map<number, [number, number]>,
   complete: boolean,
+  big: BigOrder[] = [],
 ): FlowMinute {
   const prices: number[] = [];
   const buys: number[] = [];
@@ -120,7 +136,95 @@ export function flowMinute(
     buys.push(buy);
     sells.push(sell);
   }
-  return { start, prices, buys, sells, complete };
+  return { start, prices, buys, sells, complete, big };
+}
+
+/** What market buys came to over market sells in a minute, or in a short candle, in base units. */
+export interface MinuteDelta {
+  /** Milliseconds since the epoch. */
+  start: number;
+  delta: number;
+}
+
+/**
+ * Where the delta studies read what was bought and sold at market when the
+ * candles say it (Binance's and Aster's do): the chart's market, or the same
+ * coin on another venue. The app implements it, a short candle to a
+ * `MinuteDelta`, and it goes on by itself while anything is subscribed.
+ */
+export interface DeltaFeed {
+  /** `none`: nobody publishes it for this coin. */
+  state: () => "loading" | "ready" | "none";
+  /** The other venue's name, where it isn't the chart's own market. */
+  elsewhere: () => string | undefined;
+  /** What's loaded, oldest first, with no holes. */
+  deltas: () => readonly MinuteDelta[];
+  /** Loads back to `from` (ms), if it isn't already. */
+  reach: (from: number) => void;
+  subscribe: (onChange: () => void) => () => void;
+}
+
+export function minuteDelta(m: FlowMinute): MinuteDelta {
+  let delta = 0;
+  for (let i = 0; i < m.prices.length; i++) delta += (m.buys[i] ?? 0) - (m.sells[i] ?? 0);
+  return { start: m.start, delta };
+}
+
+const MONTH_S = 28 * 86_400;
+
+type Column = (number | null)[];
+
+/** Where a bar ends, `span` being the shortest on the chart: by the calendar for months and longer. */
+function barEnd(start: number, span: number): number {
+  if (span < MONTH_S || !Number.isFinite(span)) return start + span;
+  const at = new Date(start * 1000);
+  const months = Math.round(span / (30.4 * 86_400));
+  return Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + months, 1) / 1000;
+}
+
+/** The delta of each bar, and the running total's open, high, low and close over it. */
+export interface DeltaBars {
+  delta: Column;
+  open: Column;
+  high: Column;
+  low: Column;
+  close: Column;
+}
+
+/**
+ * Market buys less market sells for each bar starting at `times` (ascending,
+ * seconds), and the cumulative volume delta over it as a candle: from where
+ * the bar before left it, through every minute in turn. Null on a bar with
+ * nothing recorded, so a gap in the recording shows as one, and everywhere
+ * on bars that don't follow the clock (Renko's). Minutes before the first
+ * bar or past the last one's end, as in a replay, aren't counted.
+ */
+export function deltaBars(minutes: readonly MinuteDelta[], times: readonly number[]): DeltaBars {
+  const blank = (): Column => new Array(times.length).fill(null);
+  const out = { delta: blank(), open: blank(), high: blank(), low: blank(), close: blank() };
+  let span = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < times.length; i++) {
+    const gap = (times[i] as number) - (times[i - 1] as number);
+    if (gap <= 0) return out;
+    span = Math.min(span, gap);
+  }
+  let at = 0;
+  let sum = 0;
+  for (const m of minutes) {
+    const seconds = m.start / 1000;
+    while (at + 1 < times.length && (times[at + 1] as number) <= seconds) at++;
+    const start = times[at];
+    if (start === undefined || seconds < start) continue;
+    if (seconds >= barEnd(start, span)) continue;
+    const before = sum;
+    sum += m.delta;
+    out.open[at] ??= before;
+    out.delta[at] = (out.delta[at] ?? 0) + m.delta;
+    out.high[at] = Math.max(out.high[at] ?? before, sum);
+    out.low[at] = Math.min(out.low[at] ?? before, sum);
+    out.close[at] = sum;
+  }
+  return out;
 }
 
 /** `minutes` added into bars `barSeconds` wide, as `flowBars` does trades. */

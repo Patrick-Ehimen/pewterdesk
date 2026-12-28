@@ -349,6 +349,7 @@ export {
 } from "./lib/alerts";
 export { roundToStep } from "./lib/calculator";
 export { formatCountdown, INTERVAL_MS } from "./lib/chart";
+export { keyLevels, nakedLevels, openGaps } from "./lib/chartLevels";
 export { CHART_TYPE_GROUPS, favoriteChartTypes, groupedChartTypes } from "./lib/chartTypes";
 export {
   avgFillTo,
@@ -369,6 +370,8 @@ export {
   setDisplayCurrency,
   useDisplayCurrency,
 } from "./lib/displayCurrency";
+export * from "./lib/flowAlerts";
+export * from "./lib/flowTools";
 export {
   decimalsOf,
   formatCompact,
@@ -413,7 +416,7 @@ export type {
   BarSource,
   ChartAnalysis,
 } from "./lib/openAlgoChart";
-export { analysisDrawings, type ChartNewsEvent, type FxSource } from "./lib/openAlgoChart";
+export { analysisDrawings, type ChartNewsEvent, type FxSource, toBar } from "./lib/openAlgoChart";
 export * from "./lib/orderFlow";
 export {
   closeOrder,
