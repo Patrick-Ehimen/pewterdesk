@@ -419,6 +419,7 @@ pub fn rest_candle(row: &[String]) -> Option<Candle> {
         low: opt_decimal(&row[3])?,
         close: opt_decimal(&row[4])?,
         volume: opt_decimal(&row[5])?,
+        buy_volume: None,
     })
 }
 
@@ -442,6 +443,7 @@ impl From<&WsKline> for Candle {
             low: decimal(&k.low),
             close: decimal(&k.close),
             volume: decimal(&k.volume),
+            buy_volume: None,
         }
     }
 }
@@ -834,6 +836,7 @@ mod tests {
             low: d(l),
             close: d(c),
             volume: d(v),
+            buy_volume: None,
         }
     }
 

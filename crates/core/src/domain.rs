@@ -270,6 +270,11 @@ pub struct Candle {
     pub close: Decimal,
     /// Traded size over the candle, in base units.
     pub volume: Decimal,
+    /// How much of `volume` was bought at market, the rest being sold at
+    /// market; `None` on a venue whose candles don't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub buy_volume: Option<Decimal>,
 }
 
 /// One market's line in a screener: enough to rank and compare markets.

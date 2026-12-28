@@ -341,8 +341,9 @@ pub fn interval_code(interval: CandleInterval) -> &'static str {
     }
 }
 
-/// A REST kline: an array whose first six entries are the open time, OHLC
-/// and base volume. The rest (close time, quote volume, counts) is skipped.
+/// A REST kline: an array of the open time, OHLC and base volume, then the
+/// close time, quote volume and trade count (skipped) and the base volume
+/// bought at market. What's after that is skipped too.
 pub struct Kline(pub DomainCandle);
 
 impl<'de> Deserialize<'de> for Kline {
@@ -364,6 +365,10 @@ impl<'de> Deserialize<'de> for Kline {
                 let low = seq.next_element()?.ok_or_else(|| missing(3))?;
                 let close = seq.next_element()?.ok_or_else(|| missing(4))?;
                 let volume = seq.next_element()?.ok_or_else(|| missing(5))?;
+                for _ in 0..3 {
+                    seq.next_element::<IgnoredAny>()?;
+                }
+                let buy_volume = seq.next_element()?;
                 while seq.next_element::<IgnoredAny>()?.is_some() {}
                 Ok(Kline(DomainCandle {
                     open_time,
@@ -372,6 +377,7 @@ impl<'de> Deserialize<'de> for Kline {
                     low,
                     close,
                     volume,
+                    buy_volume,
                 }))
             }
         }
@@ -395,6 +401,9 @@ pub struct WsKlineBody {
     pub l: Decimal,
     pub c: Decimal,
     pub v: Decimal,
+    /// Of `v`, what was bought at market.
+    #[serde(rename = "V")]
+    pub taker_buy: Option<Decimal>,
 }
 
 impl From<WsKlineBody> for DomainCandle {
@@ -406,6 +415,7 @@ impl From<WsKlineBody> for DomainCandle {
             low: k.l,
             close: k.c,
             volume: k.v,
+            buy_volume: k.taker_buy,
         }
     }
 }
@@ -924,6 +934,7 @@ mod tests {
         assert_eq!(c.open_time, 1792918800000);
         assert_eq!(c.close, dec("80126.60"));
         assert_eq!(c.volume, dec("2104.755"));
+        assert_eq!(c.buy_volume, Some(dec("540.535")));
         assert!(serde_json::from_value::<Kline>(json!([1000, "1.0"])).is_err());
     }
 

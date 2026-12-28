@@ -220,7 +220,12 @@ openTime: number, open: Decimal, high: Decimal, low: Decimal, close: Decimal,
 /**
  * Traded size over the candle, in base units.
  */
-volume: Decimal, };
+volume: Decimal, 
+/**
+ * How much of `volume` was bought at market, the rest being sold at
+ * market; `None` on a venue whose candles don't say.
+ */
+buyVolume?: Decimal, };
 
 /**
  * Candle widths the terminal offers: the ones every launch venue serves,
