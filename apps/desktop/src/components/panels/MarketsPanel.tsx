@@ -10,6 +10,7 @@ import type {
 } from "@pewterdesk/core";
 import {
   ALL_INTERVALS,
+  bookShownOn,
   type ChartAnalysis,
   ChartSkeleton,
   DepthChart,
@@ -20,6 +21,7 @@ import {
   FUNDING_RESOLUTIONS,
   FundingChart,
   type FundingResolution,
+  flowToolsOn,
   fundingSeries,
   IconButton,
   OpenAlgoChart,
@@ -30,7 +32,11 @@ import {
 } from "@pewterdesk/ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { LuFullscreen, LuMaximize2, LuMinimize2, LuPercent, LuShrink } from "react-icons/lu";
+import { useBigHistory } from "../../hooks/useBigHistory";
+import { useFlowAlertsControl } from "../../hooks/useFlowAlerts";
 import { useRecordedFlow } from "../../hooks/useFlowRecorder";
+import { useFlowTools } from "../../hooks/useFlowTools";
+import { useReplayFlow } from "../../hooks/useReplayFlow";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
 import {
   type Feed,
@@ -48,6 +54,7 @@ import {
   toggled,
 } from "../../lib/chartPrefs";
 import { chartFx } from "../../lib/fxRates";
+import { spansWith, withReplay } from "../../lib/replayFlow";
 import { loadViewPrefs, saveViewPrefs, spanFraction, type ViewPrefs } from "../../lib/viewPrefs";
 import type { ExpandMode } from "../../lib/workspace";
 import { FeedView } from "../FeedView";
@@ -204,8 +211,31 @@ export function MarketsPanel({
   // missing minutes fetched where the venue allows), the book's samples
   // while the heatmap is on.
   const [footprint, setFootprint] = useState(false);
-  const flowOn = standardChart && (footprint || views.chart.heatmap);
-  const flow = useRecordedFlow(venue, market?.id, flowOn, standardChart && footprint);
+  // CVD, where the study is on, is added up from the same trades.
+  const [cvd, setCvd] = useState(false);
+  const [flowTools, setFlowTools] = useFlowTools("pd.flowTools");
+  const toolsOn = flowToolsOn(flowTools);
+  const tradesOn = standardChart && (footprint || cvd || toolsOn);
+  const bookOn = views.chart.heatmap && bookShownOn(flowTools, interval);
+  const flowOn = tradesOn || (standardChart && bookOn);
+  const flow = useRecordedFlow(venue, market?.id, flowOn, tradesOn);
+  const replayFlow = useReplayFlow(venue, market, tradesOn);
+  const flowMinutes = useMemo(
+    () => withReplay(flow.minutes, replayFlow.minutes),
+    [flow.minutes, replayFlow.minutes],
+  );
+  const flowAlerts = useFlowAlertsControl(venue, market);
+  const big = useBigHistory(
+    venue,
+    market,
+    standardChart && flowTools.big,
+    flowTools.bigDays,
+    flow.minutes,
+  );
+  const bigPast = useMemo(
+    () => spansWith(big.past, replayFlow.spans),
+    [big.past, replayFlow.spans],
+  );
   // The chart asks for its own candles, as it is scrolled back.
   const barSource = useMemo(() => venueBarSource(venue), [venue]);
   const chartNews = useChartNews();
@@ -399,12 +429,27 @@ export function MarketsPanel({
                     fills={views.chart.fills ? marketFills : undefined}
                     news={views.chart.news ? chartNews : undefined}
                     orderFlow={{
-                      minutes: footprint ? flow.minutes : undefined,
-                      samples: views.chart.heatmap ? flow.samples : undefined,
+                      minutes: footprint ? flowMinutes : undefined,
+                      trades: cvd ? flowMinutes : undefined,
+                      recorded: toolsOn ? flowMinutes : undefined,
+                      history: big.history,
+                      past: bigPast,
+                      replay: replayFlow.status,
+                      samples: bookOn ? flow.samples : undefined,
                       heatmap: views.chart.heatmap,
                     }}
                     onFootprint={setFootprint}
-                    onReplay={onReplay && ((progress) => onReplay(shown.id, progress))}
+                    onCvd={setCvd}
+                    flowTools={flowTools}
+                    onFlowTools={setFlowTools}
+                    onHeatmap={(heatmap) =>
+                      updateViews((v) => ({ ...v, chart: { ...v.chart, heatmap } }))
+                    }
+                    onReplay={(progress) => {
+                      replayFlow.onReplay(progress);
+                      onReplay?.(shown.id, progress);
+                    }}
+                    flowAlerts={flowAlerts}
                     analysis={levels?.market === shown.id ? levels.analysis : undefined}
                     onClearAnalysis={onClearLevels}
                     fx={chartFx}

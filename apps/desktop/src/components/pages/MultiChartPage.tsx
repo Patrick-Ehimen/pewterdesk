@@ -15,6 +15,7 @@ import {
   type DrawnChartsNav,
   type ExitKind,
   exitMove,
+  flowToolsOn,
   formatNumber,
   formatSigned,
   MarketSearch,
@@ -38,6 +39,10 @@ import {
   LuTrash2,
 } from "react-icons/lu";
 import { appClient, oneWindow } from "../../api/appClient";
+import { useBigHistory } from "../../hooks/useBigHistory";
+import { useFlowAlertsControl } from "../../hooks/useFlowAlerts";
+import { useRecordedFlow } from "../../hooks/useFlowRecorder";
+import { useReplayFlow } from "../../hooks/useReplayFlow";
 import { useChartNews, useMarketSummaries, useMarkets } from "../../hooks/useVenueFeeds";
 import { venueBarSource } from "../../lib/barSource";
 import { exportChartImage } from "../../lib/chartPrefs";
@@ -75,6 +80,7 @@ import {
   withSet,
   withSync,
 } from "../../lib/multiChart";
+import { spansWith, withReplay } from "../../lib/replayFlow";
 import { isVenue, VENUES } from "../../lib/venues";
 import { HoldButton } from "../HoldButton";
 import { SettingSwitch, SettingsPopover } from "../panels/ViewSettings";
@@ -291,6 +297,22 @@ export function Cell({
   // The chart asks for its own candles, as it is scrolled back.
   const source = useMemo(() => venueBarSource(cell.venue), [cell.venue]);
   const news = useChartNews();
+  // The market's trades, recorded while the chart has a CVD study.
+  const [cvd, setCvd] = useState(false);
+  const toolsOn = flowToolsOn(cell.settings.flow);
+  const flow = useRecordedFlow(cell.venue, market?.id, cvd || toolsOn, cvd || toolsOn);
+  const { big: bigOn, bigDays } = cell.settings.flow;
+  const big = useBigHistory(cell.venue, market, bigOn, bigDays, flow.minutes);
+  const replayFlow = useReplayFlow(cell.venue, market, cvd || toolsOn);
+  const flowMinutes = useMemo(
+    () => withReplay(flow.minutes, replayFlow.minutes),
+    [flow.minutes, replayFlow.minutes],
+  );
+  const bigPast = useMemo(
+    () => spansWith(big.past, replayFlow.spans),
+    [big.past, replayFlow.spans],
+  );
+  const flowAlerts = useFlowAlertsControl(cell.venue, market);
   const change =
     summary && Number(summary.prevDayPrice) > 0
       ? (Number(summary.markPrice) / Number(summary.prevDayPrice) - 1) * 100
@@ -476,6 +498,18 @@ export function Cell({
             orders={settings.levels ? orders : undefined}
             news={settings.news ? news : undefined}
             fx={chartFx}
+            orderFlow={{
+              trades: cvd ? flowMinutes : undefined,
+              recorded: toolsOn ? flowMinutes : undefined,
+              history: big.history,
+              past: bigPast,
+              replay: replayFlow.status,
+            }}
+            onReplay={replayFlow.onReplay}
+            flowAlerts={flowAlerts}
+            flowTools={settings.flow}
+            onFlowTools={(tools) => onSettings({ ...settings, flow: tools })}
+            onCvd={setCvd}
             onMoveExit={moveExit}
             loading={
               <div className="chart-loader" role="status" aria-label={t("chart.loading")}>

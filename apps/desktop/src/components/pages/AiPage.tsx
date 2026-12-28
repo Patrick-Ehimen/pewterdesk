@@ -4,6 +4,7 @@ import {
   type ChartAnalysis,
   dateFormat,
   decimalsOf,
+  flowToolsOn,
   formatCompact,
   formatNumber,
   formatSigned,
@@ -77,8 +78,13 @@ import {
   type CryptoOverview,
 } from "../../api/venueClient";
 import { aiChatsStore, type ChatCloud, useAiChats } from "../../hooks/useAiChats";
+import { useBigHistory } from "../../hooks/useBigHistory";
+import { useFlowAlertsControl } from "../../hooks/useFlowAlerts";
+import { useRecordedFlow } from "../../hooks/useFlowRecorder";
+import { useFlowTools } from "../../hooks/useFlowTools";
 import { useCloudAuth } from "../../hooks/useJournal";
 import { useMarketHistories } from "../../hooks/useMapData";
+import { useReplayFlow } from "../../hooks/useReplayFlow";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
 import {
   type Feed,
@@ -99,6 +105,7 @@ import {
 import { venueBarSource } from "../../lib/barSource";
 import { bandOf, sideOf } from "../../lib/fearGreed";
 import { chartFx } from "../../lib/fxRates";
+import { spansWith, withReplay } from "../../lib/replayFlow";
 import { AiAnswer, Thinking } from "../ai/AiAnswer";
 import { CloudGate } from "../plan/CloudGate";
 import { LoadingMark } from "../Splash";
@@ -1482,6 +1489,22 @@ function ChartView({
 }: ChartViewProps) {
   const source = useMemo(() => venueBarSource(venue), [venue]);
   const chartNews = useChartNews();
+  // The market's trades, recorded while the chart has a CVD study.
+  const [cvd, setCvd] = useState(false);
+  const [flowTools, setFlowTools] = useFlowTools("pd.ai.flowTools");
+  const toolsOn = flowToolsOn(flowTools);
+  const flow = useRecordedFlow(venue, market?.id, cvd || toolsOn, cvd || toolsOn);
+  const big = useBigHistory(venue, market, flowTools.big, flowTools.bigDays, flow.minutes);
+  const replayFlow = useReplayFlow(venue, market, cvd || toolsOn);
+  const flowMinutes = useMemo(
+    () => withReplay(flow.minutes, replayFlow.minutes),
+    [flow.minutes, replayFlow.minutes],
+  );
+  const bigPast = useMemo(
+    () => spansWith(big.past, replayFlow.spans),
+    [big.past, replayFlow.spans],
+  );
+  const flowAlerts = useFlowAlertsControl(venue, market);
   // Drawn only on the market they were made for: an answer picked to show,
   // else the market's own latest analysis, whichever chat drew it.
   const onScreen = (m: AiChartMarks | undefined) =>
@@ -1517,6 +1540,18 @@ function ChartView({
             analysis={analysis}
             news={chartNews}
             fx={chartFx}
+            orderFlow={{
+              trades: cvd ? flowMinutes : undefined,
+              recorded: toolsOn ? flowMinutes : undefined,
+              history: big.history,
+              past: bigPast,
+              replay: replayFlow.status,
+            }}
+            onReplay={replayFlow.onReplay}
+            flowAlerts={flowAlerts}
+            flowTools={flowTools}
+            onFlowTools={setFlowTools}
+            onCvd={setCvd}
             loading={
               <div className="chart-loader" role="status" aria-label={t("chart.loading")}>
                 <LoadingMark size={56} />
