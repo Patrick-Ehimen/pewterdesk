@@ -588,6 +588,8 @@ export const GRAPH_TEMPLATES = [
   "valueArea",
   "chochOb",
   "donchian",
+  "deltaBreakout",
+  "deltaDivergence",
 ] as const;
 export type GraphTemplate = (typeof GRAPH_TEMPLATES)[number];
 
@@ -831,6 +833,69 @@ export function graphTemplate(id: GraphTemplate | "blank"): Graph {
           "breakout.result>all.a",
           "trending.result>all.b",
           "all.result>branch.condition",
+          "target.profile>entry.target",
+          ...PROFILE_WIRES,
+        ],
+      );
+    case "deltaBreakout":
+      return build(
+        [
+          ["event", "barClose"],
+          ["flat", "noPosition"],
+          ["branch", "branch"],
+          ["place", "place"],
+          ["channel", "donchian"],
+          ["price", "price"],
+          ["breakout", "crosses", { dir: "above" }],
+          ["delta", "delta"],
+          ["buying", "compare", { op: "gt", b: 10 }],
+          ["all", "and"],
+          ["risk", "riskProfile"],
+          ["stop", "stopProfile", { type: "atr", value: 2 }],
+          ["target", "targetProfile", { type: "trailAtr", value: 3 }],
+          ["entry", "createEntry", { side: "buy" }],
+        ],
+        [
+          "event.next>flat.in",
+          "flat.next>branch.in",
+          "branch.true>place.in",
+          "price.value>breakout.a",
+          "channel.upper>breakout.b",
+          "delta.share>buying.a",
+          "breakout.result>all.a",
+          "buying.result>all.b",
+          "all.result>branch.condition",
+          "target.profile>entry.target",
+          ...PROFILE_WIRES,
+        ],
+      );
+    case "deltaDivergence":
+      return build(
+        [
+          ["event", "barClose"],
+          ["flat", "noPosition"],
+          ["branch", "branch"],
+          ["place", "place"],
+          ["price", "price"],
+          ["delta", "delta", { reset: "never" }],
+          ["divergence", "divergence", { kind: "regularBull", lookback: 30 }],
+          ["buying", "compare", { op: "gt", b: 0 }],
+          ["turn", "sequence", { within: 5 }],
+          ["risk", "riskProfile"],
+          ["stop", "stopProfile", { type: "atr", value: 1.5 }],
+          ["target", "targetProfile", { type: "rMultiple", value: 2 }],
+          ["entry", "createEntry", { side: "buy" }],
+        ],
+        [
+          "event.next>flat.in",
+          "flat.next>branch.in",
+          "branch.true>place.in",
+          "price.value>divergence.price",
+          "delta.cvd>divergence.osc",
+          "delta.share>buying.a",
+          "divergence.found>turn.first",
+          "buying.result>turn.then",
+          "turn.result>branch.condition",
           "target.profile>entry.target",
           ...PROFILE_WIRES,
         ],

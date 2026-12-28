@@ -916,7 +916,7 @@
           "kind": "riskProfile",
           "params": {},
           "x": 40,
-          "y": 566
+          "y": 592
         },
         {
           "id": "stop",
@@ -926,7 +926,7 @@
             "value": 1.2
           },
           "x": 40,
-          "y": 727
+          "y": 753
         },
         {
           "id": "target",
@@ -1442,6 +1442,394 @@
         },
         {
           "from": "all",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    },
+    "deltaBreakout": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "flat",
+          "kind": "noPosition",
+          "params": {},
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {},
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "channel",
+          "kind": "donchian",
+          "params": {},
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "price",
+          "kind": "price",
+          "params": {},
+          "x": 40,
+          "y": 353
+        },
+        {
+          "id": "breakout",
+          "kind": "crosses",
+          "params": {
+            "dir": "above"
+          },
+          "x": 340,
+          "y": 100
+        },
+        {
+          "id": "delta",
+          "kind": "delta",
+          "params": {},
+          "x": 40,
+          "y": 540
+        },
+        {
+          "id": "buying",
+          "kind": "compare",
+          "params": {
+            "op": "gt",
+            "b": 10
+          },
+          "x": 340,
+          "y": 287
+        },
+        {
+          "id": "all",
+          "kind": "and",
+          "params": {},
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {},
+          "x": 40,
+          "y": 727
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "atr",
+            "value": 2
+          },
+          "x": 40,
+          "y": 888
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "type": "trailAtr",
+            "value": 3
+          },
+          "x": 40,
+          "y": 1127
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "side": "buy"
+          },
+          "x": 340,
+          "y": 474
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "flat",
+          "input": "in"
+        },
+        {
+          "from": "flat",
+          "out": "next",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "price",
+          "out": "value",
+          "to": "breakout",
+          "input": "a"
+        },
+        {
+          "from": "channel",
+          "out": "upper",
+          "to": "breakout",
+          "input": "b"
+        },
+        {
+          "from": "delta",
+          "out": "share",
+          "to": "buying",
+          "input": "a"
+        },
+        {
+          "from": "breakout",
+          "out": "result",
+          "to": "all",
+          "input": "a"
+        },
+        {
+          "from": "buying",
+          "out": "result",
+          "to": "all",
+          "input": "b"
+        },
+        {
+          "from": "all",
+          "out": "result",
+          "to": "branch",
+          "input": "condition"
+        },
+        {
+          "from": "target",
+          "out": "profile",
+          "to": "entry",
+          "input": "target"
+        },
+        {
+          "from": "risk",
+          "out": "profile",
+          "to": "entry",
+          "input": "risk"
+        },
+        {
+          "from": "stop",
+          "out": "profile",
+          "to": "entry",
+          "input": "stop"
+        },
+        {
+          "from": "entry",
+          "out": "entry",
+          "to": "place",
+          "input": "entry"
+        }
+      ]
+    },
+    "deltaDivergence": {
+      "nodes": [
+        {
+          "id": "event",
+          "kind": "barClose",
+          "params": {},
+          "x": 40,
+          "y": 40
+        },
+        {
+          "id": "flat",
+          "kind": "noPosition",
+          "params": {},
+          "x": 340,
+          "y": 40
+        },
+        {
+          "id": "branch",
+          "kind": "branch",
+          "params": {},
+          "x": 940,
+          "y": 40
+        },
+        {
+          "id": "place",
+          "kind": "place",
+          "params": {},
+          "x": 1240,
+          "y": 40
+        },
+        {
+          "id": "price",
+          "kind": "price",
+          "params": {},
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "delta",
+          "kind": "delta",
+          "params": {
+            "reset": "never"
+          },
+          "x": 40,
+          "y": 327
+        },
+        {
+          "id": "divergence",
+          "kind": "divergence",
+          "params": {
+            "kind": "regularBull",
+            "lookback": 30
+          },
+          "x": 340,
+          "y": 100
+        },
+        {
+          "id": "buying",
+          "kind": "compare",
+          "params": {
+            "op": "gt",
+            "b": 0
+          },
+          "x": 340,
+          "y": 313
+        },
+        {
+          "id": "turn",
+          "kind": "sequence",
+          "params": {
+            "within": 5
+          },
+          "x": 640,
+          "y": 40
+        },
+        {
+          "id": "risk",
+          "kind": "riskProfile",
+          "params": {},
+          "x": 40,
+          "y": 514
+        },
+        {
+          "id": "stop",
+          "kind": "stopProfile",
+          "params": {
+            "type": "atr",
+            "value": 1.5
+          },
+          "x": 40,
+          "y": 675
+        },
+        {
+          "id": "target",
+          "kind": "targetProfile",
+          "params": {
+            "type": "rMultiple",
+            "value": 2
+          },
+          "x": 40,
+          "y": 914
+        },
+        {
+          "id": "entry",
+          "kind": "createEntry",
+          "params": {
+            "side": "buy"
+          },
+          "x": 340,
+          "y": 500
+        }
+      ],
+      "edges": [
+        {
+          "from": "event",
+          "out": "next",
+          "to": "flat",
+          "input": "in"
+        },
+        {
+          "from": "flat",
+          "out": "next",
+          "to": "branch",
+          "input": "in"
+        },
+        {
+          "from": "branch",
+          "out": "true",
+          "to": "place",
+          "input": "in"
+        },
+        {
+          "from": "price",
+          "out": "value",
+          "to": "divergence",
+          "input": "price"
+        },
+        {
+          "from": "delta",
+          "out": "cvd",
+          "to": "divergence",
+          "input": "osc"
+        },
+        {
+          "from": "delta",
+          "out": "share",
+          "to": "buying",
+          "input": "a"
+        },
+        {
+          "from": "divergence",
+          "out": "found",
+          "to": "turn",
+          "input": "first"
+        },
+        {
+          "from": "buying",
+          "out": "result",
+          "to": "turn",
+          "input": "then"
+        },
+        {
+          "from": "turn",
           "out": "result",
           "to": "branch",
           "input": "condition"

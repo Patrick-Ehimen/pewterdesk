@@ -2,12 +2,13 @@
 //! still serves (a page at a time), recorded as they come - so the next
 //! backtest reads them here, and what the venue drops off stays.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use pewterdesk_core::{CandleInterval, VenueError, VenueId};
+use pewterdesk_core::{Candle, CandleInterval, ExchangeAdapter, VenueError, VenueId};
 use pewterdesk_strategy::Bar;
 
-use super::feed::{interval_name, recorded, venue_name, Recording};
+use super::feed::{interval_name, recorded, stored, venue_name, Recording};
 use crate::algo::Host;
 use crate::rules::now_ms;
 
@@ -15,6 +16,128 @@ use crate::rules::now_ms;
 const PAGE: u32 = 1000;
 /// The most pages read for one backtest.
 const MAX_PAGES: usize = 40;
+
+/// Whether a venue's candles say how much was bought at market.
+pub fn says_who_bought(venue: VenueId) -> bool {
+    matches!(venue, VenueId::Binance | VenueId::Aster)
+}
+
+/// The venue's candles read back from `now`, a page at a time, until `since`
+/// is covered; as far as it got, if a later page fails.
+async fn pages(
+    adapter: &dyn ExchangeAdapter,
+    market: &str,
+    interval: CandleInterval,
+    since: u64,
+    now: u64,
+) -> Result<Vec<Candle>, VenueError> {
+    let mut before = now;
+    let mut fetched: Vec<Candle> = Vec::new();
+    for _ in 0..MAX_PAGES {
+        if before <= since {
+            break;
+        }
+        let page = match adapter.candles(market, interval, before, PAGE).await {
+            Ok(page) => page,
+            // A venue without history.
+            Err(VenueError::Unsupported(_)) => break,
+            Err(e) if fetched.is_empty() => return Err(e),
+            Err(_) => break,
+        };
+        let Some(oldest) = page.iter().map(|c| c.open_time).min() else {
+            break;
+        };
+        if oldest >= before {
+            break;
+        }
+        before = oldest;
+        fetched.extend(page);
+    }
+    Ok(fetched)
+}
+
+/// The coin a market trades, whatever a venue puts before it: `kPEPE` and
+/// `1000PEPE` are `PEPE`.
+fn coin(base: &str) -> String {
+    let rest = match base.strip_prefix('k') {
+        Some(r) if r.starts_with(|c: char| c.is_ascii_uppercase() || c.is_ascii_digit()) => r,
+        _ => {
+            let digits = base.trim_start_matches(|c: char| c.is_ascii_digit());
+            let front = &base[..base.len() - digits.len()];
+            let multiple =
+                front.len() >= 4 && front.starts_with('1') && front[1..].bytes().all(|b| b == b'0');
+            if multiple && !digits.is_empty() {
+                digits
+            } else {
+                base
+            }
+        }
+    };
+    rest.to_ascii_uppercase()
+}
+
+/// How far a coin's price may be from its namesake's: 2%, whatever the
+/// multiple in front of either.
+fn same_price(a: f64, b: f64) -> bool {
+    if !(a > 0.0 && b > 0.0) {
+        return false;
+    }
+    let times = (a / b).log10();
+    let whole = (times / 3.0).round() * 3.0;
+    (10f64.powf(times - whole) - 1.0).abs() <= 0.02
+}
+
+/// Puts who bought on the candles of a venue that doesn't say: the share
+/// bought on Binance of the same coin over the same candle. An error if
+/// Binance has no such market, so a rule on it isn't tested on nothing.
+pub async fn who_bought(
+    host: &Arc<dyn Host>,
+    venue: VenueId,
+    market: &str,
+    interval: CandleInterval,
+    bars: &mut [Bar],
+) -> Result<(), VenueError> {
+    let (Some(first), Some(last)) = (bars.first().copied(), bars.last().copied()) else {
+        return Ok(());
+    };
+    if says_who_bought(venue) {
+        return Ok(());
+    }
+    let none = || {
+        VenueError::InvalidRequest(
+            "no record of who bought and sold in this market: try it on Binance or Aster".into(),
+        )
+    };
+    let here = host.venues().adapter(venue)?.markets().await?;
+    let base = here.iter().find(|m| m.id == market).map(|m| coin(&m.base));
+    let binance = host.venues().adapter(VenueId::Binance)?;
+    let there = binance.markets().await?;
+    let there = there
+        .iter()
+        .filter(|m| Some(coin(&m.base)) == base)
+        .min_by_key(|m| m.quote != "USDT")
+        .ok_or_else(none)?;
+    let end = last.time + interval.millis();
+    let theirs: Vec<Bar> = pages(&*binance, &there.id, interval, first.time, end)
+        .await?
+        .iter()
+        .filter_map(Bar::from_candle)
+        .collect();
+    let by_time: HashMap<u64, &Bar> = theirs.iter().map(|b| (b.time, b)).collect();
+    if !by_time
+        .get(&last.time)
+        .is_some_and(|b| same_price(b.close, last.close))
+    {
+        return Err(none());
+    }
+    for bar in bars.iter_mut() {
+        bar.buy = by_time
+            .get(&bar.time)
+            .filter(|b| b.volume > 0.0)
+            .and_then(|b| Some(b.buy? / b.volume * bar.volume));
+    }
+    Ok(())
+}
 
 /// `market`'s closed candles at `interval` from `since` (ms) to now, oldest
 /// first.
@@ -36,42 +159,15 @@ pub async fn candles(
         interval,
     });
     let adapter = host.venues().adapter(venue)?;
-    // Read back from now, a page at a time, until `since` is covered.
-    let mut before = now;
-    let mut fetched: Vec<pewterdesk_core::Candle> = Vec::new();
-    for _ in 0..MAX_PAGES {
-        if before <= since {
-            break;
-        }
-        let page = match adapter.candles(market, interval, before, PAGE).await {
-            Ok(page) => page,
-            // A venue without history: what's recorded is all there is.
-            Err(VenueError::Unsupported(_)) => break,
-            Err(e) if fetched.is_empty() && recording.is_none() => return Err(e),
-            Err(_) => break,
-        };
-        let Some(oldest) = page.iter().map(|c| c.open_time).min() else {
-            break;
-        };
-        if oldest >= before {
-            break;
-        }
-        before = oldest;
-        fetched.extend(page);
-    }
+    let mut fetched = match pages(&*adapter, market, interval, since, now).await {
+        Ok(fetched) => fetched,
+        // What's recorded is all there is.
+        Err(_) if recording.is_some() => Vec::new(),
+        Err(e) => return Err(e),
+    };
     fetched.retain(|c| c.open_time >= since && c.open_time <= last_closed);
     if let Some(rec) = &recording {
-        let rows: Vec<_> = fetched
-            .iter()
-            .map(|c| pewterdesk_store::StoredCandle {
-                open_time: c.open_time,
-                open: c.open.0.to_string(),
-                high: c.high.0.to_string(),
-                low: c.low.0.to_string(),
-                close: c.close.0.to_string(),
-                volume: c.volume.0.to_string(),
-            })
-            .collect();
+        let rows: Vec<_> = fetched.iter().map(stored).collect();
         let _ = rec
             .recorder
             .save(&venue_name(venue), market, &interval_name(interval), &rows);
@@ -239,6 +335,23 @@ pub fn target_came_first(minutes: &[Bar], long: bool, stop: f64, target: f64) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_coin_is_itself_whatever_is_in_front() {
+        for (base, name) in [
+            ("BTC", "BTC"),
+            ("kPEPE", "PEPE"),
+            ("1000PEPE", "PEPE"),
+            ("1000000MOG", "MOG"),
+            ("1INCH", "1INCH"),
+            ("kava", "KAVA"),
+        ] {
+            assert_eq!(coin(base), name);
+        }
+        assert!(same_price(0.0101, 10.0));
+        assert!(same_price(100.0, 101.0));
+        assert!(!same_price(100.0, 110.0) && !same_price(0.0, 1.0));
+    }
 
     #[test]
     fn the_first_minute_to_reach_one_settles_it() {

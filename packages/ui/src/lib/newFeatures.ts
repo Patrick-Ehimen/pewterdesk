@@ -8,6 +8,7 @@ const BUILT = {
   "rules.page": "2026-12-26",
   "rules.hyroCore": "2026-12-26",
   "ai.openrouter": "2026-12-26",
+  "backtest.delta": "2026-12-27",
 } as const;
 
 export type NewFeature = keyof typeof BUILT;

@@ -1177,16 +1177,22 @@ impl State {
                     *key = k;
                     *cvd = 0.0;
                 }
-                // Candles carry no trades: the volume split by where the
-                // candle closed in its range, an estimate.
+                // Where the candle doesn't say who bought, an estimate: its
+                // volume split by where it closed in its range.
                 let range = bar.high - bar.low;
-                let delta = if range > EPS {
-                    bar.volume * (bar.close - bar.open) / range
+                let delta = match bar.buy {
+                    Some(buy) => 2.0 * buy - bar.volume,
+                    None if range > EPS => bar.volume * (bar.close - bar.open) / range,
+                    None => 0.0,
+                };
+                *cvd += delta;
+                // The candle's delta against all it traded, -100 to 100.
+                let share = if bar.volume > 0.0 {
+                    100.0 * delta / bar.volume
                 } else {
                     0.0
                 };
-                *cvd += delta;
-                vec![Val::Num(*cvd), Val::Num(delta)]
+                vec![Val::Num(*cvd), Val::Num(delta), Val::Num(share)]
             }
             State::Divergence { kind, hist, look } => {
                 let (Some(p), Some(o)) = (i.num("price"), i.num("osc")) else {

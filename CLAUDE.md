@@ -1853,7 +1853,11 @@ Bots came back to main in December 2026 (from `bots-engine`).
 `crates/strategy` holds the strategies - templates (grid, DCA, EMA trend,
 custom rules) and graphs of nodes (`graph/`) - as pure functions of candles
 to intents, with no I/O (`docs/bots/safety.md`), and the backtester
-(`sim.rs`, its fill model documented at the top). A bot paper trades first
+(`sim.rs`, its fill model documented at the top). The
+Cumulative Delta node reads what the candles say was bought at market
+(`Bar.buy`; Binance's and Aster's do); a backtest on another venue takes the
+share from Binance's same coin (`history::who_bought`) or is refused, and a bot
+that reads delta runs on Binance or Aster only. A bot paper trades first
 (`PAPER_DAYS`, 7; straight to live on a Demo Trading account), and a live
 one sends through the router (`Origin::Bot`), so the switch, the account's
 rules (including `noBots`), the log and client ids apply; per-bot limits,

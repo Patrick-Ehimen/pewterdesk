@@ -126,7 +126,7 @@ export const backtestGraphEn = {
     "Volume by price over the previous day, the previous week or the last N candles: the point of control and the value area.",
   "bt.g.node.delta": "Cumulative Delta",
   "bt.g.desc.delta":
-    "Buying minus selling, added up. Candles carry no trades, so each candle's delta is estimated from where it closed in its range.",
+    "Market buys minus market sells, added up from the day's or week's start, and for each candle alone. On venues that don't publish it, a backtest reads Binance's for the same coin.",
   "bt.g.node.divergence": "Divergence",
   "bt.g.desc.divergence":
     "Price makes a new extreme the second line doesn't confirm (regular), or the line does what price doesn't (hidden).",
@@ -374,6 +374,7 @@ export const backtestGraphEn = {
   "bt.g.out.area": "Value area",
   "bt.g.out.cvd": "CVD",
   "bt.g.out.delta": "Bar delta",
+  "bt.g.out.share": "Delta % of volume",
   "bt.g.out.active": "Active",
   "bt.g.out.match": "Match",
   "bt.g.out.clear": "Clear",
@@ -611,6 +612,12 @@ export const backtestGraphEn = {
   "bt.g.tpl.chochOb": "CHoCH into an order block",
   "bt.g.tplBody.chochOb":
     "A bullish change of character inside the 4h discount, with a valid order block behind it; the stop beyond the block.",
+  "bt.g.tpl.deltaBreakout": "Breakout with buyers behind it",
+  "bt.g.tplBody.deltaBreakout":
+    "Buy a close above the 20-candle high only when market buys lead by at least 10% of the candle's volume; a 2 ATR stop, trailing by 3 ATRs.",
+  "bt.g.tpl.deltaDivergence": "Selling runs dry",
+  "bt.g.tplBody.deltaDivergence":
+    "Price makes a new low but cumulative delta doesn't, then a candle turns to net buying: buy, with the stop 1.5 ATR away and a 2R target.",
   "bt.g.tpl.donchian": "Donchian breakout",
   "bt.g.tplBody.donchian":
     "Buy a close above the 20-candle high while ADX shows a trend; a 2 ATR stop, trailing by 3 ATRs.",

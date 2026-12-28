@@ -51,6 +51,12 @@ pub enum Line {
     Funding,
     /// The open interest the candle carries.
     OpenInterest,
+    /// Market buys less sells over the last `period` candles, as a share of
+    /// their volume. Each kept as (delta, volume), or nothing if it doesn't say.
+    Delta {
+        period: usize,
+        window: std::collections::VecDeque<Option<(f64, f64)>>,
+    },
     /// `inner` on longer candles (`ms` long, from 00:00 UTC) built from
     /// these: it's given each one once it has closed, and holds its value
     /// in between, so it never sees a candle that hasn't.
@@ -108,6 +114,13 @@ impl Line {
         }
     }
 
+    pub fn delta(period: usize) -> Self {
+        Line::Delta {
+            period: period.max(1),
+            window: Default::default(),
+        }
+    }
+
     /// `inner` on candles `ms` long, built from the ones pushed.
     pub fn framed(inner: Line, ms: u64) -> Self {
         Line::Frame {
@@ -126,6 +139,21 @@ impl Line {
             Line::Volume => Some(bar.volume),
             Line::Funding => bar.funding,
             Line::OpenInterest => bar.oi,
+            Line::Delta { period, window } => {
+                window.push_back(bar.buy.map(|b| (2.0 * b - bar.volume, bar.volume)));
+                if window.len() > *period {
+                    window.pop_front();
+                }
+                if window.len() < *period {
+                    return None;
+                }
+                let mut sum = (0.0, 0.0);
+                for part in window.iter() {
+                    let (delta, volume) = (*part)?;
+                    sum = (sum.0 + delta, sum.1 + volume);
+                }
+                (sum.1 > 0.0).then(|| sum.0 / sum.1)
+            }
             Line::VolumeAvg {
                 period,
                 window,
@@ -162,6 +190,7 @@ impl Line {
                         volume: c.volume + bar.volume,
                         funding: bar.funding,
                         oi: bar.oi,
+                        buy: c.buy.zip(bar.buy).map(|(a, b)| a + b),
                     },
                     None => Bar {
                         time: start,
@@ -278,6 +307,22 @@ mod tests {
         assert_eq!(out[..2], [None, None]);
         assert_eq!(out[2], Some(2.0));
         assert_eq!(out[3], Some(3.0)); // 4 * 0.5 + 2 * 0.5
+    }
+
+    #[test]
+    fn delta_is_the_share_bought_over_what_was_sold_and_needs_every_candle() {
+        let v = |volume: f64, buy: Option<f64>| Bar {
+            volume,
+            buy,
+            ..bar(1.0)
+        };
+        let mut line = Line::delta(2);
+        assert_eq!(line.push(&v(10.0, Some(8.0))), None);
+        // 6 more bought than sold, then 20 more sold: -14 of 40.
+        assert_eq!(line.push(&v(30.0, Some(5.0))), Some(-14.0 / 40.0));
+        assert_eq!(line.push(&v(10.0, None)), None);
+        assert_eq!(line.push(&v(10.0, Some(10.0))), None);
+        assert_eq!(line.push(&v(10.0, Some(10.0))), Some(1.0));
     }
 
     #[test]

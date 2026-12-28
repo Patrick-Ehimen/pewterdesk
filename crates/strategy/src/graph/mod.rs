@@ -246,6 +246,11 @@ impl Graph {
         self.nodes.iter().any(|n| n.kind == "openInterest")
     }
 
+    /// Whether it reads what was bought and sold at market.
+    pub fn reads_delta(&self) -> bool {
+        self.nodes.iter().any(|n| n.kind == "delta")
+    }
+
     /// The numbers the optimizer may vary: `node.setting` for every number
     /// setting that isn't wired over.
     pub fn params(&self) -> Vec<String> {
