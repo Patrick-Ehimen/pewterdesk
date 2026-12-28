@@ -1,6 +1,7 @@
 //! The models behind PewterDesk AI, and how each one is asked: Anthropic's
 //! Claude (Messages API), Google's Gemini (Interactions API), OpenAI's
-//! ChatGPT models (Responses API) and Mistral AI's (Chat Completions). `ai_assistant` runs the analyst - its
+//! ChatGPT models (Responses API), Mistral AI's and OpenRouter's free ones
+//! (both Chat Completions). `ai_assistant` runs the analyst - its
 //! tools, its chart marks, its chats; this module only turns one round of
 //! it into each provider's request and reads the answer back.
 //!
@@ -14,6 +15,8 @@
 //!   the header that provider expects, and is never returned or logged.
 //!   Errors are put into words here; a response body is never echoed whole.
 //! - The model is one of a fixed list per provider (`Provider::models`).
+//!   OpenRouter also sells paid models: only `:free` ones are listed, with no
+//!   fallback models and no paid add-ons in the request, so it can't bill.
 //! - A conversation is the provider's own transcript, appended to and handed
 //!   back whole (every provider here checks its own reasoning signatures,
 //!   so nothing in it is edited). A chat stays with the provider it began on.
@@ -29,6 +32,7 @@ const CLAUDE_FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 const GEMINI_API: &str = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const OPENAI_API: &str = "https://api.openai.com/v1/responses";
 const MISTRAL_API: &str = "https://api.mistral.ai/v1/chat/completions";
+const OPENROUTER_API: &str = "https://openrouter.ai/api/v1/chat/completions";
 
 const MAX_TOKENS: u32 = 16_000;
 /// A per-minute rate limit is waited out, up to this long each time, this
@@ -37,9 +41,9 @@ const MAX_TOKENS: u32 = 16_000;
 /// fails as it is.
 const MAX_RATE_WAIT: std::time::Duration = std::time::Duration::from_secs(65);
 const RATE_RETRIES: u32 = 3;
-/// Mistral's rate limits are by the minute and its 429 says nothing of how
-/// long to wait (no `Retry-After`): this long, `RATE_RETRIES` times.
-const MISTRAL_RATE_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+/// Mistral's and OpenRouter's per-minute 429s say nothing of how long to
+/// wait (no `Retry-After`): this long, `RATE_RETRIES` times.
+const UNSAID_RATE_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// Searches the provider's own web search may run in one answer.
 const WEB_SEARCHES: u32 = 8;
 
@@ -51,6 +55,7 @@ pub enum Provider {
     #[serde(rename = "openai")]
     OpenAi,
     Mistral,
+    OpenRouter,
 }
 
 /// A model the trader can pick, as the page lists it.
@@ -62,16 +67,17 @@ pub struct ModelInfo {
     label: &'static str,
     /// The provider's model when none is picked.
     default: bool,
-    /// On the provider's free tier (Gemini's and Mistral's; the others have none).
+    /// On the provider's free tier (Gemini's and OpenRouter's; the others have none).
     free: bool,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 4] = [
+    pub const ALL: [Provider; 5] = [
         Provider::Claude,
         Provider::Gemini,
         Provider::OpenAi,
         Provider::Mistral,
+        Provider::OpenRouter,
     ];
 
     /// The keychain entry its key lives under.
@@ -81,6 +87,7 @@ impl Provider {
             Provider::Gemini => "gemini:api",
             Provider::OpenAi => "openai:api",
             Provider::Mistral => "mistral:api",
+            Provider::OpenRouter => "openrouter:api",
         }
     }
 
@@ -90,6 +97,7 @@ impl Provider {
             Provider::Gemini => "Google",
             Provider::OpenAi => "OpenAI",
             Provider::Mistral => "Mistral AI",
+            Provider::OpenRouter => "OpenRouter",
         }
     }
 
@@ -99,6 +107,7 @@ impl Provider {
             Provider::Gemini => GEMINI_API,
             Provider::OpenAi => OPENAI_API,
             Provider::Mistral => MISTRAL_API,
+            Provider::OpenRouter => OPENROUTER_API,
         }
     }
 
@@ -111,6 +120,7 @@ impl Provider {
             ],
             Provider::Gemini => &[
                 ("gemini-3.8-flash", "Gemini 3.8 Flash"),
+                ("gemini-helium", "Gemini Helium"),
                 ("gemini-4-argon", "Gemini 4 Argon"),
                 ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
             ],
@@ -119,11 +129,16 @@ impl Provider {
                 ("gpt-6.1-sol", "GPT-6.1 Sol"),
                 ("gpt-6-luna", "GPT-6 Luna"),
             ],
-            // Both on Mistral's free Experiment plan (checked against its
-            // rate-limit headers); Medium, Small and Magistral aren't.
             Provider::Mistral => &[
                 ("mistral-large-4", "Mistral Large 4"),
                 ("ministral-14b-latest", "Ministral 14B"),
+            ],
+            // Free ones that take tools, from its public model list. Every
+            // id must end in `:free`: without it the same model is billed.
+            Provider::OpenRouter => &[
+                ("z-ai/glm-5.3:free", "GLM 5.3"),
+                ("prime-intellect/intellect-4:free", "INTELLECT-4"),
+                ("google/gemma-4-31b-it:free", "Gemma 4 31B"),
             ],
         }
     }
@@ -133,25 +148,29 @@ impl Provider {
     }
 
     /// Whether `model` can be used on the provider's free tier: Gemini's,
-    /// not for every model (Google's pricing page), and Mistral's Experiment
-    /// plan, which has every model listed here.
+    /// not for every model (Google's pricing page), and OpenRouter's `:free`
+    /// models. Mistral's free plan no longer includes the API (its usage
+    /// limits page, December 2026: a free key's calls fail with a 402).
     pub fn free_tier(self, model: &str) -> bool {
         match self {
-            Provider::Gemini => matches!(model, "gemini-3.8-flash" | "gemini-3.5-flash-lite"),
-            Provider::Mistral => self.has_model(model),
-            Provider::Claude | Provider::OpenAi => false,
+            Provider::Gemini => matches!(
+                model,
+                "gemini-3.8-flash" | "gemini-helium" | "gemini-3.5-flash-lite"
+            ),
+            Provider::OpenRouter => model.ends_with(":free") && self.has_model(model),
+            Provider::Claude | Provider::OpenAi | Provider::Mistral => false,
         }
     }
 
     /// Whether it has a web search of its own to declare. Mistral's is in
-    /// its Agents API only, not Chat Completions.
+    /// its Agents API only, not Chat Completions; OpenRouter's is billed even
+    /// with a free model.
     pub fn web_search(self) -> bool {
-        self != Provider::Mistral
+        !matches!(self, Provider::Mistral | Provider::OpenRouter)
     }
 
-    /// Whether its requests should be kept small: Mistral's free plan counts
-    /// tokens by the minute (20,000 on Large 4), and every round resends the
-    /// conversation.
+    /// Whether its requests should be kept small: Mistral counts tokens by
+    /// the minute, and every round resends the conversation.
     pub fn lean(self) -> bool {
         self == Provider::Mistral
     }
@@ -174,7 +193,12 @@ impl Provider {
         chars
             && match self {
                 Provider::Claude => key.starts_with("sk-ant-"),
-                Provider::OpenAi => key.starts_with("sk-") && !key.starts_with("sk-ant-"),
+                Provider::OpenAi => {
+                    key.starts_with("sk-")
+                        && !key.starts_with("sk-ant-")
+                        && !key.starts_with("sk-or-")
+                }
+                Provider::OpenRouter => key.starts_with("sk-or-") && key.len() >= 20,
                 Provider::Gemini | Provider::Mistral => key.len() >= 20,
             }
     }
@@ -229,7 +253,7 @@ pub struct Round {
     pub end: RoundEnd,
     /// Readable summaries of the model's reasoning this round (Claude's
     /// summarized thinking, Gemini's thought summaries, OpenAI's reasoning
-    /// summaries, Mistral's thinking chunks): text, for the page to show.
+    /// summaries, Mistral's thinking chunks, OpenRouter's reasoning): text, for the page to show.
     pub thoughts: Vec<String>,
 }
 
@@ -270,7 +294,7 @@ pub fn transcript_ok(provider: Provider, transcript: &[Value]) -> bool {
                 || entry.get("role").and_then(Value::as_str).is_some()
         }
         // The system prompt goes with each request, never into the transcript.
-        Provider::Mistral => matches!(
+        Provider::Mistral | Provider::OpenRouter => matches!(
             entry.get("role").and_then(Value::as_str),
             Some("user" | "assistant" | "tool")
         ),
@@ -295,7 +319,7 @@ pub fn user_turn(provider: Provider, context: &str, question: &str) -> Value {
                 {"type": "input_text", "text": question},
             ],
         }),
-        Provider::Mistral => json!({
+        Provider::Mistral | Provider::OpenRouter => json!({
             "role": "user",
             "content": format!("{context}\n\n{question}"),
         }),
@@ -328,7 +352,7 @@ pub fn tools_for(provider: Provider, tools: &[Value], web_search: bool) -> Value
                     "type": "function", "name": name, "description": description,
                     "parameters": schema,
                 }),
-                Provider::Mistral => json!({
+                Provider::Mistral | Provider::OpenRouter => json!({
                     "type": "function",
                     "function": {"name": name, "description": description, "parameters": schema},
                 }),
@@ -341,7 +365,7 @@ pub fn tools_for(provider: Provider, tools: &[Value], web_search: bool) -> Value
         ),
         Provider::Gemini => Some(json!({"type": "google_search", "search_types": ["web_search"]})),
         Provider::OpenAi => Some(json!({"type": "web_search"})),
-        Provider::Mistral => None,
+        Provider::Mistral | Provider::OpenRouter => None,
     };
     if let Some(search) = search.filter(|_| web_search) {
         out.push(search);
@@ -356,6 +380,7 @@ pub fn tools_for(provider: Provider, tools: &[Value], web_search: bool) -> Value
 #[serde(rename_all = "camelCase")]
 struct Failure {
     /// `key` (refused), `rate` (a per-minute limit), `quota` (a daily one),
+    /// `billing` (the account has no credit, or its plan no API use),
     /// `unavailable`, `paidModel` (not on the free tier), `noKey`, `other`.
     kind: &'static str,
     provider: Provider,
@@ -405,11 +430,10 @@ fn api_error(
     });
     let kind = match status.as_u16() {
         401 | 403 => "key",
+        402 => "billing",
         429 => {
             // A day's allowance asks for longer than a minute's, or says so.
-            let daily = message
-                .as_deref()
-                .is_some_and(|m| m.to_ascii_lowercase().contains("per day"))
+            let daily = message.as_deref().is_some_and(says_daily)
                 || wait.is_some_and(|w| w > MAX_RATE_WAIT);
             if daily {
                 "quota"
@@ -422,6 +446,30 @@ fn api_error(
     };
     let detail = message.or_else(|| (kind == "other").then(|| format!("HTTP {status}")));
     failure(kind, provider, wait, detail)
+}
+
+/// Whether a 429's words are of a day's allowance ("per day", or
+/// OpenRouter's "free-models-per-day").
+fn says_daily(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    message.contains("per day") || message.contains("per-day")
+}
+
+/// The status of an error OpenRouter sent inside a 200: a model that failed
+/// after it began answers so, at the top level or on its choice.
+fn error_within(body: &str) -> Option<reqwest::StatusCode> {
+    let body = serde_json::from_str::<Value>(body).ok()?;
+    let error = body
+        .get("error")
+        .or_else(|| body.pointer("/choices/0/error"))
+        .filter(|e| !e.is_null())?;
+    let code = error.get("code").and_then(Value::as_u64);
+    Some(
+        code.and_then(|c| u16::try_from(c).ok())
+            .and_then(|c| reqwest::StatusCode::from_u16(c).ok())
+            .filter(|s| s.is_client_error() || s.is_server_error())
+            .unwrap_or(reqwest::StatusCode::BAD_GATEWAY),
+    )
 }
 
 /// How long a 429 asks to wait: the `Retry-After` header, or Google's
@@ -494,7 +542,7 @@ async fn post_once(
             .header("anthropic-version", CLAUDE_VERSION)
             .header("anthropic-beta", CLAUDE_FALLBACK_BETA),
         Provider::Gemini => request.header("x-goog-api-key", key),
-        Provider::OpenAi | Provider::Mistral => request.bearer_auth(key),
+        Provider::OpenAi | Provider::Mistral | Provider::OpenRouter => request.bearer_auth(key),
     };
     let response = request
         .send()
@@ -506,6 +554,10 @@ async fn post_once(
         .text()
         .await
         .map_err(|e| fail(VenueError::Network(e.without_url().to_string())))?;
+    let status = match provider {
+        Provider::OpenRouter if status.is_success() => error_within(&text).unwrap_or(status),
+        _ => status,
+    };
     if !status.is_success() {
         let limited = status == reqwest::StatusCode::TOO_MANY_REQUESTS;
         if limited && provider == Provider::Mistral && no_allowance(&headers) {
@@ -520,7 +572,12 @@ async fn post_once(
         let wait = limited
             .then(|| {
                 retry_delay(&headers, &text)
-                    .or((provider == Provider::Mistral).then_some(MISTRAL_RATE_WAIT))
+                    // A day's allowance isn't waited out.
+                    .or(
+                        (matches!(provider, Provider::Mistral | Provider::OpenRouter)
+                            && !says_daily(&text))
+                        .then_some(UNSAID_RATE_WAIT),
+                    )
             })
             .flatten();
         let error = api_error(provider, status, &text, wait);
@@ -824,7 +881,12 @@ pub async fn round(
         Provider::Mistral => {
             let body = mistral_body(model, system, tools, messages, deep);
             let response = post(http, provider, key, &body).await?;
-            mistral_round(&response, messages)
+            chat_round(provider, &response, messages)
+        }
+        Provider::OpenRouter => {
+            let body = openrouter_body(model, system, tools, messages, deep);
+            let response = post(http, provider, key, &body).await?;
+            chat_round(provider, &response, messages)
         }
     }
 }
@@ -847,19 +909,53 @@ fn mistral_body(model: &str, system: &str, tools: &Value, messages: &[Value], de
     body
 }
 
-/// Reads Mistral's answer and appends its message. The message goes back as
-/// Mistral gave it (its thinking chunks included, which it takes back), but
+/// An OpenRouter Chat Completions request: one model, no fallbacks, no
+/// plugins - nothing that could be billed.
+fn openrouter_body(
+    model: &str,
+    system: &str,
+    tools: &Value,
+    messages: &[Value],
+    deep: bool,
+) -> Value {
+    let mut all = Vec::with_capacity(messages.len() + 1);
+    all.push(json!({"role": "system", "content": system}));
+    all.extend(messages.iter().cloned());
+    // Gemma's reasoning is a switch; the others always reason, at "low",
+    // "high" or "max".
+    let reasoning = if model.starts_with("google/gemma") {
+        json!({"enabled": deep})
+    } else {
+        json!({"effort": if deep { "high" } else { "low" }})
+    };
+    json!({
+        "model": model,
+        "messages": all,
+        "tools": tools,
+        "max_tokens": MAX_TOKENS,
+        "reasoning": reasoning,
+    })
+}
+
+/// Reads a Chat Completions answer (Mistral's, OpenRouter's) and appends its
+/// message. The message goes back as it was given (Mistral's thinking chunks
+/// and OpenRouter's `reasoning_details` included, which they take back), but
 /// for a null `tool_calls`, left out.
-fn mistral_round(response: &Value, messages: &mut Vec<Value>) -> Result<Round, VenueError> {
+fn chat_round(
+    provider: Provider,
+    response: &Value,
+    messages: &mut Vec<Value>,
+) -> Result<Round, VenueError> {
+    let name = provider.name();
     let choice = response
         .pointer("/choices/0")
-        .ok_or_else(|| VenueError::Network("Mistral sent no answer".into()))?;
+        .ok_or_else(|| VenueError::Network(format!("{name} sent no answer")))?;
     let finish = choice
         .get("finish_reason")
         .and_then(Value::as_str)
         .unwrap_or("");
     if finish == "error" {
-        return Err(VenueError::Rejected("Mistral couldn't answer that".into()));
+        return Err(VenueError::Rejected(format!("{name} couldn't answer that")));
     }
     let mut message = choice.get("message").cloned().unwrap_or(Value::Null);
     let text = match message.get("content") {
@@ -867,7 +963,7 @@ fn mistral_round(response: &Value, messages: &mut Vec<Value>) -> Result<Round, V
         Some(Value::Array(chunks)) => texts(chunks.iter(), "text"),
         _ => String::new(),
     };
-    let thoughts = message
+    let mut thoughts: Vec<String> = message
         .get("content")
         .and_then(Value::as_array)
         .into_iter()
@@ -875,6 +971,13 @@ fn mistral_round(response: &Value, messages: &mut Vec<Value>) -> Result<Round, V
         .filter(|c| c.get("type").and_then(Value::as_str) == Some("thinking"))
         .flat_map(|c| item_texts(c.get("thinking"), "text"))
         .collect();
+    // OpenRouter's, as one string beside the content.
+    if let Some(reasoning) = message.get("reasoning").and_then(Value::as_str) {
+        let reasoning = reasoning.trim();
+        if !reasoning.is_empty() {
+            thoughts.push(reasoning.to_owned());
+        }
+    }
     let calls = message
         .get("tool_calls")
         .and_then(Value::as_array)
@@ -945,7 +1048,7 @@ pub fn results(provider: Provider, outcomes: Vec<Outcome>) -> Vec<Value> {
                 })
             })
             .collect(),
-        Provider::Mistral => outcomes
+        Provider::Mistral | Provider::OpenRouter => outcomes
             .into_iter()
             .map(|o| {
                 json!({
@@ -957,12 +1060,12 @@ pub fn results(provider: Provider, outcomes: Vec<Outcome>) -> Vec<Value> {
     }
 }
 
-/// An answer cut short after its tool results ends on them; Claude and
-/// Mistral need a turn of the model's after them before the next question.
+/// An answer cut short after its tool results ends on them; Claude, Mistral
+/// and OpenRouter need a turn of the model's after them before the next question.
 pub fn close_turn(provider: Provider, messages: &mut Vec<Value>, asked_at: usize) {
     let results_role = match provider {
         Provider::Claude => "user",
-        Provider::Mistral => "tool",
+        Provider::Mistral | Provider::OpenRouter => "tool",
         Provider::Gemini | Provider::OpenAi => return,
     };
     if messages.len() <= asked_at + 1 {
@@ -1055,6 +1158,7 @@ mod tests {
     #[test]
     fn knows_which_models_are_on_the_free_tier() {
         assert!(Provider::Gemini.free_tier("gemini-3.8-flash"));
+        assert!(Provider::Gemini.free_tier("gemini-helium"));
         assert!(Provider::Gemini.free_tier("gemini-3.5-flash-lite"));
         assert!(!Provider::Gemini.free_tier("gemini-4-argon"));
         assert!(!Provider::Claude.free_tier("claude-sonnet-5-5"));
@@ -1289,7 +1393,7 @@ mod tests {
             "content": [{"type": "thinking", "thinking": [{"type": "text", "text": "use get_price"}], "closed": true}],
         }}]});
         let mut messages = vec![json!({"role": "user", "content": "q"})];
-        let round = mistral_round(&call, &mut messages).unwrap();
+        let round = chat_round(Provider::Mistral, &call, &mut messages).unwrap();
         assert_eq!(round.end, RoundEnd::Tools);
         assert_eq!(round.text, "");
         assert_eq!(round.calls[0].id, "IukOwmy8V");
@@ -1306,18 +1410,18 @@ mod tests {
                 {"type": "text", "text": "BTC is 64,210."},
             ],
         }}]});
-        let round = mistral_round(&answer, &mut messages).unwrap();
+        let round = chat_round(Provider::Mistral, &answer, &mut messages).unwrap();
         assert_eq!(round.end, RoundEnd::Done);
         assert_eq!(round.text, "BTC is 64,210.");
         assert!(messages[2].get("tool_calls").is_none());
 
         let short = json!({"choices": [{"finish_reason": "length", "message": {"role": "assistant", "content": "cut"}}]});
-        let round = mistral_round(&short, &mut messages).unwrap();
+        let round = chat_round(Provider::Mistral, &short, &mut messages).unwrap();
         assert_eq!(
             (round.end, round.text.as_str()),
             (RoundEnd::CutShort, "cut")
         );
-        assert!(mistral_round(&json!({}), &mut messages).is_err());
+        assert!(chat_round(Provider::Mistral, &json!({}), &mut messages).is_err());
         assert!(transcript_ok(Provider::Mistral, &messages));
     }
 
@@ -1367,7 +1471,7 @@ mod tests {
             Provider::Mistral,
             reqwest::StatusCode::TOO_MANY_REQUESTS,
             body,
-            Some(MISTRAL_RATE_WAIT),
+            Some(UNSAID_RATE_WAIT),
         );
         let rate = failure_of(err);
         assert_eq!(rate["kind"], json!("rate"));
@@ -1393,9 +1497,15 @@ mod tests {
 
     #[test]
     fn knows_mistrals_plan_and_keys() {
-        assert!(Provider::Mistral.free_tier("mistral-large-4"));
-        assert!(Provider::Mistral.free_tier("ministral-14b-latest"));
-        assert!(!Provider::Mistral.free_tier("mistral-medium-latest"));
+        // Its free plan has no API use any more.
+        assert!(!Provider::Mistral.free_tier("mistral-large-4"));
+        let err = api_error(
+            Provider::Mistral,
+            reqwest::StatusCode::PAYMENT_REQUIRED,
+            r#"{"message":"no API usage on this plan","code":"2314"}"#,
+            None,
+        );
+        assert!(format!("{err:?}").contains("billing"));
         assert!(!Provider::Mistral.web_search());
         assert!(Provider::Mistral.lean());
         assert!(!Provider::Claude.lean());
@@ -1421,5 +1531,65 @@ mod tests {
         ];
         close_turn(Provider::Gemini, &mut gemini, 0);
         assert_eq!(gemini.len(), 2);
+    }
+
+    #[test]
+    fn asks_openrouter_only_for_what_is_free() {
+        for (id, _) in Provider::OpenRouter.models() {
+            assert!(id.ends_with(":free"), "{id} would be billed");
+            assert!(Provider::OpenRouter.free_tier(id));
+            let body = openrouter_body(id, "sys", &json!([]), &[], false);
+            let keys: Vec<_> = body.as_object().unwrap().keys().cloned().collect();
+            // No `models` (fallbacks) and no `plugins` (paid add-ons).
+            for key in &keys {
+                assert!(
+                    ["model", "messages", "tools", "max_tokens", "reasoning"]
+                        .contains(&key.as_str()),
+                    "{key}"
+                );
+            }
+        }
+        assert!(!Provider::OpenRouter.has_model("z-ai/glm-5.3"));
+        assert!(!Provider::OpenRouter.free_tier("other/model:free"));
+        assert!(!Provider::OpenRouter.web_search());
+        let glm = openrouter_body("z-ai/glm-5.3:free", "s", &json!([]), &[], true);
+        assert_eq!(glm["reasoning"], json!({"effort": "high"}));
+        let gemma = openrouter_body("google/gemma-4-31b-it:free", "s", &json!([]), &[], false);
+        assert_eq!(gemma["reasoning"], json!({"enabled": false}));
+        // Its keys go to it alone.
+        let key = format!("sk-or-v1-{}", "0a".repeat(32));
+        assert!(Provider::OpenRouter.key_ok(&key));
+        assert!(!Provider::OpenAi.key_ok(&key));
+        assert!(!Provider::OpenRouter.key_ok("sk-proj-abc_DEF-1234567890"));
+    }
+
+    #[test]
+    fn reads_openrouters_answers_and_errors() {
+        let call = json!({"choices": [{"finish_reason": "tool_calls", "message": {
+            "role": "assistant", "content": null, "reasoning": " look first ",
+            "reasoning_details": [{"type": "reasoning.text", "text": "look first"}],
+            "tool_calls": [{"id": "c1", "type": "function",
+                "function": {"name": "get_candles", "arguments": "{\"market\":\"BTC\"}"}}],
+        }}]});
+        let mut messages = vec![user_turn(Provider::OpenRouter, "ctx", "btc?")];
+        let round = chat_round(Provider::OpenRouter, &call, &mut messages).unwrap();
+        assert_eq!(round.end, RoundEnd::Tools);
+        assert_eq!(round.thoughts, vec!["look first".to_owned()]);
+        assert_eq!(round.calls[0].input, json!({"market": "BTC"}));
+        assert_eq!(messages[1], call["choices"][0]["message"]);
+        assert!(transcript_ok(Provider::OpenRouter, &messages));
+
+        // An error inside a 200, at the top or on the choice; none in an answer.
+        let status = |body: Value| error_within(&body.to_string()).map(|s| s.as_u16());
+        assert_eq!(status(json!({"error": {"code": 429}})), Some(429));
+        assert_eq!(
+            status(json!({"choices": [{"error": {"code": 503}}]})),
+            Some(503)
+        );
+        assert_eq!(status(json!({"error": {"code": "odd"}})), Some(502));
+        assert_eq!(status(json!({"error": null, "choices": [{}]})), None);
+        assert_eq!(status(call), None);
+        assert!(says_daily("Rate limit exceeded: free-models-per-day"));
+        assert!(!says_daily("Rate limit exceeded: free-models-per-min"));
     }
 }

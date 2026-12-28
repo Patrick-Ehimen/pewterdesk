@@ -1,6 +1,7 @@
 //! PewterDesk AI: a chat with a market analyst, and the Agentic Charts that
 //! analyst marks up. The model is the trader's pick of Anthropic's Claude,
-//! Google's Gemini or OpenAI's ChatGPT models, each reached from here only,
+//! Google's Gemini, OpenAI's ChatGPT models, Mistral AI's or OpenRouter's
+//! free ones, each reached from here only,
 //! at its own fixed address, with the trader's own key for it
 //! (`ai_providers`).
 //!
@@ -27,7 +28,8 @@
 //!   headlines are other people's text: they reach the model as data, and
 //!   the worst they can steer it to is a wrong answer.
 //! - Each provider's key lives in the keychain under its own entry
-//!   (`anthropic:api`, `gemini:api`, `openai:api`), is read only to send a
+//!   (`anthropic:api`, `gemini:api`, `openai:api`, `mistral:api`,
+//!   `openrouter:api`), is read only to send a
 //!   request to that provider, held as `Zeroizing`, and never returned:
 //!   `ai_key_status` says only which are stored. The client follows no
 //!   redirects, so a key goes nowhere but its provider.
@@ -119,6 +121,11 @@ events use search_headlines and search_x_posts, and say when something can't be 
 const LEAN: &str =
     "\n\nThis model's requests are metered by the minute: read only what the question \
 needs, at most 120 candles a call (fewer is often enough), and don't read the same thing twice.";
+/// Said where a free tier counts requests by the day (Gemini's, OpenRouter's):
+/// each round of tools is one.
+const COUNTED: &str = "\n\nEvery turn you take counts against a small daily allowance of \
+requests: decide what the question needs first, call all of those tools together in one turn, \
+and answer as soon as you can - two or three turns, not one tool at a time.";
 const MAX_ACCOUNTS: usize = 6;
 const MAX_FILLS: usize = 100;
 const MAX_TRADES_SHOWN: usize = 60;
@@ -2139,6 +2146,9 @@ pub async fn ai_ask(
     }
     if lean {
         system.push_str(LEAN);
+    }
+    if provider.free_tier(&model) && (free || provider == Provider::OpenRouter) {
+        system.push_str(COUNTED);
     }
     let request = ai_providers::Request {
         provider,

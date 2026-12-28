@@ -7,7 +7,9 @@ import {
   formatCompact,
   formatNumber,
   formatSigned,
+  isNewFeature,
   type MessageKey,
+  NewTag,
   OpenAlgoChart,
   Select,
   Switch,
@@ -105,7 +107,8 @@ import { Gauge } from "../screener/MarketSentiment";
 const MODES: readonly ChatMode[] = ["chat", "chart"];
 const SIDES = ["open", "closed"] as const;
 const BANNER = ["shown", "hidden"] as const;
-const PROVIDERS: readonly AiProvider[] = ["claude", "gemini", "openai", "mistral"];
+/** The ones with a free tier first. */
+const PROVIDERS: readonly AiProvider[] = ["gemini", "openrouter", "claude", "openai", "mistral"];
 
 /** Each provider's name, and where its keys are made. Names, not words to translate. */
 const PROVIDER_INFO: Record<AiProvider, { name: string; site: string; placeholder: string }> = {
@@ -113,6 +116,11 @@ const PROVIDER_INFO: Record<AiProvider, { name: string; site: string; placeholde
   gemini: { name: "Gemini", site: "aistudio.google.com/apikey", placeholder: "AIza…" },
   openai: { name: "ChatGPT", site: "platform.openai.com/api-keys", placeholder: "sk-…" },
   mistral: { name: "Mistral", site: "console.mistral.ai", placeholder: "mstrl_…" },
+  openrouter: {
+    name: "OpenRouter",
+    site: "openrouter.ai/settings/keys",
+    placeholder: "sk-or-v1-…",
+  },
 };
 
 /** Who runs each provider, for "Google refused the key". Names, not words to translate. */
@@ -121,6 +129,7 @@ const PROVIDER_COMPANY: Record<AiProvider, string> = {
   gemini: "Google",
   openai: "OpenAI",
   mistral: "Mistral AI",
+  openrouter: "OpenRouter",
 };
 
 /** What a failure card can do beyond trying again: the page's own actions. */
@@ -134,6 +143,7 @@ const HELP_KEYS = {
   gemini: "ai.key.help.gemini",
   openai: "ai.key.help.openai",
   mistral: "ai.key.help.mistral",
+  openrouter: "ai.key.help.openrouter",
 } as const satisfies Record<AiProvider, MessageKey>;
 
 /** The model picked for new chats, as "provider:model", kept on this machine. */
@@ -375,10 +385,13 @@ export function AiPage({
     };
   }, []);
 
-  // The model for new chats: the one picked, or Claude's default, or the first.
+  // The model for new chats: the one picked, or one there's a key for (a free
+  // one first), or a free one.
   const picked =
     models.find((m) => choiceOf(m) === choice) ??
-    models.find((m) => m.provider === "claude" && m.default) ??
+    models.find((m) => m.default && m.free && keys?.[m.provider]) ??
+    models.find((m) => m.default && keys?.[m.provider]) ??
+    models.find((m) => m.default && m.free) ??
     models[0];
   const pickModel = (value: string) => {
     setChoice(value);
@@ -678,7 +691,9 @@ export function AiPage({
                   label:
                     m.provider === "gemini" && !m.free && !geminiPaid
                       ? t("ai.gemini.paidOnly", { model: m.label })
-                      : m.label,
+                      : m.free
+                        ? t("ai.model.free", { model: m.label })
+                        : m.label,
                 }))}
                 onChange={pickModel}
               />
@@ -705,6 +720,9 @@ export function AiPage({
               )}
               {picked.provider === "mistral" && (
                 <p className="ai-pick-note">{t("ai.mistral.note")}</p>
+              )}
+              {picked.provider === "openrouter" && (
+                <p className="ai-pick-note">{t("ai.openrouter.note")}</p>
               )}
             </div>
           )}
@@ -736,7 +754,10 @@ export function AiPage({
               {PROVIDERS.map((p) => (
                 <li key={p} data-on={keys[p] || undefined}>
                   <LuKeyRound size={13} aria-hidden />
-                  <span>{PROVIDER_INFO[p].name}</span>
+                  <span>
+                    {PROVIDER_INFO[p].name}{" "}
+                    {p === "openrouter" && isNewFeature("ai.openrouter") && <NewTag />}
+                  </span>
                   {keys[p] ? (
                     <button
                       type="button"
@@ -1826,20 +1847,27 @@ function FailureRow({
   const company = ai ? PROVIDER_COMPANY[ai.provider] : "";
   const name = ai ? PROVIDER_INFO[ai.provider].name : "";
   const free = ai?.provider === "gemini";
-  const mistral = ai?.provider === "mistral";
 
   let title: string;
   let body: string;
   switch (ai?.kind) {
     case "rate":
       title = t("ai.fail.rate.title", { company });
-      body = t(free ? "ai.fail.rate.free" : mistral ? "ai.fail.rate.mistral" : "ai.fail.rate.body");
+      body = t(free ? "ai.fail.rate.free" : "ai.fail.rate.body");
       break;
     case "quota":
       title = t("ai.fail.quota.title", { company });
       body = free
         ? t("ai.fail.quota.free", { time: pacificMidnight() })
-        : t("ai.fail.quota.body", { company });
+        : ai.provider === "openrouter"
+          ? t("ai.fail.quota.openrouter")
+          : t("ai.fail.quota.body", { company });
+      break;
+    case "billing":
+      title = t("ai.fail.billing.title", { company });
+      body = t(ai.provider === "mistral" ? "ai.fail.billing.mistral" : "ai.fail.billing.body", {
+        company,
+      });
       break;
     case "key":
       title = t("ai.fail.key.title", { company });
@@ -1891,7 +1919,7 @@ function FailureRow({
               {t("ai.fail.replaceKey")}
             </button>
           )}
-          {ai?.kind === "paidModel" && (
+          {(ai?.kind === "paidModel" || ai?.kind === "billing") && (
             <button
               type="button"
               className="settings-button"

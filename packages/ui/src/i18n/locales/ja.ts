@@ -3645,14 +3645,19 @@ export const messages: Messages = {
   "ai.gemini.paidOnly": "{model} - 有料プラン",
   "ai.gemini.freeNote":
     "無料枠: 1 分あたりのリクエスト数が少ないため、アプリが待つ間に回答まで 1〜2 分かかることがあります。ウェブ検索なし、Gemini 4 Argon は使えません。Google は質問と回答を製品の改善に使うことがあり、Google の担当者が読む場合があります。気になる場合はアカウントへのアクセスをオフのままにしてください。",
+  "ai.model.free": "{model} - 無料",
   "ai.mistral.note":
-    "無料 Experiment プラン: Mistral Large 4 は 1 分あたり 20,000 トークンまでのため、アプリが待つ間に回答が止まることがあります。Ministral 14B は速いものの精度は劣ります。ウェブ検索はなく、Deep Think は Large 4 のみ対応です。質問が Mistral のモデルの学習に使われる場合があるため、気になる場合は口座へのアクセスをオフのままにしてください。",
+    "Mistral の無料プランでは API を使えなくなりました。キーにはクレジットか有料プランが必要です。無料のモデルなら Gemini か OpenRouter を選んでください。",
+  "ai.openrouter.note":
+    "無料、カード不要: OpenRouter の無料モデル全体で 1 日 50 リクエストまで。1 つの質問で数回使います。ウェブ検索はありません。無料モデルを提供する会社が送信内容を保存したり学習に使ったりする場合があるため、気になる場合は口座へのアクセスをオフのままにしてください。",
   "ai.keys": "APIキー",
   "ai.key.none": "キーなし",
   "ai.key.help.openai":
     "PewterDesk AIはあなたのOpenAIキーでChatGPTのモデルを使います。リクエストはマシン上のアプリからOpenAIへ直接送られ、PewterDeskのサーバーは通りません。利用料はOpenAIのアカウントに請求されます。",
   "ai.key.help.mistral":
-    "PewterDesk AI は、ご自身の Mistral AI キーで Mistral のモデルを使います。無料の Experiment プランはカード不要で、認証済みの電話番号だけが必要です。リクエストはお使いのマシン上のアプリから Mistral へ直接送られ、PewterDesk のサーバーは経由しません。無料プランでは、送信内容が Mistral のモデルの学習に使われる場合があります。",
+    "PewterDesk AI は、ご自身の Mistral AI キーで Mistral のモデルを使います。Mistral の無料プランでは API を使えなくなったため、キーにはクレジットか有料プランが必要です。リクエストはお使いのマシン上のアプリから Mistral へ直接送られ、PewterDesk のサーバーは経由しません。",
+  "ai.key.help.openrouter":
+    "OpenRouter は 1 つのキーで多くの会社のモデルを使えます。PewterDesk AI は無料のモデルだけを使うため、カードは不要です。リクエストはお使いのマシン上のアプリから OpenRouter へ直接送られ（PewterDesk のサーバーは経由しません）、モデルを提供する会社へ渡されます。",
   "ai.key.help.gemini":
     "PewterDesk AIはあなたのGoogle AI StudioキーでGeminiを使います（無料枠あり）。リクエストはマシン上のアプリからGoogleへ直接送られ、PewterDeskのサーバーは通りません。無料枠では、送信内容がGoogleのモデル改善に使われることがあります。",
   "ai.key.help.claude":
@@ -3781,8 +3786,13 @@ export const messages: Messages = {
     "Google の無料枠は 1 分あたり数件のリクエストしか使えず、この質問にはそれ以上が必要でした。アプリはすでに待って再試行しました。1 分ほど待つか、より簡単な質問をしてください。",
   "ai.fail.rate.body":
     "短時間にリクエストが多すぎます。アプリはすでに待って再試行しました。少し待ってください。",
-  "ai.fail.rate.mistral":
-    "Mistral の無料プランは 1 分あたりのトークン数に上限があり、この質問はそれを超えました。アプリはすでに待って再試行しています。1 分ほど待つか、新しいチャットを始める (長いチャットは毎回より多く再送します) か、Ministral 14B を選んでください。",
+  "ai.fail.quota.openrouter":
+    "本日の無料リクエストを使い切りました。OpenRouter は 1 日 50 回までです。明日もう一度試すか、無料の Gemini モデルで新しいチャットを始めてください。",
+  "ai.fail.billing.title": "{company} で支払いが必要です",
+  "ai.fail.billing.body":
+    "{company} アカウントにこのリクエスト分の残高がありません。残高を確認するか、無料のモデルで新しいチャットを始めてください。",
+  "ai.fail.billing.mistral":
+    "Mistral の無料プランでは API を使えなくなりました。無料の Gemini か OpenRouter のモデルで新しいチャットを始めるか、Mistral でクレジットを追加してください。",
   "ai.fail.quota.title": "{company} の利用枠を使い切りました",
   "ai.fail.quota.free":
     "本日の無料リクエストを使い切りました。太平洋時間の午前 0 時（こちらでは {time}）に戻ります。Google AI Studio で課金を有効にすると上限がなくなります。",

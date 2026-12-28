@@ -100,8 +100,8 @@ fixed hosts.
   economic calendar, event odds, and a macro monitor.
 - Top traders: Hyperliquid's and OKX's leaderboards, trader pages, and
   following with alerts. It only watches and never copies a trade.
-- **PewterDesk AI**: a market analyst on Claude, Gemini, ChatGPT or Mistral,
-  using your own API key. It reads market data and news through read-only
+- **PewterDesk AI**: a market analyst on Claude, Gemini, ChatGPT, Mistral or
+  OpenRouter's free models, using your own API key. It reads market data and news through read-only
   tools and marks its levels on the chart. It reads your account only with
   account access switched on.
 

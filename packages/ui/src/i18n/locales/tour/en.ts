@@ -82,7 +82,7 @@ export const tourEn = {
 
   "tour.ai.title": "Ask an analyst",
   "tour.ai.body":
-    "PewterDesk AI answers questions about the market and can mark levels on a chart. It uses your own key for Claude, Gemini, ChatGPT or Mistral, and it can't place orders.",
+    "PewterDesk AI answers questions about the market and can mark levels on a chart. It uses your own key for Claude, Gemini, ChatGPT, Mistral or OpenRouter's free models, and it can't place orders.",
   "tour.traders.title": "See what top traders hold",
   "tour.traders.body":
     "Public leaderboards from Hyperliquid and OKX. Star a trader to follow them and hear when they open or close a position. Nothing is copied for you.",

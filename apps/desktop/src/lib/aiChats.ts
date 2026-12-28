@@ -47,7 +47,7 @@ export interface ChatMessage {
 /** Chats from before there was a choice were Claude's. */
 export const LEGACY_PROVIDER: AiProvider = "claude";
 export const LEGACY_MODEL = "claude-opus-5-5";
-const PROVIDERS: readonly string[] = ["claude", "gemini", "openai", "mistral"];
+const PROVIDERS: readonly string[] = ["claude", "gemini", "openai", "mistral", "openrouter"];
 
 export interface AiChat {
   id: string;

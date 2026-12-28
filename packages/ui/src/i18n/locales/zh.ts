@@ -3495,14 +3495,19 @@ export const messages: Messages = {
   "ai.gemini.paidOnly": "{model} - 付费方案",
   "ai.gemini.freeNote":
     "免费层级：每分钟只能发出少量请求，应用等待期间回答可能需要一两分钟；没有网页搜索，也不能使用 Gemini 4 Argon。Google 可能会用你的提问和它的回答改进其产品，Google 的人员也可能阅读这些内容——如果在意，请保持账户访问关闭。",
+  "ai.model.free": "{model} - 免费",
   "ai.mistral.note":
-    "免费 Experiment 套餐：Mistral Large 4 每分钟最多 20,000 个 token，因此应用等待时回答可能会暂停；Ministral 14B 更快但能力较弱。没有网页搜索，Deep Think 仅在 Large 4 上可用。Mistral 可能会用你的问题训练其模型——如果介意，请保持账户访问关闭。",
+    "Mistral 的免费套餐不再包含 API 使用：密钥需要额度或付费套餐。想用免费模型，请选择 Gemini 或 OpenRouter。",
+  "ai.openrouter.note":
+    "免费，无需银行卡：OpenRouter 的免费模型合计每天 50 次请求，一个问题会用掉几次。没有网页搜索。提供免费模型的公司可能会保存你发送的内容或用于训练——如果介意，请保持账户访问关闭。",
   "ai.keys": "API 密钥",
   "ai.key.none": "无密钥",
   "ai.key.help.openai":
     "PewterDesk AI 使用你自己的 OpenAI 密钥调用 ChatGPT 的模型。请求从你电脑上的应用直接发往 OpenAI，不经过 PewterDesk 服务器。用量计入你的 OpenAI 账户。",
   "ai.key.help.mistral":
-    "PewterDesk AI 使用你自己的 Mistral AI 密钥运行 Mistral 的模型。其免费 Experiment 套餐无需银行卡，只需验证手机号。请求从你电脑上的应用直接发往 Mistral，不经过 PewterDesk 服务器。在免费套餐中，Mistral 可能会用你发送的内容训练其模型。",
+    "PewterDesk AI 使用你自己的 Mistral AI 密钥运行 Mistral 的模型。Mistral 的免费套餐不再包含 API 使用，因此密钥需要额度或付费套餐。请求从你电脑上的应用直接发往 Mistral，不经过 PewterDesk 服务器。",
+  "ai.key.help.openrouter":
+    "OpenRouter 用一个密钥提供多家公司的模型。PewterDesk AI 只使用其中免费的，因此无需添加银行卡。请求从你电脑上的应用直接发往 OpenRouter，不经过 PewterDesk 服务器，再由它转给提供模型的公司。",
   "ai.key.help.gemini":
     "PewterDesk AI 使用你自己的 Google AI Studio 密钥调用 Gemini（有免费额度）。请求从你电脑上的应用直接发往 Google，不经过 PewterDesk 服务器。使用免费额度时，Google 可能会用你发送的内容改进其模型。",
   "ai.key.help.claude":
@@ -3627,8 +3632,13 @@ export const messages: Messages = {
   "ai.fail.rate.free":
     "Google 免费层级每分钟只允许少量请求，而这个问题需要更多。应用已经等待并重试过了；请等一分钟，或问一个更简单的问题。",
   "ai.fail.rate.body": "短时间内请求过多。应用已经等待并重试过了；请稍候。",
-  "ai.fail.rate.mistral":
-    "Mistral 免费套餐每分钟的 token 数有限，而这个问题需要更多。应用已等待并重试；请稍等一分钟，开始新的对话（长对话每次会重发更多内容），或选择 Ministral 14B。",
+  "ai.fail.quota.openrouter":
+    "今天的免费请求已用完：OpenRouter 每天允许 50 次。请明天再试，或用免费的 Gemini 模型开始新对话。",
+  "ai.fail.billing.title": "{company} 要求付费",
+  "ai.fail.billing.body":
+    "你的 {company} 账户没有可用于此请求的额度。请检查余额，或用免费模型开始新对话。",
+  "ai.fail.billing.mistral":
+    "Mistral 的免费套餐不再包含 API 使用。请用免费的 Gemini 或 OpenRouter 模型开始新对话，或在 Mistral 充值。",
   "ai.fail.quota.title": "{company} 的额度已用完",
   "ai.fail.quota.free":
     "今天的免费请求已用完，将在太平洋时间午夜（你这里的 {time}）恢复。在 Google AI Studio 开通计费即可取消上限。",

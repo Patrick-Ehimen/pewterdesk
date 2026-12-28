@@ -3655,14 +3655,19 @@ export const en = {
   "ai.gemini.paidOnly": "{model} - paid plan",
   "ai.gemini.freeNote":
     "Free tier: a few requests a minute, so an answer can take a minute or two while the app waits; no web search, and Gemini 4 Argon isn't available. Google may use your questions and its answers to improve its products, and people at Google may read them - keep account access off if that matters.",
+  "ai.model.free": "{model} - free",
   "ai.mistral.note":
-    "Free Experiment plan: Mistral Large 4 allows 20,000 tokens a minute, so an answer can pause while the app waits; Ministral 14B is faster but weaker. No web search, and Deep Think works on Large 4 only. Mistral may use your questions to train its models - keep account access off if that matters.",
+    "Mistral's free plan no longer includes API use: a key needs credits or a paid plan. For a free model, pick Gemini or OpenRouter.",
+  "ai.openrouter.note":
+    "Free, no card: 50 requests a day across OpenRouter's free models, and one question takes a few. No web search. The company serving a free model may keep or train on what you send - keep account access off if that matters.",
   "ai.keys": "API keys",
   "ai.key.none": "No key",
   "ai.key.help.openai":
     "PewterDesk AI runs on ChatGPT's models with your own OpenAI key. Requests go from the app on your machine straight to OpenAI - no PewterDesk server. Usage is billed to your OpenAI account.",
   "ai.key.help.mistral":
-    "PewterDesk AI runs on Mistral's models with your own Mistral AI key. Its free Experiment plan needs no card, only a verified phone number. Requests go from the app on your machine straight to Mistral - no PewterDesk server. On the free plan, Mistral may use what you send to train its models.",
+    "PewterDesk AI runs on Mistral's models with your own Mistral AI key. Mistral's free plan no longer includes API use, so the key needs credits or a paid plan. Requests go from the app on your machine straight to Mistral - no PewterDesk server.",
+  "ai.key.help.openrouter":
+    "OpenRouter serves models from many companies with one key. PewterDesk AI uses only its free ones, so there's no card to add. Requests go from the app on your machine straight to OpenRouter - no PewterDesk server - which passes them to the company serving the model.",
   "ai.key.help.gemini":
     "PewterDesk AI runs on Gemini with your own Google AI Studio key, which has a free tier. Requests go from the app on your machine straight to Google - no PewterDesk server. On the free tier, Google may use what you send to improve its models.",
   "ai.key.help.claude":
@@ -3791,8 +3796,13 @@ export const en = {
     "Google's free tier allows only a few requests a minute, and this question needed more. The app already waited and tried again; give it a minute, or ask something simpler.",
   "ai.fail.rate.body":
     "Too many requests in a short time. The app already waited and tried again; give it a moment.",
-  "ai.fail.rate.mistral":
-    "Mistral's free plan allows only so many tokens a minute, and this question needed more. The app already waited and tried again; give it a minute, start a new chat (a long one resends more each time), or pick Ministral 14B.",
+  "ai.fail.quota.openrouter":
+    "Today's free requests are spent: OpenRouter allows 50 a day. Try again tomorrow, or start a new chat with a free Gemini model.",
+  "ai.fail.billing.title": "{company} wants payment for this",
+  "ai.fail.billing.body":
+    "Your {company} account has no credit for this request. Check its balance, or start a new chat with a free model.",
+  "ai.fail.billing.mistral":
+    "Mistral's free plan no longer includes API use. Start a new chat with a free Gemini or OpenRouter model, or add credits at Mistral.",
   "ai.fail.quota.title": "{company}'s allowance is used up",
   "ai.fail.quota.free":
     "Today's free requests are spent. They come back at midnight Pacific time ({time} here). Turning on billing in Google AI Studio removes the cap.",

@@ -3638,14 +3638,19 @@ export const messages: Messages = {
   "ai.gemini.paidOnly": "{model} - 유료 요금제",
   "ai.gemini.freeNote":
     "무료 등급: 분당 요청 수가 적어 앱이 기다리는 동안 답변에 1~2분이 걸릴 수 있습니다. 웹 검색이 없고 Gemini 4 Argon은 사용할 수 없습니다. Google은 질문과 답변을 제품 개선에 사용할 수 있으며 Google 직원이 읽을 수 있습니다. 신경 쓰인다면 계정 접근을 끈 채로 두세요.",
+  "ai.model.free": "{model} - 무료",
   "ai.mistral.note":
-    "무료 Experiment 플랜: Mistral Large 4는 분당 20,000토큰까지 허용하므로 앱이 기다리는 동안 답변이 잠시 멈출 수 있습니다. Ministral 14B는 더 빠르지만 성능이 낮습니다. 웹 검색은 없으며 Deep Think는 Large 4에서만 작동합니다. Mistral이 질문을 모델 학습에 사용할 수 있으니, 신경 쓰인다면 계정 접근을 꺼 두세요.",
+    "Mistral 무료 플랜에는 더 이상 API 사용이 포함되지 않습니다. 키에 크레딧이나 유료 플랜이 필요합니다. 무료 모델은 Gemini나 OpenRouter를 선택하세요.",
+  "ai.openrouter.note":
+    "무료, 카드 불필요: OpenRouter의 무료 모델 전체에서 하루 50회 요청까지이며, 질문 하나에 몇 회가 쓰입니다. 웹 검색은 없습니다. 무료 모델을 제공하는 회사가 보낸 내용을 보관하거나 학습에 사용할 수 있으니, 신경 쓰인다면 계정 접근을 꺼 두세요.",
   "ai.keys": "API 키",
   "ai.key.none": "키 없음",
   "ai.key.help.openai":
     "PewterDesk AI는 사용자의 OpenAI 키로 ChatGPT 모델을 사용합니다. 요청은 PewterDesk 서버를 거치지 않고 이 기기의 앱에서 OpenAI로 바로 전송됩니다. 사용료는 OpenAI 계정에 청구됩니다.",
   "ai.key.help.mistral":
-    "PewterDesk AI는 본인의 Mistral AI 키로 Mistral 모델을 사용합니다. 무료 Experiment 플랜은 카드 없이 인증된 전화번호만 있으면 됩니다. 요청은 내 컴퓨터의 앱에서 Mistral로 바로 전송되며 PewterDesk 서버를 거치지 않습니다. 무료 플랜에서는 Mistral이 보낸 내용을 모델 학습에 사용할 수 있습니다.",
+    "PewterDesk AI는 본인의 Mistral AI 키로 Mistral 모델을 사용합니다. Mistral 무료 플랜에는 더 이상 API 사용이 포함되지 않아 키에 크레딧이나 유료 플랜이 필요합니다. 요청은 내 컴퓨터의 앱에서 Mistral로 바로 전송되며 PewterDesk 서버를 거치지 않습니다.",
+  "ai.key.help.openrouter":
+    "OpenRouter는 키 하나로 여러 회사의 모델을 제공합니다. PewterDesk AI는 무료 모델만 사용하므로 카드가 필요 없습니다. 요청은 PewterDesk 서버를 거치지 않고 내 컴퓨터의 앱에서 OpenRouter로 바로 전송되며, OpenRouter가 모델을 제공하는 회사에 전달합니다.",
   "ai.key.help.gemini":
     "PewterDesk AI는 사용자의 Google AI Studio 키로 Gemini를 사용합니다(무료 등급 제공). 요청은 PewterDesk 서버를 거치지 않고 이 기기의 앱에서 Google로 바로 전송됩니다. 무료 등급에서는 Google이 전송한 내용을 모델 개선에 사용할 수 있습니다.",
   "ai.key.help.claude":
@@ -3774,8 +3779,13 @@ export const messages: Messages = {
     "Google 무료 등급은 분당 몇 건의 요청만 허용하는데, 이 질문에는 그보다 많이 필요했습니다. 앱이 이미 기다렸다가 다시 시도했습니다. 1분 정도 기다리거나 더 간단한 질문을 해 보세요.",
   "ai.fail.rate.body":
     "짧은 시간에 요청이 너무 많습니다. 앱이 이미 기다렸다가 다시 시도했습니다. 잠시 기다려 주세요.",
-  "ai.fail.rate.mistral":
-    "Mistral 무료 플랜은 분당 토큰 수에 한도가 있는데, 이 질문은 그보다 많이 필요했습니다. 앱이 이미 기다렸다가 다시 시도했습니다. 1분 정도 기다리거나, 새 채팅을 시작하거나(긴 채팅은 매번 더 많이 다시 보냅니다), Ministral 14B를 선택하세요.",
+  "ai.fail.quota.openrouter":
+    "오늘의 무료 요청을 모두 썼습니다. OpenRouter는 하루 50회까지 허용합니다. 내일 다시 시도하거나 무료 Gemini 모델로 새 채팅을 시작하세요.",
+  "ai.fail.billing.title": "{company}에서 결제가 필요합니다",
+  "ai.fail.billing.body":
+    "{company} 계정에 이 요청을 위한 크레딧이 없습니다. 잔액을 확인하거나 무료 모델로 새 채팅을 시작하세요.",
+  "ai.fail.billing.mistral":
+    "Mistral 무료 플랜에는 더 이상 API 사용이 포함되지 않습니다. 무료 Gemini 또는 OpenRouter 모델로 새 채팅을 시작하거나 Mistral에서 크레딧을 추가하세요.",
   "ai.fail.quota.title": "{company} 사용 한도를 모두 썼습니다",
   "ai.fail.quota.free":
     "오늘의 무료 요청을 모두 썼습니다. 태평양 시간 자정(여기서는 {time})에 다시 채워집니다. Google AI Studio에서 결제를 켜면 한도가 없어집니다.",

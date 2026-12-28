@@ -1177,8 +1177,8 @@ export interface AiReply {
   end: "done" | "refused" | "cutShort";
 }
 
-/** Who answers: Anthropic's Claude, Google's Gemini, OpenAI's ChatGPT models, or Mistral AI's. */
-export type AiProvider = "claude" | "gemini" | "openai" | "mistral";
+/** Who answers: Anthropic's Claude, Google's Gemini, OpenAI's ChatGPT models, Mistral AI's, or OpenRouter's free ones. */
+export type AiProvider = "claude" | "gemini" | "openai" | "mistral" | "openrouter";
 
 /** A model the trader can pick. */
 export interface AiModel {
@@ -1187,13 +1187,13 @@ export interface AiModel {
   label: string;
   /** The provider's model when none is picked. */
   default: boolean;
-  /** On the provider's free tier (Gemini's and Mistral's; the others have none). */
+  /** On the provider's free tier (Gemini's and OpenRouter's; the others have none). */
   free: boolean;
 }
 
 /** Why the analyst couldn't answer, as Rust sorted it (`ai_providers::failure`). */
 export interface AiFailure {
-  kind: "key" | "rate" | "quota" | "unavailable" | "paidModel" | "noKey" | "other";
+  kind: "key" | "rate" | "quota" | "billing" | "unavailable" | "paidModel" | "noKey" | "other";
   provider: AiProvider;
   /** How long the provider asked to wait, where it said. */
   waitSecs: number | null;
@@ -1205,6 +1205,7 @@ const AI_FAILURE_KINDS = new Set<string>([
   "key",
   "rate",
   "quota",
+  "billing",
   "unavailable",
   "paidModel",
   "noKey",
@@ -1231,7 +1232,8 @@ function aiFailureOf(error: VenueError | undefined): AiFailure | undefined {
       f.provider !== "claude" &&
       f.provider !== "gemini" &&
       f.provider !== "openai" &&
-      f.provider !== "mistral"
+      f.provider !== "mistral" &&
+      f.provider !== "openrouter"
     ) {
       return undefined;
     }

@@ -356,13 +356,17 @@ discover it on their own. The reasoning behind the rules is in
   (Messages API, `api.anthropic.com/v1/messages`), Google's Gemini
   (Interactions API, `generativelanguage.googleapis.com/v1beta/interactions`,
   `store: false`), OpenAI's ChatGPT models (Responses API,
-  `api.openai.com/v1/responses`, `store: false`) or Mistral AI's (Chat
+  `api.openai.com/v1/responses`, `store: false`), Mistral AI's (Chat
   Completions, `api.mistral.ai/v1/chat/completions`; Large 4 and Ministral
-  14B, both on its free Experiment plan, which may train on what's sent).
+  14B; its free plan stopped including the API in 2026, so a free key gets a
+  402, kind `billing`) or OpenRouter's free models (Chat Completions,
+  `openrouter.ai/api/v1/chat/completions`; only ids ending `:free`, with no
+  fallback models and no plugins, so it can't bill; 50 requests a day without
+  credit, and the company serving a model may keep what's sent).
   Reached from Rust only,
   each at its one fixed address (no redirects followed), with the trader's
   own key for it, kept in the keychain (`anthropic:api`, `gemini:api`,
-  `openai:api`, `mistral:api`), sent only to its own provider and never returned
+  `openai:api`, `mistral:api`, `openrouter:api`), sent only to its own provider and never returned
   (`ai_key_status` says only which are stored). A chat stays with the
   provider it began on: its transcript is that provider's own.
   Not a venue and not on the signing surface: its tools are read-only
@@ -370,7 +374,7 @@ discover it on their own. The reasoning behind the rules is in
   `get_funding_history`, `get_open_interest`, `get_long_short_ratio`,
   `get_recent_trades` - the trades stream's first snapshot - and
   `find_markets`; each takes a `venue`, so it can compare venues; a lean
-  provider, Mistral, whose free plan counts tokens by the minute, gets at
+  provider, Mistral, which counts tokens by the minute, gets at
   most 120 candles a call and a 30-row snapshot, and a 429 is waited out), OKX's
   public liquidation history (`get_liquidations`, through
   `okx_liquidations::liquidations`), what the app's own data sources already read, each
@@ -378,7 +382,7 @@ discover it on their own. The reasoning behind the rules is in
   wire's X posts - Tree's recent items plus what the live wire brought in,
   `news_wire::recent_items`; `search_headlines` over the wire's headlines,
   the RSS feeds and Bybit's announcements; `get_economic_calendar`),
-  the provider's own web search (Mistral's chat API has none), and
+  the provider's own web search (Mistral's chat API has none, and OpenRouter's is billed), and
   `mark_chart`, whose analysis comes back to the page only as numbers,
   candle times and bounded labels to draw (`analysis` on `OpenAlgoChart`:
   the chart's own drawings - supply/demand zones as rectangles, Fibonacci
@@ -1590,11 +1594,12 @@ targets, invalidation) on the chart. Its home screen's Quick Insights
 venue's 24h volume, the altcoin index and the Fear & Greed gauge
 (`coin_info.rs`'s overview, `fear_greed.rs`), then the venue's breadth,
 average funding and top mover, and the starter questions as chips with an
-icon each. Claude, Gemini, a ChatGPT model or
-Mistral answers (picked in the side panel for new chats; `ai_models`), through
+icon each. Claude, Gemini, a ChatGPT model,
+Mistral or one of OpenRouter's free models answers (picked in the side panel for new chats; `ai_models`), through
 `ai_assistant.rs` and `ai_providers.rs`, with the trader's own key for that
-provider (set on the page; Gemini's and Mistral's have a free tier, the
-others are billed by their provider). The Google plan (side panel, free unless set to paid,
+provider (set on the page; Gemini and OpenRouter are free without a card, the
+others are billed by their provider; a new trader starts on a free one, and on
+those the analyst is told to read in few rounds, each being a request). The Google plan (side panel, free unless set to paid,
 `ai-gemini-plan.json`) only takes away: on the free tier Rust refuses the
 paid-only models (`Provider::free_tier`) and declares no web search, and the
 page says Google may use and read what's sent. Each question carries the venue, market and
@@ -1617,7 +1622,7 @@ the question box (the provider's higher reasoning effort, per question:
 the day's market, in a new chat). While it works, a Thinking panel fills
 in as it goes (`Thinking` in `components/ai/AiAnswer.tsx`): the provider's
 own summaries of its reasoning (Claude's summarized thinking, Gemini's
-thought summaries, OpenAI's reasoning summaries, Mistral's thinking) and
+thought summaries, OpenAI's reasoning summaries, Mistral's thinking, OpenRouter's reasoning) and
 each tool it uses, sent by `ai_ask` over a channel as bounded text (`Step`)
 and kept with the answer, folded, to open again. Each answer shows what it read and how
 long it took, its TLDR in a card in the theme's accent, its sources (opened

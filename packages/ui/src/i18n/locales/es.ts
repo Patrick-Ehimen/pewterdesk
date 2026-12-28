@@ -3728,14 +3728,19 @@ export const messages: Messages = {
   "ai.gemini.paidOnly": "{model} - plan de pago",
   "ai.gemini.freeNote":
     "Nivel gratuito: pocas solicitudes por minuto, así que una respuesta puede tardar uno o dos minutos mientras la app espera; sin búsqueda web y sin Gemini 4 Argon. Google puede usar tus preguntas y sus respuestas para mejorar sus productos, y personas de Google pueden leerlas: deja el acceso a la cuenta desactivado si eso te importa.",
+  "ai.model.free": "{model} - gratis",
   "ai.mistral.note":
-    "Plan gratuito Experiment: Mistral Large 4 admite 20.000 tokens por minuto, así que una respuesta puede detenerse mientras la app espera; Ministral 14B es más rápido pero menos capaz. Sin búsqueda web, y Deep Think solo funciona en Large 4. Mistral puede usar tus preguntas para entrenar sus modelos: deja el acceso a la cuenta desactivado si te importa.",
+    "El plan gratuito de Mistral ya no incluye el uso de la API: la clave necesita créditos o un plan de pago. Para un modelo gratuito, elige Gemini u OpenRouter.",
+  "ai.openrouter.note":
+    "Gratis y sin tarjeta: 50 solicitudes al día entre los modelos gratuitos de OpenRouter, y una pregunta usa varias. Sin búsqueda web. La empresa que ofrece un modelo gratuito puede guardar lo que envías o entrenar con ello: deja el acceso a la cuenta desactivado si te importa.",
   "ai.keys": "Claves de API",
   "ai.key.none": "Sin clave",
   "ai.key.help.openai":
     "PewterDesk AI funciona con los modelos de ChatGPT y tu propia clave de OpenAI. Las solicitudes van desde la app en tu equipo directamente a OpenAI, sin servidor de PewterDesk. El uso se factura a tu cuenta de OpenAI.",
   "ai.key.help.mistral":
-    "PewterDesk AI funciona con los modelos de Mistral y tu propia clave de Mistral AI. Su plan gratuito Experiment no pide tarjeta, solo un número de teléfono verificado. Las solicitudes van desde la app en tu equipo directamente a Mistral, sin servidor de PewterDesk. En el plan gratuito, Mistral puede usar lo que envías para entrenar sus modelos.",
+    "PewterDesk AI funciona con los modelos de Mistral y tu propia clave de Mistral AI. Su plan gratuito ya no incluye el uso de la API, así que la clave necesita créditos o un plan de pago. Las solicitudes van desde la app en tu equipo directamente a Mistral, sin servidor de PewterDesk.",
+  "ai.key.help.openrouter":
+    "OpenRouter ofrece modelos de muchas empresas con una sola clave. PewterDesk AI usa solo los gratuitos, así que no hace falta tarjeta. Las solicitudes van desde la app en tu equipo directamente a OpenRouter, sin servidor de PewterDesk, y OpenRouter las pasa a la empresa que ofrece el modelo.",
   "ai.key.help.gemini":
     "PewterDesk AI funciona con Gemini y tu propia clave de Google AI Studio, que tiene un nivel gratuito. Las solicitudes van desde la app en tu equipo directamente a Google, sin servidor de PewterDesk. En el nivel gratuito, Google puede usar lo que envías para mejorar sus modelos.",
   "ai.key.help.claude":
@@ -3865,8 +3870,13 @@ export const messages: Messages = {
     "El nivel gratuito de Google solo permite unas pocas solicitudes por minuto, y esta pregunta necesitó más. La app ya esperó y volvió a intentarlo; espera un minuto o pregunta algo más simple.",
   "ai.fail.rate.body":
     "Demasiadas solicitudes en poco tiempo. La app ya esperó y volvió a intentarlo; espera un momento.",
-  "ai.fail.rate.mistral":
-    "El plan gratuito de Mistral admite solo cierta cantidad de tokens por minuto, y esta pregunta necesitaba más. La app ya esperó y volvió a intentarlo; espera un minuto, abre un chat nuevo (uno largo reenvía más cada vez) o elige Ministral 14B.",
+  "ai.fail.quota.openrouter":
+    "Las solicitudes gratuitas de hoy se agotaron: OpenRouter permite 50 al día. Vuelve a intentarlo mañana o abre un chat nuevo con un modelo gratuito de Gemini.",
+  "ai.fail.billing.title": "{company} pide un pago para esto",
+  "ai.fail.billing.body":
+    "Tu cuenta de {company} no tiene crédito para esta solicitud. Revisa su saldo o abre un chat nuevo con un modelo gratuito.",
+  "ai.fail.billing.mistral":
+    "El plan gratuito de Mistral ya no incluye el uso de la API. Abre un chat nuevo con un modelo gratuito de Gemini u OpenRouter, o añade créditos en Mistral.",
   "ai.fail.quota.title": "Se agotó la cuota de {company}",
   "ai.fail.quota.free":
     "Las solicitudes gratuitas de hoy se agotaron. Vuelven a medianoche, hora del Pacífico ({time} aquí). Activar la facturación en Google AI Studio quita el límite.",
