@@ -118,7 +118,7 @@ pub async fn who_bought(
         .min_by_key(|m| m.quote != "USDT")
         .ok_or_else(none)?;
     let end = last.time + interval.millis();
-    let theirs: Vec<Bar> = pages(&*binance, &there.id, interval, first.time, end)
+    let theirs: Vec<Bar> = pages(binance, &there.id, interval, first.time, end)
         .await?
         .iter()
         .filter_map(Bar::from_candle)
@@ -159,7 +159,7 @@ pub async fn candles(
         interval,
     });
     let adapter = host.venues().adapter(venue)?;
-    let mut fetched = match pages(&*adapter, market, interval, since, now).await {
+    let mut fetched = match pages(adapter, market, interval, since, now).await {
         Ok(fetched) => fetched,
         // What's recorded is all there is.
         Err(_) if recording.is_some() => Vec::new(),

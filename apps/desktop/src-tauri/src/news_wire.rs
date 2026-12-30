@@ -597,8 +597,7 @@ async fn connect_once(
     let mut config = WebSocketConfig::default();
     config.max_message_size = Some(MAX_MESSAGE);
     config.max_frame_size = Some(MAX_MESSAGE);
-    let connect =
-        pewterdesk_net::connect_ws(source.address(), Some(config));
+    let connect = pewterdesk_net::connect_ws(source.address(), Some(config));
     let Ok(Ok((mut ws, _))) = tokio::time::timeout(CONNECT_TIMEOUT, connect).await else {
         return tx.is_closed();
     };

@@ -563,7 +563,9 @@ async fn with_daemon(paths: &Paths, opts: &Opts, words: &[&str]) -> Out {
             Ok(())
         }
         ["halt"] => {
-            eprintln!("This stops every algo and bot the daemon runs and cancels the orders they placed.");
+            eprintln!(
+                "This stops every algo and bot the daemon runs and cancels the orders they placed."
+            );
             if opts.dry_run || !confirmed(opts) {
                 return Ok(());
             }

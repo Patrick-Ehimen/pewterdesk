@@ -69,7 +69,10 @@ impl DeepLinks {
     /// Keeps `link` for the page unless one was taken under `SPACING` ago.
     fn offer(&self, link: MarketLink, now: Instant) -> bool {
         let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if state.last.is_some_and(|last| now.duration_since(last) < SPACING) {
+        if state
+            .last
+            .is_some_and(|last| now.duration_since(last) < SPACING)
+        {
             return false;
         }
         state.last = Some(now);
@@ -170,11 +173,17 @@ mod tests {
     fn reads_a_market_link() {
         assert_eq!(
             link("pewterdesk://market?venue=bybit&id=BTCUSDT"),
-            Some(MarketLink { venue: VenueId::Bybit, market_id: "BTCUSDT".into() })
+            Some(MarketLink {
+                venue: VenueId::Bybit,
+                market_id: "BTCUSDT".into()
+            })
         );
         assert_eq!(
             link("pewterdesk://market/?id=xyz%3ATSLA&venue=hyperliquid"),
-            Some(MarketLink { venue: VenueId::Hyperliquid, market_id: "xyz:TSLA".into() })
+            Some(MarketLink {
+                venue: VenueId::Hyperliquid,
+                market_id: "xyz:TSLA".into()
+            })
         );
     }
 
@@ -205,8 +214,14 @@ mod tests {
     fn keeps_the_newest_and_spaces_them() {
         let links = DeepLinks::default();
         let at = Instant::now();
-        let btc = MarketLink { venue: VenueId::Bybit, market_id: "BTCUSDT".into() };
-        let eth = MarketLink { venue: VenueId::Bybit, market_id: "ETHUSDT".into() };
+        let btc = MarketLink {
+            venue: VenueId::Bybit,
+            market_id: "BTCUSDT".into(),
+        };
+        let eth = MarketLink {
+            venue: VenueId::Bybit,
+            market_id: "ETHUSDT".into(),
+        };
         assert!(links.offer(btc.clone(), at));
         assert!(!links.offer(eth.clone(), at + Duration::from_millis(300)));
         assert_eq!(links.take(), Some(btc));

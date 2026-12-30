@@ -95,7 +95,7 @@ fn decode_key(key: &str) -> Result<Zeroizing<[u8; 32]>, VenueError> {
         return Err(BAD_KEY);
     }
     let mut bytes = Zeroizing::new([0u8; 32]);
-    for (i, pair) in hex.chunks_exact(2).enumerate() {
+    for (i, pair) in hex.as_chunks::<2>().0.iter().enumerate() {
         let (Some(hi), Some(lo)) = (nibble(pair[0]), nibble(pair[1])) else {
             return Err(BAD_KEY);
         };
@@ -322,7 +322,7 @@ impl WalletSignature {
             return Err(BAD_SIGNATURE);
         }
         let mut bytes = [0u8; 65];
-        for (i, pair) in hex.chunks_exact(2).enumerate() {
+        for (i, pair) in hex.as_chunks::<2>().0.iter().enumerate() {
             let (Some(hi), Some(lo)) = (nibble(pair[0]), nibble(pair[1])) else {
                 return Err(BAD_SIGNATURE);
             };

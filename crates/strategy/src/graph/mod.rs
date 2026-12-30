@@ -177,10 +177,16 @@ impl Graph {
         if !self.nodes.iter().any(|n| n.kind == "place") {
             return Err("nothing places an order".into());
         }
-        if self.max_leverage.is_some_and(|l| !(l.is_finite() && l > 0.0)) {
+        if self
+            .max_leverage
+            .is_some_and(|l| !(l.is_finite() && l > 0.0))
+        {
             return Err("max leverage must be above 0".into());
         }
-        if self.max_share.is_some_and(|s| !(s.is_finite() && s > 0.0 && s <= 1.0)) {
+        if self
+            .max_share
+            .is_some_and(|s| !(s.is_finite() && s > 0.0 && s <= 1.0))
+        {
             return Err("a trade's share of equity must be above 0% and at most 100%".into());
         }
         self.guards.check()?;

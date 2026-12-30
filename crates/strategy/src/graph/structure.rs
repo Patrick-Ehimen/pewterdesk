@@ -326,7 +326,11 @@ impl SupplyDemand {
             .filter(|z| z.dir < 0.0 && kept(z) && z.zone.top >= bar.close.min(bar.high))
             .min_by(|a, b| a.zone.bottom.total_cmp(&b.zone.bottom))
             .map(|z| z.zone);
-        (demand, supply, self.zones.iter().filter(|z| kept(z)).count())
+        (
+            demand,
+            supply,
+            self.zones.iter().filter(|z| kept(z)).count(),
+        )
     }
 
     /// Takes a closed candle in: touches, breaks, and a new zone.
@@ -353,13 +357,16 @@ impl SupplyDemand {
             let body = bar.close - bar.open;
             if body.abs() >= self.impulse * a && !self.quiet.is_empty() {
                 let dir = body.signum();
-                let (lo, hi) = self.quiet.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), b| {
-                    if dir > 0.0 {
-                        (lo.min(b.low), hi.max(b.open.max(b.close)))
-                    } else {
-                        (lo.min(b.open.min(b.close)), hi.max(b.high))
-                    }
-                });
+                let (lo, hi) =
+                    self.quiet
+                        .iter()
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), b| {
+                            if dir > 0.0 {
+                                (lo.min(b.low), hi.max(b.open.max(b.close)))
+                            } else {
+                                (lo.min(b.open.min(b.close)), hi.max(b.high))
+                            }
+                        });
                 if lo.is_finite() && hi > lo {
                     self.zones.push(SdZone {
                         zone: Zone::new(lo, hi),
@@ -445,13 +452,9 @@ impl OrderBlocks {
         if self.bear.is_some_and(|z| gone(&z, -1.0)) {
             self.bear = None;
         }
-        let brk = self.structure.push(
-            bar,
-            self.swings.high,
-            self.swings.low,
-            Confirm::Close,
-            0.0,
-        );
+        let brk = self
+            .structure
+            .push(bar, self.swings.high, self.swings.low, Confirm::Close, 0.0);
         if let Some(b) = brk {
             // The last candle the other way before the move that broke it.
             let opposite = self
@@ -574,7 +577,10 @@ impl Gaps {
 pub(crate) fn volume_profile(bars: &[Bar], share: f64) -> Option<(f64, f64, f64)> {
     const ROWS: usize = 24;
     let lo = bars.iter().map(|b| b.low).fold(f64::INFINITY, f64::min);
-    let hi = bars.iter().map(|b| b.high).fold(f64::NEG_INFINITY, f64::max);
+    let hi = bars
+        .iter()
+        .map(|b| b.high)
+        .fold(f64::NEG_INFINITY, f64::max);
     if !(lo.is_finite() && hi > lo) {
         return None;
     }
@@ -785,12 +791,22 @@ mod tests {
     fn a_break_counts_once_and_a_reversal_is_against_the_trend() {
         let mut st = Structure::new();
         let b = bar(0, 100.0, 106.0, 99.0, 105.0);
-        let up = st.push(&b, Some(104.0), Some(95.0), Confirm::Close, 0.0).unwrap();
+        let up = st
+            .push(&b, Some(104.0), Some(95.0), Confirm::Close, 0.0)
+            .unwrap();
         assert_eq!((up.dir, up.level, up.against), (1.0, 104.0, false));
         // The same swing again: no second break.
-        assert!(st.push(&b, Some(104.0), Some(95.0), Confirm::Close, 0.0).is_none());
+        assert!(st
+            .push(&b, Some(104.0), Some(95.0), Confirm::Close, 0.0)
+            .is_none());
         let down = st
-            .push(&bar(1, 96.0, 97.0, 90.0, 94.0), Some(104.0), Some(95.0), Confirm::Close, 0.0)
+            .push(
+                &bar(1, 96.0, 97.0, 90.0, 94.0),
+                Some(104.0),
+                Some(95.0),
+                Confirm::Close,
+                0.0,
+            )
             .unwrap();
         assert!(down.against);
         assert_eq!(st.trend, -1.0);
@@ -800,7 +816,9 @@ mod tests {
     fn a_wick_through_isnt_a_close_through() {
         let mut st = Structure::new();
         let b = bar(0, 100.0, 106.0, 99.0, 103.0);
-        assert!(st.push(&b, Some(104.0), None, Confirm::Close, 0.0).is_none());
+        assert!(st
+            .push(&b, Some(104.0), None, Confirm::Close, 0.0)
+            .is_none());
         assert!(st.push(&b, Some(104.0), None, Confirm::Wick, 0.0).is_some());
     }
 

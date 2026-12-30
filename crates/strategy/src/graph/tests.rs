@@ -39,7 +39,11 @@ fn market(n: usize) -> Vec<Bar> {
     for i in 0..n {
         let t = i as f64;
         let wave = (t / 23.0).sin() * 0.9 + (t / 71.0).sin() * 0.6 + (t / 400.0).sin() * 0.3;
-        let jump = if i % 97 == 0 { 2.5 * (rnd() - 0.4) } else { 0.0 };
+        let jump = if i % 97 == 0 {
+            2.5 * (rnd() - 0.4)
+        } else {
+            0.0
+        };
         let open = price;
         let close = (open + wave * 0.4 + (rnd() - 0.5) * 0.8 + jump).max(10.0);
         let high = open.max(close) + rnd() * 0.6;
@@ -108,7 +112,11 @@ fn ema_cross() -> Graph {
             ("ema", "ema", vec![("length", num(20.0))]),
             ("x", "crosses", vec![]),
             ("risk", "riskProfile", vec![("value", num(1.0))]),
-            ("stop", "stopProfile", vec![("type", text("atr")), ("value", num(1.5))]),
+            (
+                "stop",
+                "stopProfile",
+                vec![("type", text("atr")), ("value", num(1.5))],
+            ),
             ("tp", "targetProfile", vec![("value", num(2.0))]),
             ("entry", "createEntry", vec![]),
             ("place", "place", vec![]),
@@ -164,7 +172,10 @@ fn a_graph_crosses_json_as_the_page_writes_it() {
         {"id":"t","kind":"timeFilter","params":{"weekdays":["mon","fri"],"start":"07:00"}}],
         "edges":[{"from":"e","out":"next","to":"t","input":"in"}]}"#;
     let g: Graph = serde_json::from_str(json).unwrap();
-    assert_eq!(g.nodes[1].params["weekdays"], ParamValue::List(vec!["mon".into(), "fri".into()]));
+    assert_eq!(
+        g.nodes[1].params["weekdays"],
+        ParamValue::List(vec!["mon".into(), "fri".into()])
+    );
     assert_eq!(g.nodes[0].params["tf"], text("1h"));
     let back: Graph = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
     assert_eq!(back, g);
@@ -263,7 +274,9 @@ fn the_optimizer_varies_a_nodes_setting() {
     assert!(g.params().contains(&"ema.length".to_string()));
     assert!(g.params().contains(&"tp.value".to_string()));
     let c = set_param(&StrategyConfig::Graph(g), "ema.length", 49.6).unwrap();
-    let StrategyConfig::Graph(g) = c else { unreachable!() };
+    let StrategyConfig::Graph(g) = c else {
+        unreachable!()
+    };
     assert_eq!(g.nodes[4].params["length"], num(50.0));
     assert!(g.with_param("ema.src", 1.0).is_err());
     assert!(g.with_param("nobody.length", 1.0).is_err());
@@ -273,8 +286,11 @@ fn the_optimizer_varies_a_nodes_setting() {
 fn a_limit_entry_rests_fills_and_gets_its_exits() {
     // Buy a limit 0.5% under the close, every day at 08:00, kept 6 candles.
     let mut g = ema_cross();
-    g.nodes.retain(|n| !matches!(n.id.as_str(), "x" | "br" | "px" | "ema"));
-    g.edges.retain(|e| !["x", "br", "px", "ema"].contains(&e.from.as_str()) && e.to != "br" && e.to != "x");
+    g.nodes
+        .retain(|n| !matches!(n.id.as_str(), "x" | "br" | "px" | "ema"));
+    g.edges.retain(|e| {
+        !["x", "br", "px", "ema"].contains(&e.from.as_str()) && e.to != "br" && e.to != "x"
+    });
     g.edges.push(GraphEdge {
         from: "flat".into(),
         out: "next".into(),
@@ -284,7 +300,11 @@ fn a_limit_entry_rests_fills_and_gets_its_exits() {
     g.nodes.push(GraphNode {
         id: "under".into(),
         kind: "math".into(),
-        params: [("op".to_string(), text("mul")), ("b".to_string(), num(0.995))].into(),
+        params: [
+            ("op".to_string(), text("mul")),
+            ("b".to_string(), num(0.995)),
+        ]
+        .into(),
         x: 0.0,
         y: 0.0,
     });
@@ -295,7 +315,10 @@ fn a_limit_entry_rests_fills_and_gets_its_exits() {
         x: 0.0,
         y: 0.0,
     });
-    for (f, o, t, i) in [("px", "value", "under", "a"), ("under", "result", "entry", "price")] {
+    for (f, o, t, i) in [
+        ("px", "value", "under", "a"),
+        ("under", "result", "entry", "price"),
+    ] {
         g.edges.push(GraphEdge {
             from: f.into(),
             out: o.into(),
@@ -303,9 +326,24 @@ fn a_limit_entry_rests_fills_and_gets_its_exits() {
             input: i.into(),
         });
     }
-    g.nodes.iter_mut().find(|n| n.id == "place").unwrap().params.insert("type".into(), text("limit"));
-    g.nodes.iter_mut().find(|n| n.id == "entry").unwrap().params.insert("expiry".into(), num(6.0));
-    g.nodes.iter_mut().find(|n| n.id == "ev").unwrap().params.insert("tf".into(), text("1d"));
+    g.nodes
+        .iter_mut()
+        .find(|n| n.id == "place")
+        .unwrap()
+        .params
+        .insert("type".into(), text("limit"));
+    g.nodes
+        .iter_mut()
+        .find(|n| n.id == "entry")
+        .unwrap()
+        .params
+        .insert("expiry".into(), num(6.0));
+    g.nodes
+        .iter_mut()
+        .find(|n| n.id == "ev")
+        .unwrap()
+        .params
+        .insert("tf".into(), text("1d"));
     g.check().unwrap();
     let bars = market(2_000);
     let run = backtest(&StrategyConfig::Graph(g), costs(), &bars, 0.0).unwrap();
@@ -328,7 +366,11 @@ fn time_filters_keep_entries_inside_their_hours() {
             ("end".to_string(), text("12:00")),
             (
                 "weekdays".to_string(),
-                ParamValue::List(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(String::from).to_vec()),
+                ParamValue::List(
+                    ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+                        .map(String::from)
+                        .to_vec(),
+                ),
             ),
         ]
         .into(),
@@ -366,14 +408,26 @@ fn bos_fvg() -> Graph {
             ("flat", "noPosition", vec![]),
             ("br", "branch", vec![]),
             ("place", "place", vec![("type", text("market"))]),
-            ("sw", "swings", vec![("left", num(3.0)), ("right", num(3.0))]),
+            (
+                "sw",
+                "swings",
+                vec![("left", num(3.0)), ("right", num(3.0))],
+            ),
             ("bos", "bos", vec![]),
-            ("fvg", "fairValueGap", vec![("minSize", num(0.1)), ("keep", text("fresh"))]),
+            (
+                "fvg",
+                "fairValueGap",
+                vec![("minSize", num(0.1)), ("keep", text("fresh"))],
+            ),
             ("iz", "inZone", vec![]),
             ("or", "or", vec![]),
             ("seq", "sequence", vec![("within", num(30.0))]),
             ("risk", "riskProfile", vec![]),
-            ("sl", "stopProfile", vec![("type", text("beyondZone")), ("buffer", num(0.1))]),
+            (
+                "sl",
+                "stopProfile",
+                vec![("type", text("beyondZone")), ("buffer", num(0.1))],
+            ),
             ("tp", "targetProfile", vec![("value", num(3.0))]),
             ("be", "breakeven", vec![]),
             ("entry", "createEntry", vec![]),
@@ -404,14 +458,24 @@ fn bos_fvg() -> Graph {
 
 #[test]
 fn a_structure_and_gap_strategy_trades_both_ways() {
-    let run = backtest(&StrategyConfig::Graph(bos_fvg()), costs(), &market(4_000), 0.0).unwrap();
+    let run = backtest(
+        &StrategyConfig::Graph(bos_fvg()),
+        costs(),
+        &market(4_000),
+        0.0,
+    )
+    .unwrap();
     assert!(run.trades.len() >= 5, "{} trades", run.trades.len());
     let longs = run
         .trades
         .iter()
         .filter(|t| t.side == pewterdesk_core::PositionSide::Long)
         .count();
-    assert!(longs > 0 && longs < run.trades.len(), "{longs} of {} long", run.trades.len());
+    assert!(
+        longs > 0 && longs < run.trades.len(),
+        "{longs} of {} long",
+        run.trades.len()
+    );
 }
 
 #[test]
@@ -422,9 +486,21 @@ fn supply_and_demand_on_longer_candles_runs() {
             ("flat", "noPosition", vec![]),
             ("br", "branch", vec![]),
             ("place", "place", vec![]),
-            ("sd", "supplyDemand", vec![("tf", text("4h")), ("keep", text("any")), ("impulse", num(1.2))]),
+            (
+                "sd",
+                "supplyDemand",
+                vec![
+                    ("tf", text("4h")),
+                    ("keep", text("any")),
+                    ("impulse", num(1.2)),
+                ],
+            ),
             ("iz", "inZone", vec![]),
-            ("trend", "trend", vec![("tf", text("4h")), ("method", text("emaSlope"))]),
+            (
+                "trend",
+                "trend",
+                vec![("tf", text("4h")), ("method", text("emaSlope"))],
+            ),
             ("and", "and", vec![]),
             ("risk", "riskProfile", vec![]),
             ("sl", "stopProfile", vec![("type", text("beyondZone"))]),
@@ -499,7 +575,11 @@ fn every_node_runs_on_its_defaults() {
                 if kind == "premiumDiscount" {
                     for (p, port) in [("hi", "high"), ("lo", "low")] {
                         let pid = format!("{id}{p}");
-                        list.push((pid.clone(), "number".into(), vec![("value", num(if p == "hi" { 120.0 } else { 90.0 }))]));
+                        list.push((
+                            pid.clone(),
+                            "number".into(),
+                            vec![("value", num(if p == "hi" { 120.0 } else { 90.0 }))],
+                        ));
                         edges.push(format!("{pid}.value>{id}.{port}"));
                     }
                 }
@@ -516,8 +596,10 @@ fn every_node_runs_on_its_defaults() {
                 edges.push(format!("x.{o}>place.in"));
             }
         }
-        let nodes: Vec<Spec<'_>> =
-            list.iter().map(|(a, b, c)| (a.as_str(), b.as_str(), c.clone())).collect();
+        let nodes: Vec<Spec<'_>> = list
+            .iter()
+            .map(|(a, b, c)| (a.as_str(), b.as_str(), c.clone()))
+            .collect();
         let edge_refs: Vec<&str> = edges.iter().map(String::as_str).collect();
         let g = graph(&nodes, &edge_refs);
         g.check().unwrap_or_else(|e| panic!("{}: {e}", spec.kind));
@@ -531,7 +613,10 @@ fn every_node_runs_on_its_defaults() {
 fn defaults_fit_their_own_spec() {
     for n in nodes() {
         for i in &n.inputs {
-            if let Some(ParamSpec::Num { default, min, max, .. }) = &i.param {
+            if let Some(ParamSpec::Num {
+                default, min, max, ..
+            }) = &i.param
+            {
                 assert!(min.is_none_or(|m| *default >= m) && max.is_none_or(|m| *default <= m));
             }
         }
@@ -568,11 +653,20 @@ fn a_take_profit_ladder_rests_each_step_and_never_more_than_the_position() {
     let mut entry = 0.0;
     for a in &run.asked {
         match &a.intent {
-            Intent::Market { size, reduce_only: false, .. } => {
+            Intent::Market {
+                size,
+                reduce_only: false,
+                ..
+            } => {
                 entry = *size;
                 sizes.clear();
             }
-            Intent::Limit { tag, size, reduce_only: true, .. } => {
+            Intent::Limit {
+                tag,
+                size,
+                reduce_only: true,
+                ..
+            } => {
                 sizes.insert(tag.clone(), *size);
                 // 60% then what's left, 40%: never more than the position.
                 let total: f64 = sizes.values().sum();
@@ -585,7 +679,11 @@ fn a_take_profit_ladder_rests_each_step_and_never_more_than_the_position() {
         .asked
         .iter()
         .filter_map(|a| match &a.intent {
-            Intent::Limit { tag, reduce_only: true, .. } => Some(tag.as_str()),
+            Intent::Limit {
+                tag,
+                reduce_only: true,
+                ..
+            } => Some(tag.as_str()),
             _ => None,
         })
         .collect();
@@ -597,8 +695,16 @@ fn break_even_and_a_trail_work_together() {
     let g = with_entry(
         ema_cross(),
         &[
-            ("be", "breakeven", vec![("at", num(0.5)), ("lock", num(0.0))]),
-            ("tr", "trailStop", vec![("atr", num(1.0)), ("from", num(1.0))]),
+            (
+                "be",
+                "breakeven",
+                vec![("at", num(0.5)), ("lock", num(0.0))],
+            ),
+            (
+                "tr",
+                "trailStop",
+                vec![("atr", num(1.0)), ("from", num(1.0))],
+            ),
         ],
         &["be.profile>entry.manage", "tr.profile>entry.trail"],
     );
@@ -609,7 +715,15 @@ fn break_even_and_a_trail_work_together() {
     let entries = run
         .asked
         .iter()
-        .filter(|a| matches!(a.intent, Intent::Market { reduce_only: false, .. }))
+        .filter(|a| {
+            matches!(
+                a.intent,
+                Intent::Market {
+                    reduce_only: false,
+                    ..
+                }
+            )
+        })
         .count();
     let exits = run
         .asked
@@ -630,7 +744,11 @@ fn sizing_by_share_of_equity_and_by_volatility() {
         run.asked
             .iter()
             .find_map(|a| match a.intent {
-                Intent::Market { size, reduce_only: false, .. } => Some((size, a.time)),
+                Intent::Market {
+                    size,
+                    reduce_only: false,
+                    ..
+                } => Some((size, a.time)),
                 _ => None,
             })
             .unwrap()
@@ -662,7 +780,11 @@ fn the_leverage_and_share_caps_hold() {
         .asked
         .iter()
         .find_map(|a| match a.intent {
-            Intent::Market { size, reduce_only: false, .. } => Some((size, a.time)),
+            Intent::Market {
+                size,
+                reduce_only: false,
+                ..
+            } => Some((size, a.time)),
             _ => None,
         })
         .unwrap();
@@ -673,7 +795,13 @@ fn the_leverage_and_share_caps_hold() {
 
 #[test]
 fn the_guard_rails_keep_trades_from_opening_and_the_drawdown_ends_the_test() {
-    let free = backtest(&StrategyConfig::Graph(ema_cross()), costs(), &market(4_000), 0.0).unwrap();
+    let free = backtest(
+        &StrategyConfig::Graph(ema_cross()),
+        costs(),
+        &market(4_000),
+        0.0,
+    )
+    .unwrap();
 
     let mut g = ema_cross();
     g.guards.trades_per_day = Some(1);
@@ -707,10 +835,12 @@ fn the_guard_rails_keep_trades_from_opening_and_the_drawdown_ends_the_test() {
     let mut g = ema_cross();
     g.guards.max_drawdown = Some(0.005);
     let run = backtest(&StrategyConfig::Graph(g), costs(), &market(4_000), 0.0).unwrap();
-    assert!(run
-        .asked
-        .iter()
-        .any(|a| matches!(a.intent, Intent::Halt { reason: Reason::Guard })));
+    assert!(run.asked.iter().any(|a| matches!(
+        a.intent,
+        Intent::Halt {
+            reason: Reason::Guard
+        }
+    )));
     assert!(run.trades.len() < free.trades.len());
 
     let mut g = ema_cross();
@@ -726,7 +856,11 @@ fn delta_reads_what_was_bought_where_the_candle_says() {
             ("flat", "noPosition", vec![]),
             ("br", "branch", vec![]),
             ("delta", "delta", vec![]),
-            ("buying", "compare", vec![("op", text("gt")), ("b", num(10.0))]),
+            (
+                "buying",
+                "compare",
+                vec![("op", text("gt")), ("b", num(10.0))],
+            ),
             ("risk", "riskProfile", vec![]),
             ("stop", "stopProfile", vec![("type", text("atr"))]),
             ("tp", "targetProfile", vec![]),

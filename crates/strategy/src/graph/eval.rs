@@ -739,12 +739,17 @@ impl State {
                     .filter_map(|back| n.checked_sub(back + 1).and_then(|k| hist.get(k)))
                     .collect();
                 let v = (!picked.is_empty()).then(|| {
-                    let hi = picked.iter().map(|b| b.high).fold(f64::NEG_INFINITY, f64::max);
+                    let hi = picked
+                        .iter()
+                        .map(|b| b.high)
+                        .fold(f64::NEG_INFINITY, f64::max);
                     let lo = picked.iter().map(|b| b.low).fold(f64::INFINITY, f64::min);
                     match k.as_str() {
                         "lowest" => lo,
                         "size" => hi - lo,
-                        "avgClose" => picked.iter().map(|b| b.close).sum::<f64>() / picked.len() as f64,
+                        "avgClose" => {
+                            picked.iter().map(|b| b.close).sum::<f64>() / picked.len() as f64
+                        }
                         _ => hi,
                     }
                 });
@@ -761,7 +766,10 @@ impl State {
                 let b = if *offset == 0 {
                     framer.forming().copied().or_else(|| hist.back().copied())
                 } else {
-                    hist.len().checked_sub(*offset).and_then(|k| hist.get(k)).copied()
+                    hist.len()
+                        .checked_sub(*offset)
+                        .and_then(|k| hist.get(k))
+                        .copied()
                 };
                 match b {
                     Some(b) => vec![
@@ -848,7 +856,12 @@ impl State {
                 };
                 let (up, lo) = (mean + *mult * sd, mean - *mult * sd);
                 let pct = (up - lo > EPS).then(|| (v.unwrap_or(mean) - lo) / (up - lo));
-                vec![Val::Num(up), Val::Num(mean), Val::Num(lo), Val::opt_num(pct)]
+                vec![
+                    Val::Num(up),
+                    Val::Num(mean),
+                    Val::Num(lo),
+                    Val::opt_num(pct),
+                ]
             }
             State::Vwap {
                 anchor,
@@ -893,18 +906,19 @@ impl State {
                 if let Some(b) = framer.push(bar) {
                     // Over the candles before this one, so a close can break it.
                     if hist.len() == *len {
-                        let hi = hist.iter().map(|b| b.high).fold(f64::NEG_INFINITY, f64::max);
+                        let hi = hist
+                            .iter()
+                            .map(|b| b.high)
+                            .fold(f64::NEG_INFINITY, f64::max);
                         let lo = hist.iter().map(|b| b.low).fold(f64::INFINITY, f64::min);
                         *value = Some((hi, lo));
                     }
                     push_cap(hist, b, *len);
                 }
                 match value {
-                    Some((hi, lo)) => vec![
-                        Val::Num(*hi),
-                        Val::Num((*hi + *lo) / 2.0),
-                        Val::Num(*lo),
-                    ],
+                    Some((hi, lo)) => {
+                        vec![Val::Num(*hi), Val::Num((*hi + *lo) / 2.0), Val::Num(*lo)]
+                    }
                     None => vec![Val::None; 3],
                 }
             }
@@ -1013,7 +1027,11 @@ impl State {
                 }
                 let from = index.saturating_sub(*look);
                 let pair = |list: &VecDeque<(u64, f64)>, high: bool| -> Option<f64> {
-                    let recent: Vec<f64> = list.iter().filter(|(t, _)| *t >= from).map(|(_, v)| *v).collect();
+                    let recent: Vec<f64> = list
+                        .iter()
+                        .filter(|(t, _)| *t >= from)
+                        .map(|(_, v)| *v)
+                        .collect();
                     let mut best: Option<f64> = None;
                     for a in 0..recent.len() {
                         for b in a + 1..recent.len() {
@@ -1102,11 +1120,7 @@ impl State {
                 }
                 out
             }
-            State::Volume {
-                framer,
-                avg,
-                value,
-            } => {
+            State::Volume { framer, avg, value } => {
                 if let Some(b) = framer.push(bar) {
                     *value = (Some(b.volume), avg.push(&b));
                 }
@@ -1145,7 +1159,11 @@ impl State {
                         }
                     }
                     _ => {
-                        let k = if range == "prevWeek" { (day + 3) / 7 } else { day };
+                        let k = if range == "prevWeek" {
+                            (day + 3) / 7
+                        } else {
+                            day
+                        };
                         if k != *key {
                             if !cur.is_empty() {
                                 *value = volume_profile(cur, *share);
@@ -1205,7 +1223,11 @@ impl State {
                         hist.iter()
                             .copied()
                             .reduce(|a, b| {
-                                let better = if low { key(&b) < key(&a) } else { key(&b) > key(&a) };
+                                let better = if low {
+                                    key(&b) < key(&a)
+                                } else {
+                                    key(&b) > key(&a)
+                                };
                                 if better {
                                     b
                                 } else {
@@ -1242,7 +1264,9 @@ impl State {
                 let q = by_minute.entry(minute_of_day(bar.time)).or_default();
                 let avg = (q.len() == *days).then(|| q.iter().sum::<f64>() / *days as f64);
                 push_cap(q, bar.volume, *days);
-                vec![Val::opt_num(avg.filter(|a| *a > EPS).map(|a| bar.volume / a))]
+                vec![Val::opt_num(
+                    avg.filter(|a| *a > EPS).map(|a| bar.volume / a),
+                )]
             }
             State::Session { window, cur, last } => {
                 let active = in_window(minute_of_day(bar.time), window.0, window.1);
@@ -1256,7 +1280,9 @@ impl State {
                 }
                 let shown = if active { *cur } else { *last };
                 match shown {
-                    Some((h, l, o)) => vec![Val::Bool(active), Val::Num(h), Val::Num(l), Val::Num(o)],
+                    Some((h, l, o)) => {
+                        vec![Val::Bool(active), Val::Num(h), Val::Num(l), Val::Num(o)]
+                    }
                     None => vec![Val::Bool(active), Val::None, Val::None, Val::None],
                 }
             }
@@ -1304,7 +1330,11 @@ impl State {
                 let v = if kind == "highestLowest" && !i.is_wired("src") {
                     Some(field(bar, i.text("src")))
                 } else {
-                    i.num(if kind == "highestLowest" { "src" } else { "value" })
+                    i.num(if kind == "highestLowest" {
+                        "src"
+                    } else {
+                        "value"
+                    })
                 };
                 let Some(v) = v else {
                     return vec![Val::None];
@@ -1426,14 +1456,17 @@ fn stateless(kind: &str, i: &Inputs<'_>, c: &Ctx<'_>) -> Vec<Val> {
             vec![Val::Bool(r)]
         }
         "math" => {
-            let v = i.num("a").zip(i.num("b")).and_then(|(a, b)| match i.text("op") {
-                "sub" => Some(a - b),
-                "mul" => Some(a * b),
-                "div" => (b.abs() > EPS).then(|| a / b),
-                "min" => Some(a.min(b)),
-                "max" => Some(a.max(b)),
-                _ => Some(a + b),
-            });
+            let v = i
+                .num("a")
+                .zip(i.num("b"))
+                .and_then(|(a, b)| match i.text("op") {
+                    "sub" => Some(a - b),
+                    "mul" => Some(a * b),
+                    "div" => (b.abs() > EPS).then(|| a / b),
+                    "min" => Some(a.min(b)),
+                    "max" => Some(a.max(b)),
+                    _ => Some(a + b),
+                });
             vec![Val::opt_num(v)]
         }
         "number" => vec![Val::Num(i.set("value"))],
@@ -1518,13 +1551,7 @@ fn stateless(kind: &str, i: &Inputs<'_>, c: &Ctx<'_>) -> Vec<Val> {
         "position" => {
             let p = c.position;
             if p.dir == 0.0 {
-                vec![
-                    Val::Bool(false),
-                    Val::None,
-                    Val::None,
-                    Val::None,
-                    Val::None,
-                ]
+                vec![Val::Bool(false), Val::None, Val::None, Val::None, Val::None]
             } else {
                 vec![
                     Val::Bool(true),

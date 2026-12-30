@@ -48,7 +48,10 @@ fn market(n: usize) -> Vec<Bar> {
 
 #[test]
 fn every_ready_made_graph_checks_and_runs() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/graphs.json");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/graphs.json"
+    );
     let file: Fixtures = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(file.version, 1);
     assert!(file.graphs.len() >= 7);

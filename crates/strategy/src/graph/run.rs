@@ -204,8 +204,8 @@ impl GraphStrategy {
                 wired: &wired,
             };
             let state = State::new(&n.kind, &inputs);
-            let framer = matches!(n.kind.as_str(), "barClose" | "everyN")
-                .then(|| Framer::new(inputs.tf()));
+            let framer =
+                matches!(n.kind.as_str(), "barClose" | "everyN").then(|| Framer::new(inputs.tf()));
             let filter = (n.kind == "timeFilter").then(|| filter_masks(&inputs));
             nodes.push(NodeRt {
                 kind: n.kind.clone(),
@@ -229,7 +229,10 @@ impl GraphStrategy {
             .collect();
         let order = g.data_order()?;
         Ok(Self {
-            outs: nodes.iter().map(|n| vec![Val::None; n.spec.outputs.len()]).collect(),
+            outs: nodes
+                .iter()
+                .map(|n| vec![Val::None; n.spec.outputs.len()])
+                .collect(),
             nodes,
             order,
             events,
@@ -266,7 +269,10 @@ impl GraphStrategy {
         self.nodes[n]
             .wires
             .iter()
-            .map(|w| w.map(|(from, out)| self.outs[from][out].clone()).unwrap_or_default())
+            .map(|w| {
+                w.map(|(from, out)| self.outs[from][out].clone())
+                    .unwrap_or_default()
+            })
             .collect()
     }
 
@@ -343,7 +349,12 @@ impl GraphStrategy {
 
     /// The flow from event `start`.
     fn walk(&mut self, start: usize, s: &Snapshot<'_>, bar: &Bar, out: &mut Vec<Intent>) {
-        let mut queue: VecDeque<usize> = self.nodes[start].next.first().cloned().unwrap_or_default().into();
+        let mut queue: VecDeque<usize> = self.nodes[start]
+            .next
+            .first()
+            .cloned()
+            .unwrap_or_default()
+            .into();
         let mut steps = 0;
         while let Some(n) = queue.pop_front() {
             steps += 1;
@@ -394,7 +405,11 @@ impl GraphStrategy {
                     "counter" => {
                         let name = inputs.text("name").to_string();
                         let now = self.vars.get(&name).and_then(Val::num).unwrap_or(0.0);
-                        let v = if inputs.text("op") == "reset" { 0.0 } else { now + 1.0 };
+                        let v = if inputs.text("op") == "reset" {
+                            0.0
+                        } else {
+                            now + 1.0
+                        };
                         self.vars.insert(name, Val::Num(v));
                         Some(0)
                     }
@@ -489,7 +504,13 @@ impl GraphStrategy {
         (stop.is_finite() && stop > 0.0 && (entry - stop) * dir > EPS).then_some(stop)
     }
 
-    fn target_for(&self, p: &Profile, entry: f64, stop: f64, dir: f64) -> (Option<f64>, Option<f64>) {
+    fn target_for(
+        &self,
+        p: &Profile,
+        entry: f64,
+        stop: f64,
+        dir: f64,
+    ) -> (Option<f64>, Option<f64>) {
         let Profile::Target {
             kind,
             value,
@@ -597,7 +618,14 @@ impl GraphStrategy {
         }
     }
 
-    fn place(&mut self, o: &OrderSpec, ty: &str, s: &Snapshot<'_>, bar: &Bar, out: &mut Vec<Intent>) {
+    fn place(
+        &mut self,
+        o: &OrderSpec,
+        ty: &str,
+        s: &Snapshot<'_>,
+        bar: &Bar,
+        out: &mut Vec<Intent>,
+    ) {
         // One position, or one waiting entry, at a time.
         if s.position.abs() > EPS || self.pending.is_some() || o.side == 0.0 {
             return;
@@ -769,7 +797,14 @@ impl GraphStrategy {
         }
     }
 
-    fn move_stop(&mut self, to: &str, v: f64, level: Option<f64>, bar: &Bar, out: &mut Vec<Intent>) {
+    fn move_stop(
+        &mut self,
+        to: &str,
+        v: f64,
+        level: Option<f64>,
+        bar: &Bar,
+        out: &mut Vec<Intent>,
+    ) {
         let Some(o) = &self.open else { return };
         let stop = match to {
             "level" => level,
@@ -880,7 +915,10 @@ impl Strategy for GraphStrategy {
     }
 
     fn on_bar(&mut self, s: &Snapshot<'_>) -> Vec<Intent> {
-        let bar = *s.bars.last().expect("a strategy is shown at least one candle");
+        let bar = *s
+            .bars
+            .last()
+            .expect("a strategy is shown at least one candle");
         self.index += 1;
         let mut out = Vec::new();
         if self.halted {
@@ -920,7 +958,9 @@ impl Strategy for GraphStrategy {
                 self.closed = Some((r, r > 0.0));
                 self.tally(r, bar.time);
                 for k in 0..o.takes {
-                    out.push(Intent::Cancel { tag: partial_tag(k) });
+                    out.push(Intent::Cancel {
+                        tag: partial_tag(k),
+                    });
                 }
             }
         }

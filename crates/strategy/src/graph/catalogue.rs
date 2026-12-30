@@ -75,13 +75,17 @@ pub enum ParamSpec {
         default: String,
     },
     /// A time of the UTC day, "HH:MM".
-    Time { default: String },
+    Time {
+        default: String,
+    },
     /// Some of `options` (weekdays, months).
     Days {
         options: Vec<String>,
         default: Vec<String>,
     },
-    Text { default: String },
+    Text {
+        default: String,
+    },
 }
 
 impl ParamSpec {
@@ -118,9 +122,9 @@ impl ParamSpec {
                     Err(format!("\"{t}\" isn't one of its choices"))
                 }
             }
-            (ParamSpec::Time { .. }, ParamValue::Text(t)) => {
-                minutes(t).map(|_| ()).ok_or_else(|| format!("\"{t}\" isn't a time"))
-            }
+            (ParamSpec::Time { .. }, ParamValue::Text(t)) => minutes(t)
+                .map(|_| ())
+                .ok_or_else(|| format!("\"{t}\" isn't a time")),
             (ParamSpec::Days { options, .. }, ParamValue::List(l)) => {
                 match l.iter().find(|d| !options.contains(d)) {
                     Some(d) => Err(format!("\"{d}\" isn't one of its choices")),
@@ -233,7 +237,12 @@ fn num_spec(default: f64, min: Option<f64>, max: Option<f64>, step: f64, whole: 
 
 /// A number a wire can stand in for.
 fn num(id: &str, default: f64, step: f64) -> InputSpec {
-    input(id, PortType::Num, false, Some(num_spec(default, None, None, step, false)))
+    input(
+        id,
+        PortType::Num,
+        false,
+        Some(num_spec(default, None, None, step, false)),
+    )
 }
 
 /// A number setting, at least `min`.
@@ -401,7 +410,14 @@ fn build() -> Vec<NodeSpec> {
     let mut b = Builder(Vec::new());
 
     // Events: where the flow starts.
-    b.node("events", "barClose", false, &["next"], vec![tf("chart")], vec![]);
+    b.node(
+        "events",
+        "barClose",
+        false,
+        &["next"],
+        vec![tf("chart")],
+        vec![],
+    );
     b.node(
         "events",
         "everyN",
@@ -450,7 +466,11 @@ fn build() -> Vec<NodeSpec> {
         vec![
             count("start", 1.0, 0.0, 500.0),
             count("end", 10.0, 1.0, 500.0),
-            choice("type", &["highest", "lowest", "size", "avgClose"], "highest"),
+            choice(
+                "type",
+                &["highest", "lowest", "size", "avgClose"],
+                "highest",
+            ),
             tf("chart"),
         ],
         vec![out("value", Num)],
@@ -506,7 +526,11 @@ fn build() -> Vec<NodeSpec> {
     b.data(
         "indicators",
         "bollinger",
-        vec![source(), count("length", 20.0, 2.0, 500.0), setting("mult", 2.0, 0.1, 0.1)],
+        vec![
+            source(),
+            count("length", 20.0, 2.0, 500.0),
+            setting("mult", 2.0, 0.1, 0.1),
+        ],
         vec![
             out("upper", Num),
             out("mid", Num),
@@ -535,7 +559,10 @@ fn build() -> Vec<NodeSpec> {
     b.data(
         "indicators",
         "supertrend",
-        vec![count("length", 10.0, 1.0, 500.0), setting("mult", 3.0, 0.1, 0.1)],
+        vec![
+            count("length", 10.0, 1.0, 500.0),
+            setting("mult", 3.0, 0.1, 0.1),
+        ],
         vec![out("line", Num), out("side", Side), out("up", Bool)],
     );
 
@@ -591,11 +618,7 @@ fn build() -> Vec<NodeSpec> {
             wire("low", Num),
             setting("equilibrium", 50.0, 1.0, 1.0),
         ],
-        vec![
-            out("discount", Zone),
-            out("premium", Zone),
-            out("mid", Num),
-        ],
+        vec![out("discount", Zone), out("premium", Zone), out("mid", Num)],
     );
     b.data(
         "structure",
@@ -604,11 +627,7 @@ fn build() -> Vec<NodeSpec> {
             setting("tolerance", 0.1, 0.0, 0.05),
             count("lookback", 50.0, 5.0, 1000.0),
         ],
-        vec![
-            out("highs", Num),
-            out("lows", Num),
-            out("found", Bool),
-        ],
+        vec![out("highs", Num), out("lows", Num), out("found", Bool)],
     );
 
     // Zones.
@@ -622,11 +641,7 @@ fn build() -> Vec<NodeSpec> {
             choice("keep", &["fresh", "testedOnce", "any"], "fresh"),
             count("age", 200.0, 5.0, 5000.0),
         ],
-        vec![
-            out("demand", Zone),
-            out("supply", Zone),
-            out("count", Num),
-        ],
+        vec![out("demand", Zone), out("supply", Zone), out("count", Num)],
     );
     b.data(
         "zones",
@@ -690,7 +705,10 @@ fn build() -> Vec<NodeSpec> {
     b.data(
         "volume",
         "volumeSpike",
-        vec![setting("mult", 1.5, 0.1, 0.1), count("length", 20.0, 1.0, 1000.0)],
+        vec![
+            setting("mult", 1.5, 0.1, 0.1),
+            count("length", 20.0, 1.0, 1000.0),
+        ],
         vec![out("spike", Bool), out("ratio", Num)],
     );
     b.data(
@@ -801,7 +819,12 @@ fn build() -> Vec<NodeSpec> {
             vec![out("result", Bool)],
         );
     }
-    b.data("logic", "not", vec![wire("a", Bool)], vec![out("result", Bool)]);
+    b.data(
+        "logic",
+        "not",
+        vec![wire("a", Bool)],
+        vec![out("result", Bool)],
+    );
     b.data(
         "logic",
         "compare",
@@ -825,7 +848,11 @@ fn build() -> Vec<NodeSpec> {
     b.data(
         "logic",
         "within",
-        vec![wire("a", Num), wire("b", Num), setting("pct", 0.5, 0.0, 0.05)],
+        vec![
+            wire("a", Num),
+            wire("b", Num),
+            setting("pct", 0.5, 0.0, 0.05),
+        ],
         vec![out("result", Bool)],
     );
     b.data(
@@ -912,7 +939,10 @@ fn build() -> Vec<NodeSpec> {
     b.step(
         "variables",
         "counter",
-        vec![text("name", "tries"), choice("op", &["add", "reset"], "add")],
+        vec![
+            text("name", "tries"),
+            choice("op", &["add", "reset"], "add"),
+        ],
         vec![out("count", Num)],
     );
 
@@ -923,7 +953,14 @@ fn build() -> Vec<NodeSpec> {
         vec![
             choice(
                 "type",
-                &["balancePct", "equityPct", "fixedUsd", "fixedSize", "volTarget", "kelly"],
+                &[
+                    "balancePct",
+                    "equityPct",
+                    "fixedUsd",
+                    "fixedSize",
+                    "volTarget",
+                    "kelly",
+                ],
                 "balancePct",
             ),
             setting("value", 1.0, 0.0, 0.1),
@@ -934,7 +971,11 @@ fn build() -> Vec<NodeSpec> {
         "profiles",
         "stopProfile",
         vec![
-            choice("type", &["pctOfPrice", "atr", "beyondZone", "beyondSwing", "level"], "atr"),
+            choice(
+                "type",
+                &["pctOfPrice", "atr", "beyondZone", "beyondSwing", "level"],
+                "atr",
+            ),
             setting("value", 1.5, 0.0, 0.1),
             optional("zone", Zone),
             optional("level", Num),
@@ -946,7 +987,11 @@ fn build() -> Vec<NodeSpec> {
         "profiles",
         "targetProfile",
         vec![
-            choice("type", &["rMultiple", "pctOfStop", "zone", "level", "trailAtr"], "rMultiple"),
+            choice(
+                "type",
+                &["rMultiple", "pctOfStop", "zone", "level", "trailAtr"],
+                "rMultiple",
+            ),
             setting("value", 3.0, 0.0, 0.25),
             optional("zone", Zone),
             optional("level", Num),
@@ -956,13 +1001,19 @@ fn build() -> Vec<NodeSpec> {
     b.data(
         "profiles",
         "breakeven",
-        vec![setting("at", 1.0, 0.0, 0.25), setting("lock", 0.1, 0.0, 0.05)],
+        vec![
+            setting("at", 1.0, 0.0, 0.25),
+            setting("lock", 0.1, 0.0, 0.05),
+        ],
         vec![out("profile", Profile)],
     );
     b.data(
         "profiles",
         "partialExit",
-        vec![setting("at", 2.0, 0.0, 0.25), setting("pct", 50.0, 1.0, 5.0)],
+        vec![
+            setting("at", 2.0, 0.0, 0.25),
+            setting("pct", 50.0, 1.0, 5.0),
+        ],
         vec![out("profile", Profile)],
     );
     b.data(
@@ -981,7 +1032,10 @@ fn build() -> Vec<NodeSpec> {
     b.data(
         "profiles",
         "trailStop",
-        vec![setting("atr", 3.0, 0.1, 0.25), setting("from", 2.0, 0.0, 0.25)],
+        vec![
+            setting("atr", 3.0, 0.1, 0.25),
+            setting("from", 2.0, 0.0, 0.25),
+        ],
         vec![out("profile", Profile)],
     );
 
@@ -1052,7 +1106,10 @@ fn build() -> Vec<NodeSpec> {
     b.data(
         "debug",
         "plot",
-        vec![wire("value", Num), choice("pane", &["price", "own"], "price")],
+        vec![
+            wire("value", Num),
+            choice("pane", &["price", "own"], "price"),
+        ],
         vec![],
     );
     b.data("debug", "note", vec![text("text", "")], vec![]);
@@ -1069,5 +1126,10 @@ pub fn nodes() -> &'static [NodeSpec] {
 /// The catalogue by kind.
 pub fn by_kind() -> &'static HashMap<String, NodeSpec> {
     static MAP: OnceLock<HashMap<String, NodeSpec>> = OnceLock::new();
-    MAP.get_or_init(|| nodes().iter().map(|n| (n.kind.clone(), n.clone())).collect())
+    MAP.get_or_init(|| {
+        nodes()
+            .iter()
+            .map(|n| (n.kind.clone(), n.clone()))
+            .collect()
+    })
 }
