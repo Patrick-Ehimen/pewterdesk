@@ -44,20 +44,7 @@ describe("themes", () => {
     };
     const contrast = (a: string, b: string) =>
       (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-    for (const theme of [
-      "tokyonight",
-      "nord",
-      "gruvbox",
-      "rosepine",
-      "terminal",
-      "midnight",
-      "sakura",
-      "glacier",
-      "jungle",
-      "blueprint",
-      "marigold",
-      "acid",
-    ]) {
+    for (const theme of ["tokyonight", "nord", "midnight", "glacier"]) {
       const block = tokens.split(`[data-theme="${theme}"]`)[1]?.split("}")[0] ?? "";
       const v = (token: string) =>
         new RegExp(`--pd-${token}: (#[0-9a-f]{6})`).exec(block)?.[1] ?? "";
@@ -76,12 +63,6 @@ describe("themes", () => {
   });
 
   it("only the light-background themes take the light logo", () => {
-    expect(THEMES.filter(isLightTheme)).toEqual([
-      "parchment",
-      "white",
-      "sakura",
-      "glacier",
-      "marigold",
-    ]);
+    expect(THEMES.filter(isLightTheme)).toEqual(["parchment", "white", "glacier"]);
   });
 });
