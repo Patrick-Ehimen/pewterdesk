@@ -98,25 +98,25 @@ jobs:
             soon as they're connected; on a live account, only once you turn live
             trading on for it. Hyperliquid and Aster also have paper trading.
 
-            New since v0.5.0: a Plan & journal page (a daily check-in and watchlist,
-            your trading plan, playbooks, a journal of every trade with notes,
-            screenshots and a reflection, and reviews), kept in PewterDesk Cloud once
-            you sign in by email; a Screener page with a technical rating and token
-            details; on the Maps page, a pump / dump watch with exchange listing news,
-            scans and alerts, including squeeze, Bollinger and RSI alerts; PewterDesk AI
-            with Mistral, a thinking panel, cited sources and shareable answers, its
-            chats kept in the cloud; a replay account to practise on past candles;
-            prices and money in other currencies; paper trading in the floating window;
-            Portfolio from your account's picture; market alerts that keep firing with
-            the app quit; new themes; and updates installed from inside the app.
+            New since v0.6.0: order flow on the charts (footprint candles, big trades,
+            imbalance zones, unfinished auctions, delta and CVD studies, an order book
+            heatmap, and marked levels such as sessions, naked levels and fair value gaps,
+            with alerts), plus a price ladder and a book merged across venues; a Backtest &
+            Bots page (strategies drawn as nodes, tested on past candles, then run as bots,
+            which paper trade first on live accounts); an Ideas page with level alerts and a
+            track record; notes, in a panel and a floating window; one coin's order on
+            several venues at once; and iceberg and swarm algos.
 
-            Also new: a Top traders page (Hyperliquid's and OKX's leaderboards, each
-            trader's positions, history and habits, and the traders you follow, with
-            alerts when they open, add, cut or close); Quick Insights on the AI page
-            (total market cap, the altcoin index, Fear & Greed and the venue's volume)
-            with more starter questions; and the Screener sorts by market cap.
+            Also new: a walkthrough for new traders; plan and playbook builders, journal
+            insights and reviews; redesigned Trading rules with HyroTrader's terms; a
+            redesigned command palette with function codes; Go to date, price action tools
+            and a list of your drawings on the charts; shareable chart links; portfolio
+            scenarios, a macro monitor and event odds; today's PnL in the menu bar; a sound
+            for each kind of alert; OpenRouter's free models in PewterDesk AI; dictation on
+            macOS; and the Tokyo Night, Midnight and Glacier themes. The Cobalt theme is
+            gone: if you used it, the app opens on Monokai Pro.
 
-            Live trading is new: start with a small order.
+            Start live trading with a small order.
 
             Requires macOS 13 (Ventura) or later, Windows 10 or later, or Linux with
             WebKitGTK 4.1 (Ubuntu 22.04 or newer).

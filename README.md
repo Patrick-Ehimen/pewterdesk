@@ -14,7 +14,7 @@ order (see [PewterDesk Cloud](#pewterdesk-cloud-supabase) below).
 Rust venue adapters, signing and key handling, with a TypeScript/React UI and
 Tauri 2 in between.
 
-> **Status: v0.6.0, pre-1.0.** Orders work on all five venues, but this is
+> **Status: v0.7.0, pre-1.0.** Orders work on all five venues, but this is
 > young software that moves money. Start on a Demo Trading account (Bybit,
 > Binance, BloFin) or in paper mode (Hyperliquid, Aster), and keep live sizes
 > small. What's still unverified against real accounts is listed in
