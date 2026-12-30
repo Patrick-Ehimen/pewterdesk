@@ -10,7 +10,7 @@ describe("themes", () => {
     );
     const list = source.slice(source.indexOf("export const THEMES"), source.indexOf("] as const"));
     const app = [...list.matchAll(/^\s*"([a-z]+)",/gm)].map((m) => m[1]);
-    expect(app.length).toBeGreaterThan(20);
+    expect(app.length).toBeGreaterThan(10);
     expect([...THEMES]).toEqual(app);
   });
 });

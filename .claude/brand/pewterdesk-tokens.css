@@ -2,13 +2,13 @@
    default theme is Monokai Pro. Set data-theme on
    <html> to dark | graphite | synthwave | monokai | palenight | parchment |
    white | bybit | binance | kucoin | coinbase | ftx | hyrotrader | bambam |
-   cosku | cobalt | plum | ember | tokyonight | nord |
+   cosku | plum | ember | tokyonight |
    midnight | glacier (or light, the brand light palette), and data-market="colorblind" for
    colorblind-safe market colors. The brand themes vary only the neutrals -
    brass is the one accent. The editor-inspired themes (synthwave, monokai,
-   palenight, tokyonight, nord), midnight and
+   palenight, tokyonight), midnight and
    glacier, the venue-styled ones (bybit, binance, ftx, hyrotrader,
-   bambam, cosku) and BAMBAM's one-hue siblings (cobalt, plum, ember) swap in their own single accent through the --pd-brass tokens;
+   bambam, cosku) and BAMBAM's one-hue siblings (plum, ember) swap in their own single accent through the --pd-brass tokens;
    green/red stay market-only everywhere. Selectors work on any element, so a
    subtree (e.g. a theme preview swatch) can show another theme. Full rules:
    .claude/brand/BRAND.md */
@@ -442,34 +442,9 @@
   --pd-chart-bg: #0e0e14;
 }
 
-/* Cobalt, Plum and Ember: one hue each, as BAMBAM is - a deep shade and a
+/* Plum and Ember: one hue each, as BAMBAM is - a deep shade and a
    pale one on a dark ground of the same hue. Their candles are those two
    (--pd-candle-*); the falling colour is lightened for text. */
-[data-theme="cobalt"] {
-  --pd-bg: #1d2232;
-  --pd-surface: #11151f;
-  --pd-surface-raised: #181d2b;
-  --pd-border: #272d40;
-  --pd-border-strong: #3b4560;
-  --pd-text: #e9eefc;
-  --pd-pewter: #a5b1cc;
-  --pd-pewter-dim: #7f8ba6;
-  --pd-brass: #2a50b0;
-  --pd-brass-text: #b5c9fa;
-  --pd-brass-hover: #3560c4;
-  --pd-on-brass: #e9eefc;
-  --pd-buy: #b5c9fa;
-  --pd-on-buy: #0b1633;
-  --pd-buy-tint: rgb(181 201 250 / 0.12);
-  --pd-sell: #6a8bdc;
-  --pd-on-sell: #050c22;
-  --pd-sell-tint: rgb(106 139 220 / 0.13);
-  --pd-warning: #e8c07a;
-  --pd-info: #8fd3e8;
-  --pd-candle-up: #b5c9fa;
-  --pd-candle-down: #2a50b0;
-}
-
 [data-theme="plum"] {
   --pd-bg: #262033;
   --pd-surface: #17131f;
@@ -542,33 +517,6 @@
   --pd-sell-tint: rgb(247 118 142 / 0.13);
   --pd-warning: #e0af68;
   --pd-info: #7dcfff;
-}
-
-/* Nord: arctic blue-grey. Its red and green are lightened for text; the candles
-   keep the originals. */
-[data-theme="nord"] {
-  --pd-bg: #272c36;
-  --pd-surface: #2e3440;
-  --pd-surface-raised: #373e4c;
-  --pd-border: #3f4757;
-  --pd-border-strong: #56607a;
-  --pd-text: #eceff4;
-  --pd-pewter: #c3cbd9;
-  --pd-pewter-dim: #8f9bb0;
-  --pd-brass: #88c0d0;
-  --pd-brass-text: #88c0d0;
-  --pd-brass-hover: #a0cfdc;
-  --pd-on-brass: #242933;
-  --pd-buy: #a3be8c;
-  --pd-on-buy: #18220f;
-  --pd-buy-tint: rgb(163 190 140 / 0.13);
-  --pd-sell: #d69aa0;
-  --pd-on-sell: #2a0d10;
-  --pd-sell-tint: rgb(214 154 160 / 0.13);
-  --pd-warning: #ebcb8b;
-  --pd-info: #93a9f5;
-  --pd-candle-up: #a3be8c;
-  --pd-candle-down: #bf616a;
 }
 
 /* Midnight: true black for OLED screens, and almost no colour: the accent is
