@@ -44,7 +44,7 @@ describe("themes", () => {
     };
     const contrast = (a: string, b: string) =>
       (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-    for (const theme of ["tokyonight", "nord", "midnight", "glacier"]) {
+    for (const theme of ["tokyonight", "midnight", "glacier"]) {
       const block = tokens.split(`[data-theme="${theme}"]`)[1]?.split("}")[0] ?? "";
       const v = (token: string) =>
         new RegExp(`--pd-${token}: (#[0-9a-f]{6})`).exec(block)?.[1] ?? "";

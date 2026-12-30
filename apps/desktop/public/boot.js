@@ -15,7 +15,6 @@
         "monokai",
         "palenight",
         "tokyonight",
-        "nord",
         "midnight",
         "parchment",
         "white",
@@ -28,7 +27,6 @@
         "hyrotrader",
         "bambam",
         "cosku",
-        "cobalt",
         "plum",
         "ember",
       ].includes(theme)

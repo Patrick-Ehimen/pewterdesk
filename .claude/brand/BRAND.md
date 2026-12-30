@@ -92,7 +92,7 @@ Colorblind mode (`data-market="colorblind"`): buy #4C9BE8, sell #E8894A, warning
 
 ## Themes
 
-Twenty-two themes in the app's picker, in this order, set with `data-theme` on
+Twenty themes in the app's picker, in this order, set with `data-theme` on
 `<html>`. Monokai Pro is the default until one is picked; Pewter's tokens are
 the bare `:root` set, so it needs no attribute. Every text
 token passes WCAG AA (4.5:1) on bg, surface and surface-raised, with the
@@ -106,7 +106,6 @@ exceptions noted under Contrast.
 | `dark` | Pewter | Pewter and brass on near-black | #111110 | brass #C9A45C |
 | `palenight` | Palenight | Soft purple on slate blue | #202331 | purple #C792EA |
 | `tokyonight` | Tokyo Night | Soft neon on deep indigo | #16161E | periwinkle #7AA2F7 |
-| `nord` | Nord | Calm, arctic blue-grey | #272C36 | frost #88C0D0 |
 | `midnight` | Midnight | True black, for OLED screens | #000000 | ice white #F4F8FB |
 | `parchment` | Parchment | Warm, paper-toned light | #F2ECDF | brass #A9803A |
 | `white` | White | Clean, neutral white | #F3F4F6 | brass #B08A3E |
@@ -119,7 +118,6 @@ exceptions noted under Contrast.
 | `hyrotrader` | Hyrotrader | Indigo on midnight, mint and rose | #0D0E1B | indigo #4D54F5 |
 | `bambam` | BAMBAM | One hue: deep teal and mint on navy | #202431 | teal #006064 |
 | `cosku` | Cosku | Slate and crimson on blue-grey | #2F3447 | slate #476072 |
-| `cobalt` | Cobalt | One hue: deep blue and ice on blue-black | #1D2232 | blue #2A50B0 |
 | `plum` | Plum | One hue: violet and lilac on aubergine | #262033 | violet #6E35A6 |
 | `ember` | Ember | One hue: rust and peach on dark brown | #2B231F | rust #8A3B12 |
 
@@ -127,13 +125,12 @@ exceptions noted under Contrast.
 tokens but isn't offered in the picker.
 
 **Exception to "brass is the sole accent":** the editor-inspired themes
-(Synthwave '84, Monokai Pro, Palenight, Tokyo Night, Nord)
+(Synthwave '84, Monokai Pro, Palenight, Tokyo Night)
 and Midnight and Glacier replace brass with their own signature
 color through the same `--pd-brass*` tokens. Each still has exactly one accent,
 used only where brass would be, and green/red remain market-only in every theme.
 Their market reds are lightened slightly from the editor originals where the
 original fails contrast. Don't carry these accents into the pewter themes.
-Nord keeps the originals for its candles.
 
 **Venue-styled themes.** Bybit to Cosku copy a venue's look, or a Tealstreet
 theme of the same name (FTX, Hyrotrader, BAMBAM and Cosku were sampled from
@@ -145,7 +142,7 @@ background of its own where the original's differs from its panel (FTX,
 Cosku). Other themes leave all three at their defaults (the market colours
 and the panel's surface). BAMBAM is one hue by design, so rising and falling
 differ in lightness, not colour: the colourblind market colours are the
-answer for anyone who needs more. Cobalt, Plum and Ember follow BAMBAM's pattern in
+answer for anyone who needs more. Plum and Ember follow BAMBAM's pattern in
 other hues: a deep shade for falling candles and the accent, a pale one for
 rising candles and buy, on a dark ground of the same hue, with every text
 token at 4.5:1 or better.

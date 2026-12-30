@@ -10,7 +10,6 @@ export const THEMES = [
   "dark",
   "palenight",
   "tokyonight",
-  "nord",
   "midnight",
   "parchment",
   "white",
@@ -23,7 +22,6 @@ export const THEMES = [
   "hyrotrader",
   "bambam",
   "cosku",
-  "cobalt",
   "plum",
   "ember",
 ] as const;

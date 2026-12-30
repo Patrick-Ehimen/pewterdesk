@@ -15,7 +15,6 @@ export const THEMES = [
   "palenight",
   // After the editor themes of the same names.
   "tokyonight",
-  "nord",
   "midnight",
   "parchment",
   "white",
@@ -30,7 +29,6 @@ export const THEMES = [
   "bambam",
   "cosku",
   // One hue each, as BAMBAM is.
-  "cobalt",
   "plum",
   "ember",
 ] as const;
