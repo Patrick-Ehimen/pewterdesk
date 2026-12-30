@@ -1,6 +1,6 @@
 # Roadmap
 
-What's left to build on `main` (as of December 19, 2026; v0.6.0). Roughly in priority
+What's left to build on `main` (as of December 30, 2026; v0.7.0). Roughly in priority
 order within each section.
 
 ## 1. Trading
@@ -49,8 +49,6 @@ all five (Hyperliquid's and Aster's closed trades are built from their fills).
   `/private` route) would cut that to near nothing.
 - **Binance in Hedge Mode** refuses pewterdesk's orders (they're one-way);
   the key's details say so. Orders could send `positionSide` instead.
-- **Binance's demo book has its own prices**, unlike Bybit's: a demo order
-  is priced from the demo host, but the charts and book show mainnet's.
 - **Live trading on BloFin.** Only Demo Trading keys connect: BloFin's
   permissions are Read, Trade and Transfer, and the one request that
   describes a key (`/api/v1/user/query-apikey`) says only whether it's
@@ -92,9 +90,10 @@ From the local design mockups (`design/screens/`, gitignored).
   (`CLAUDE.md`).
 
 Built since the first version of this list: the command palette (17), the
-CLI panel, Multi-chart (22), the price ladder and merged book, the
-multi-venue ticket, Top traders, Ideas, PewterDesk AI, Plan & journal (in
-PewterDesk Cloud, ADR 0004), Backtest & Bots, and the app tour.
+CLI panel, Multi-chart (22), the price ladder and merged book, the order
+flow tools and marked levels on the charts, the multi-venue ticket, Top
+traders, Ideas, notes, PewterDesk AI, Plan & journal (in PewterDesk Cloud,
+ADR 0004), the redesigned Trading rules, Backtest & Bots, and the app tour.
 
 ## 3. The price chart
 
@@ -111,31 +110,38 @@ Trade page, every multi-chart cell and popped-out charts.
 
 From `.claude/prd-rust-desktop-features.md`. Built: keychain storage
 (with the macOS vault), native notifications, the tray, single instance,
-the floating windows' global shortcuts, and auto-update
-(`tauri-plugin-updater`, signed, installed only from the About dialog).
+the floating windows' global shortcuts, auto-update
+(`tauri-plugin-updater`, signed, installed only from the About dialog), and
+deep links (`pewterdesk://market`, which only shows a market).
 
-- **Deep links** - `pewterdesk://` URLs, e.g. shareable position links
-  (`tauri-plugin-deep-link`).
-- **Local persistence** - trade history, watchlists and settings in SQLite
-  (`rusqlite` or `tauri-plugin-sql`) rather than browser storage.
+- **Local persistence** - watchlists and settings in SQLite rather than
+  browser storage. The engine's event log is there already (`crates/store`,
+  `rusqlite`).
 - **Autostart on login** (`tauri-plugin-autostart`).
 
 ## 5. Open questions and loose ends
 
 - **Limit orders priced through the market** fill at once, as the exchange
-  executes them. Pick one: offer "place as a stop order", drop the warning,
-  or add post-only.
-- **Share card dates.** The footer can't show "Start | End" because neither
-  a position nor a closed trade carries its opening time.
+  executes them; the ticket only warns. Pick one: offer "place as a stop
+  order", drop the warning, or add post-only, which the price ladder and the
+  algos have and the ticket doesn't.
+- **Share card dates.** The footer shows one date. A closed trade can now
+  carry its opening time (`opened_at`, where it's known), so its card could
+  show "Start | End"; an open position still has none.
 - **Bybit logo list** (`/v5/asset/exchange/query-coin-list`) is unverified
   with a demo key and with a contract-trading-only key.
 - **Untested in the running app:** the float window (stays on top, Spaces,
   full screen, dragging, snapping, hotkey, hidden from screen sharing),
   native notifications, the liquidation notice's placement, TP/SL on a new
   Bybit demo order, and the share buttons.
-- **Housekeeping:** two open Dependabot PRs (#48, #50), both green; #48
-  takes TypeScript from 6 to 7. And the local `feat/tealchart` branch, a
-  trial OpenAlgo Charts replaced, can go.
+- **Translations.** The newer pages (Top traders, Ideas, the Plan page's,
+  notes, the tour, the multi-venue ticket) show in English in the other
+  seven languages.
+- **CI doesn't check Rust.** Formatting and clippy had drifted by v0.7.0 and
+  were cleared just after it; run `make check-all`, or add it to CI.
+- **Housekeeping:** three open Dependabot PRs (#67, #84, #85), and the lite
+  edition (#76), open since early December. The local `feat/tealchart`
+  branch, a trial OpenAlgo Charts replaced, can go.
 
 ## 6. Algos and the `pd` command line
 
@@ -151,6 +157,16 @@ scripts, remote `pdd`, multi-venue strategies) aren't started.
 `apps/terminal` (ADR 0006) has market data and paper trading, no keys.
 Trading from the browser would need a decision of its own: where the key
 lives and how it signs.
+
+## 8. Chrome extension, tablet and watch server
+
+- **The Chrome extension** (`apps/extension`, ADR 0007) is read-only and
+  loaded unpacked from a local build; CI doesn't build it.
+- **The Android tablet app** builds from the desktop's tree
+  (`make android-apk`). Releases don't include it.
+- **The watch server** (ADR 0005, proposed) isn't started. Until it is,
+  alerts on followed traders stop when the app quits, and nothing goes to
+  Telegram.
 
 ## Suggested next steps
 
