@@ -34,6 +34,8 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 # RSS, for the News page's publisher feeds (`news_feeds.rs`). Already in the
 # tree (the plist crate), so nothing new is downloaded.
 quick-xml = "0.42"
+# Unpacking the venues' daily trade files (`trade_archive.rs`); in the tree too.
+flate2 = "1.1"
 # Only to install the process's TLS crypto provider (see `run` in lib.rs);
 # already in the tree through reqwest, so nothing new is downloaded.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }

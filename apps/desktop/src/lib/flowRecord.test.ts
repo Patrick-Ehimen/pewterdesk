@@ -3,6 +3,7 @@ import type { BookSample } from "@pewterdesk/ui";
 import { describe, expect, it } from "vitest";
 import {
   BACKFILL_WINDOW_MS,
+  BOOK_KEEP_MS,
   fetchMinutes,
   missingWindows,
   RECORD_KEEP_MS,
@@ -28,14 +29,20 @@ const trade = (id: number, time: number, side: "buy" | "sell" = "buy"): Trade =>
 });
 
 describe("thinSamples", () => {
-  it("keeps the last hour whole, one per 10 seconds before it, nothing past six hours", () => {
-    const now = 10 * 60 * MIN;
+  it("keeps the last hour whole, one per 10 seconds to six hours, one a minute before", () => {
+    const now = 30 * 24 * 60 * MIN;
     const samples = [];
     for (let t = now - 7 * 60 * MIN; t <= now; t += 1000) samples.push(sample(t));
     const kept = thinSamples(samples, now);
-    expect(kept[0]?.time).toBeGreaterThanOrEqual(now - RECORD_KEEP_MS);
     expect(kept.filter((s) => s.time >= now - 60 * MIN)).toHaveLength(3601);
-    expect(kept.filter((s) => s.time < now - 60 * MIN)).toHaveLength(5 * 360);
+    expect(
+      kept.filter((s) => s.time < now - 60 * MIN && s.time >= now - RECORD_KEEP_MS),
+    ).toHaveLength(5 * 360);
+    expect(kept.filter((s) => s.time < now - RECORD_KEEP_MS)).toHaveLength(60);
+    // Thinned again later, it stays as it is.
+    expect(thinSamples(kept, now)).toHaveLength(kept.length);
+    const week = [now - BOOK_KEEP_MS - 1, now - BOOK_KEEP_MS].map(sample);
+    expect(thinSamples(week, now)).toHaveLength(1);
   });
 });
 

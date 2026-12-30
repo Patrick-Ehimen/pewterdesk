@@ -367,6 +367,7 @@ pub fn candle(c: Candle) -> DomainCandle {
         low: c.l,
         close: c.c,
         volume: c.v,
+        buy_volume: None,
     }
 }
 

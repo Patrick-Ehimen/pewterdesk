@@ -91,6 +91,14 @@ pub(crate) async fn drift_floor_for(
 /// target both reached in one candle: one request each.
 const MAX_INTRABAR: usize = 150;
 
+fn reads_delta(strategy: &pewterdesk_strategy::StrategyConfig) -> bool {
+    match strategy {
+        pewterdesk_strategy::StrategyConfig::Custom(p) => p.reads_delta(),
+        pewterdesk_strategy::StrategyConfig::Graph(g) => g.reads_delta(),
+        _ => false,
+    }
+}
+
 fn invalid(why: impl Into<String>) -> VenueError {
     VenueError::InvalidRequest(why.into())
 }
@@ -282,6 +290,9 @@ impl Bots {
             _ => false,
         };
         history::context(&host, run.venue, &run.market, &mut bars, open_interest).await;
+        if reads_delta(&run.strategy) {
+            history::who_bought(&host, run.venue, &run.market, run.interval, &mut bars).await?;
+        }
         let mut costs = pewterdesk_strategy::bot::paper_costs(run.venue, run.capital);
         if let Some(bps) = run
             .slippage_bps
@@ -386,6 +397,12 @@ impl Bots {
     /// strategy's settings, the market).
     pub async fn create(&self, spec: BotSpec) -> Result<BotView, VenueError> {
         spec.strategy.check().map_err(invalid)?;
+        // A backtest reads it from Binance; a bot trades on its own venue's candles.
+        if reads_delta(&spec.strategy) && !history::says_who_bought(spec.venue) {
+            return Err(invalid(
+                "this venue's candles don't say who bought and sold: a bot that reads delta runs on Binance or Aster",
+            ));
+        }
         if !(spec.paper_capital.is_finite() && spec.paper_capital > 0.0) {
             return Err(invalid("paper trading needs a balance"));
         }

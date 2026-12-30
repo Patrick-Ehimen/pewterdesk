@@ -49,6 +49,10 @@ fn merge_into(group: &mut Candle, part: &Candle) {
     group.low = group.low.min(part.low);
     group.close = part.close;
     group.volume = Decimal(group.volume.0 + part.volume.0);
+    group.buy_volume = group
+        .buy_volume
+        .zip(part.buy_volume)
+        .map(|(a, b)| Decimal(a.0 + b.0));
 }
 
 /// `months`-long candles from monthly ones (oldest first), each opening on
@@ -139,6 +143,7 @@ mod tests {
             low: d(low),
             close: d(close),
             volume: d(1),
+            buy_volume: None,
         }
     }
 

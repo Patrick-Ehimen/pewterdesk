@@ -1,11 +1,12 @@
 import type { BookSample, FlowMinute } from "@pewterdesk/ui";
-import { RECORD_FULL_MS, RECORD_KEEP_MS, RECORD_THIN_MS } from "./flowRecord";
+import { BOOK_KEEP_MS, RECORD_FULL_MS, RECORD_KEEP_MS, thinSlot } from "./flowRecord";
 
 /**
  * The order flow recorder's storage on this machine: each market's book
  * samples and its trades by the minute, in IndexedDB (local storage is too
  * small), under the market's key (`venue:market`). Public market data only,
- * nothing of an account. Kept `RECORD_KEEP_MS`; where IndexedDB can't open,
+ * nothing of an account. Trades are kept `RECORD_KEEP_MS` and the book
+ * `BOOK_KEEP_MS`; where IndexedDB can't open,
  * a recording lasts the session.
  */
 
@@ -121,56 +122,61 @@ export async function loadMinutes(key: string, from: number): Promise<FlowMinute
   const got = await rows<MinuteRow>(MINUTES, key, from);
   return got
     .filter((r) => Array.isArray(r.prices) && Array.isArray(r.buys) && Array.isArray(r.sells))
-    .map(({ start, prices, buys, sells, complete }) => ({
+    .map(({ start, prices, buys, sells, complete, big }) => ({
       start,
       prices,
       buys,
       sells,
       complete: complete === true,
+      ...(Array.isArray(big) ? { big } : {}),
     }));
 }
 
-/**
- * Drops `key`'s rows past the keep and thins its samples older than an
- * hour to one per `RECORD_THIN_MS`, as `thinSamples` does in memory.
- */
+/** When a store's rows are too old to keep. */
+const oldestOf = (store: string, now: number) =>
+  now - (store === BOOKS ? BOOK_KEEP_MS : RECORD_KEEP_MS);
+
+/** Drops `key`'s rows past the keep and thins its samples, as `thinSamples` does in memory. */
 export function pruneStore(key: string, now: number): Promise<boolean> {
-  const oldest = now - RECORD_KEEP_MS;
-  const full = now - RECORD_FULL_MS;
   return within([BOOKS, MINUTES], "readwrite", (tx) => {
-    const past = IDBKeyRange.bound([key, 0], [key, oldest], false, true);
-    tx.objectStore(BOOKS).delete(past);
-    tx.objectStore(MINUTES).delete(past);
-    let slot = Number.NaN;
-    const thin = tx
-      .objectStore(BOOKS)
-      .openCursor(IDBKeyRange.bound([key, oldest], [key, full], false, true));
-    thin.onsuccess = () => {
-      const cursor = thin.result;
-      if (!cursor) return;
-      const at = Math.floor((cursor.value as BookRow).time / RECORD_THIN_MS);
-      if (at === slot) cursor.delete();
-      else slot = at;
-      cursor.continue();
+    for (const name of [BOOKS, MINUTES]) {
+      const past = IDBKeyRange.bound([key, 0], [key, oldestOf(name, now)], false, true);
+      tx.objectStore(name).delete(past);
+    }
+    // By the keys alone, a run of samples between two kept ones going at once.
+    const books = tx.objectStore(BOOKS);
+    const old = books.getAllKeys(
+      IDBKeyRange.bound([key, oldestOf(BOOKS, now)], [key, now - RECORD_FULL_MS], false, true),
+    );
+    old.onsuccess = () => {
+      const times = (old.result as [string, number][]).map(([, time]) => time);
+      for (let i = 0; i < times.length; ) {
+        const slot = thinSlot(times[i] as number, now);
+        let end = i + 1;
+        while (end < times.length && thinSlot(times[end] as number, now) === slot) end++;
+        if (end > i + 1)
+          books.delete(IDBKeyRange.bound([key, times[i + 1]], [key, times[end - 1]]));
+        i = end;
+      }
     };
   });
 }
 
 /**
  * Drops every market's rows past the keep, those no longer recorded
- * included: once a session, as it walks every row.
+ * included: once a session, going from market to market.
  */
 export function pruneAll(now: number): Promise<boolean> {
-  const oldest = now - RECORD_KEEP_MS;
   return within([BOOKS, MINUTES], "readwrite", (tx) => {
     for (const name of [BOOKS, MINUTES]) {
-      const walk = tx.objectStore(name).openCursor();
+      const store = tx.objectStore(name);
+      const walk = store.openKeyCursor();
       walk.onsuccess = () => {
         const cursor = walk.result;
         if (!cursor) return;
-        const row = cursor.value as { time?: number; start?: number };
-        if ((row.time ?? row.start ?? 0) < oldest) cursor.delete();
-        cursor.continue();
+        const [key] = cursor.key as [string, number];
+        store.delete(IDBKeyRange.bound([key, 0], [key, oldestOf(name, now)], false, true));
+        cursor.continue([key, Number.MAX_SAFE_INTEGER]);
       };
     }
   });

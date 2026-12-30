@@ -1,5 +1,5 @@
 import type { CandleInterval, Market, VenueId } from "@pewterdesk/core";
-import { ALL_INTERVALS } from "@pewterdesk/ui";
+import { ALL_INTERVALS, DEFAULT_FLOW_TOOLS, type FlowTools, flowToolsFrom } from "@pewterdesk/ui";
 import { chartTypeIds } from "./chartPrefs";
 
 // The Multi-chart page's state: how many charts, what each one shows, and
@@ -32,11 +32,14 @@ export interface CellSettings {
   levels: boolean;
   /** Economic releases' badges. */
   news: boolean;
+  /** The order flow tools drawn on it. */
+  flow: FlowTools;
 }
 
 export const DEFAULT_CELL_SETTINGS: CellSettings = {
   levels: true,
   news: true,
+  flow: DEFAULT_FLOW_TOOLS,
 };
 
 /** One chart: everything about it is its own. */
@@ -118,9 +121,9 @@ const fresh = (venue: VenueId, market: string): ChartCell => ({
 /** Saved settings, as far as they read; the default for the rest. */
 function settingsFrom(raw: unknown): CellSettings {
   const s = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
-  const flag = (key: keyof CellSettings) =>
+  const flag = (key: "levels" | "news") =>
     typeof s[key] === "boolean" ? s[key] : DEFAULT_CELL_SETTINGS[key];
-  return { levels: flag("levels"), news: flag("news") };
+  return { levels: flag("levels"), news: flag("news"), flow: flowToolsFrom(s.flow) };
 }
 
 /**

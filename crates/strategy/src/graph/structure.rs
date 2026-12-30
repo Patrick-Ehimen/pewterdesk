@@ -73,6 +73,7 @@ impl Framer {
                 volume: c.volume + bar.volume,
                 funding: bar.funding,
                 oi: bar.oi,
+                buy: c.buy.zip(bar.buy).map(|(a, b)| a + b),
             },
             None => Bar {
                 time: start,

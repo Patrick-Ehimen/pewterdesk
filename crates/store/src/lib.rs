@@ -575,6 +575,8 @@ pub struct StoredCandle {
     pub low: String,
     pub close: String,
     pub volume: String,
+    /// What was bought at market, where the venue's candles say.
+    pub buy_volume: Option<String>,
 }
 
 /// Candles kept for backtests and for picking up paper bots after a
@@ -596,9 +598,26 @@ CREATE TABLE IF NOT EXISTS candles (
     low       TEXT NOT NULL,
     close     TEXT NOT NULL,
     volume    TEXT NOT NULL,
+    buy_volume TEXT,
     PRIMARY KEY (venue, market, interval, open_time)
 ) WITHOUT ROWID;
 ";
+
+/// Files from before candles kept what was bought get the column, empty. The
+/// app and `pdd` open the same file: if the other added it first, it's there.
+fn add_buy_volume(conn: &Connection) -> Result<(), StoreError> {
+    let has = || {
+        conn.prepare("SELECT buy_volume FROM candles LIMIT 0")
+            .is_ok()
+    };
+    if !has() {
+        let added = conn.execute_batch("ALTER TABLE candles ADD COLUMN buy_volume TEXT");
+        if !has() {
+            added?;
+        }
+    }
+    Ok(())
+}
 
 impl Recorder {
     /// The candles at `path`, created (with its folder) if it isn't there.
@@ -611,6 +630,7 @@ impl Recorder {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.execute_batch(CANDLES)?;
+        add_buy_volume(&conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -638,8 +658,8 @@ impl Recorder {
         {
             let mut insert = tx.prepare(
                 "INSERT OR REPLACE INTO candles
-                 (venue, market, interval, open_time, open, high, low, close, volume)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 (venue, market, interval, open_time, open, high, low, close, volume, buy_volume)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             )?;
             for c in candles {
                 insert.execute(params![
@@ -651,7 +671,8 @@ impl Recorder {
                     c.high,
                     c.low,
                     c.close,
-                    c.volume
+                    c.volume,
+                    c.buy_volume
                 ])?;
             }
         }
@@ -670,7 +691,7 @@ impl Recorder {
     ) -> Result<Vec<StoredCandle>, StoreError> {
         let conn = self.conn.lock().unwrap_or_else(|p| p.into_inner());
         let mut statement = conn.prepare(
-            "SELECT open_time, open, high, low, close, volume FROM candles
+            "SELECT open_time, open, high, low, close, volume, buy_volume FROM candles
              WHERE venue = ?1 AND market = ?2 AND interval = ?3
                AND open_time >= ?4 AND open_time <= ?5
              ORDER BY open_time",
@@ -691,6 +712,7 @@ impl Recorder {
                     low: row.get(3)?,
                     close: row.get(4)?,
                     volume: row.get(5)?,
+                    buy_volume: row.get(6)?,
                 })
             },
         )?;
@@ -726,7 +748,26 @@ mod recorder_tests {
             low: "0.5".into(),
             close: close.into(),
             volume: "10".into(),
+            buy_volume: Some("6".into()),
         }
+    }
+
+    #[test]
+    fn a_file_from_before_buy_volume_keeps_its_candles() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(&CANDLES.replace("    buy_volume TEXT,\n", ""))
+            .unwrap();
+        conn.execute_batch("INSERT INTO candles VALUES ('binance','B','1h',1,'1','1','1','1','2')")
+            .unwrap();
+        add_buy_volume(&conn).unwrap();
+        add_buy_volume(&conn).unwrap();
+        let r = Recorder {
+            conn: Mutex::new(conn),
+        };
+        r.save("binance", "B", "1h", &[candle(2, "1")]).unwrap();
+        let kept = r.range("binance", "B", "1h", 0, 9).unwrap();
+        assert_eq!(kept[0].buy_volume, None);
+        assert_eq!(kept[1].buy_volume.as_deref(), Some("6"));
     }
 
     #[test]

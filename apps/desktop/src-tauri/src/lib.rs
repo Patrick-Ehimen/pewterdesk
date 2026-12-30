@@ -41,6 +41,7 @@ mod notify;
 mod okx_liquidations;
 mod share;
 mod splash;
+mod trade_archive;
 mod traders;
 mod trading_rules;
 #[cfg(desktop)]
@@ -137,6 +138,7 @@ pub fn run() {
                 .expect("failed to set up the calendar client"),
         )
         .manage(fx_rates::FxState::new().expect("failed to set up the exchange rate client"))
+        .manage(trade_archive::ArchiveState::new().expect("failed to set up the trade file client"))
         .manage(
             fear_greed::FearGreedState::new().expect("failed to set up the fear and greed client"),
         )
@@ -537,6 +539,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         econ_calendar::economic_calendar,
         fx_rates::fx_latest,
         fx_rates::fx_history,
+        trade_archive::trade_day,
         fear_greed::fear_greed,
         exchange_notices::exchange_notices,
         news_wire::subscribe_news_wire,

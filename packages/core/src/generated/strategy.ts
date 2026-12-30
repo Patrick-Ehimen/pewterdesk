@@ -53,7 +53,12 @@ funding?: number,
 /**
  * Open interest at the candle's close, in base units; where known.
  */
-oi?: number, };
+oi?: number, 
+/**
+ * How much of `volume` was bought at market, the rest being sold;
+ * where the venue's candles say.
+ */
+buy?: number, };
 
 /**
  * What a strategy asks for. The bot host, or the backtester, carries it
@@ -614,7 +619,7 @@ export type Sizing = { "kind": "fixed", amount: number, } | { "kind": "equity", 
 /**
  * What a custom rule reads.
  */
-export type Source = { "kind": "price" } | { "kind": "ema", period: number, on?: CandleInterval, } | { "kind": "sma", period: number, on?: CandleInterval, } | { "kind": "rsi", period: number, on?: CandleInterval, } | { "kind": "value", value: number, } | { "kind": "volume" } | { "kind": "volumeAvg", period: number, } | { "kind": "funding" } | { "kind": "openInterest" } | { "kind": "heldHours" };
+export type Source = { "kind": "price" } | { "kind": "ema", period: number, on?: CandleInterval, } | { "kind": "sma", period: number, on?: CandleInterval, } | { "kind": "rsi", period: number, on?: CandleInterval, } | { "kind": "value", value: number, } | { "kind": "volume" } | { "kind": "volumeAvg", period: number, } | { "kind": "funding" } | { "kind": "openInterest" } | { "kind": "delta", period: number, } | { "kind": "heldHours" };
 
 /**
  * Where the idea is wrong.

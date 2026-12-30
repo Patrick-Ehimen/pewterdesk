@@ -1,18 +1,31 @@
 import type { Trade } from "@pewterdesk/core";
 import type { BookSample, FlowMinute, FlowTrade } from "@pewterdesk/ui";
-import { flowMinute, MINUTE_MS, tallyMinutes } from "@pewterdesk/ui";
+import { flowMinute, largestOrders, MINUTE_MS, tallyMinutes, tallyOrders } from "@pewterdesk/ui";
 
 // The order flow recorder's arithmetic: what's kept of a market's book and
 // trades, how old samples are thinned, which minutes of trades are missing,
 // and paging a venue's past trades into whole minutes. No storage, no
 // subscriptions (those are `flowStore.ts` and `hooks/useFlowRecorder.ts`).
 
-/** How long a recording is kept. */
+/** How long a recording's trades are kept. */
 export const RECORD_KEEP_MS = 6 * 60 * 60_000;
+/**
+ * How long its book is: no venue serves a past one, so what isn't kept is
+ * gone. A market recorded all week comes to some 30 MB.
+ */
+export const BOOK_KEEP_MS = 7 * 24 * 60 * 60_000;
 /** Book samples newer than this stay one a second; older ones are thinned. */
 export const RECORD_FULL_MS = 60 * 60_000;
-/** Older samples: one per this many milliseconds. */
+/** How far apart samples past an hour are kept, and past `RECORD_KEEP_MS`. */
 export const RECORD_THIN_MS = 10_000;
+export const RECORD_SPARSE_MS = 60_000;
+
+/** The slot a sample of `time` falls in at `now`, one kept to each; none within the last hour. */
+export function thinSlot(time: number, now: number): string | undefined {
+  if (time >= now - RECORD_FULL_MS) return undefined;
+  const step = time >= now - RECORD_KEEP_MS ? RECORD_THIN_MS : RECORD_SPARSE_MS;
+  return `${step}:${Math.floor(time / step)}`;
+}
 /** The book's levels kept per side in a recorded sample. */
 export const RECORD_LEVELS = 100;
 /** Starred markets recorded beside the market on screen. */
@@ -30,24 +43,16 @@ export const TRADE_PAGE = 1000;
 /** Venues whose past trades can be read by time. */
 export const BACKFILL_VENUES: ReadonlySet<string> = new Set(["binance", "aster"]);
 
-/**
- * `samples` (oldest first) as kept at `now`: none older than the keep, all
- * of the last hour, and one per `RECORD_THIN_MS` before that.
- */
+/** `samples` (oldest first) as kept at `now`: none past the keep, and one to each `thinSlot`. */
 export function thinSamples(samples: readonly BookSample[], now: number): BookSample[] {
-  const oldest = now - RECORD_KEEP_MS;
-  const full = now - RECORD_FULL_MS;
+  const oldest = now - BOOK_KEEP_MS;
   const out: BookSample[] = [];
-  let slot = Number.NaN;
+  let last: string | undefined;
   for (const s of samples) {
     if (s.time < oldest) continue;
-    if (s.time >= full) {
-      out.push(s);
-      continue;
-    }
-    const at = Math.floor(s.time / RECORD_THIN_MS);
-    if (at === slot) continue;
-    slot = at;
+    const slot = thinSlot(s.time, now);
+    if (slot !== undefined && slot === last) continue;
+    last = slot;
     out.push(s);
   }
   return out;
@@ -129,9 +134,10 @@ export async function fetchMinutes(
     if (from >= end) break;
   }
   const tally = tallyMinutes(trades);
+  const orders = tallyOrders(trades);
   const out: FlowMinute[] = [];
   for (let m = start; m < end; m += MINUTE_MS) {
-    out.push(flowMinute(m, tally.get(m) ?? new Map(), true));
+    out.push(flowMinute(m, tally.get(m) ?? new Map(), true, largestOrders(orders.get(m))));
   }
   return out;
 }

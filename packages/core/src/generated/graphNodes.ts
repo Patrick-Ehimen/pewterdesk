@@ -1893,6 +1893,10 @@ export const GRAPH_NODES: readonly GraphNodeSpec[] = [
       {
         "id": "delta",
         "ty": "num"
+      },
+      {
+        "id": "share",
+        "ty": "num"
       }
     ],
     "liveOnly": false

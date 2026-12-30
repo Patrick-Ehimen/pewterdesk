@@ -32,6 +32,8 @@ export function sourceName(s: Source): string {
       return t("bt.src.funding");
     case "openInterest":
       return t("bt.src.openInterest");
+    case "delta":
+      return t("bt.src.delta");
     case "heldHours":
       return t("bt.src.heldHours");
   }
@@ -41,7 +43,7 @@ export function sourceName(s: Source): string {
 export function sourceNote(s: Source): string | undefined {
   if (s.kind === "ema" || s.kind === "sma" || s.kind === "rsi")
     return s.on ? t("bt.src.on", { frame: s.on }) : t("bt.src.ofClose");
-  if (s.kind === "volumeAvg") return t("bt.src.candlesN", { n: s.period });
+  if (s.kind === "volumeAvg" || s.kind === "delta") return t("bt.src.candlesN", { n: s.period });
   return undefined;
 }
 

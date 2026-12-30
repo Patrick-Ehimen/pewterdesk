@@ -3,6 +3,7 @@ import { type BarSource, INTERVAL_MS } from "@pewterdesk/ui";
 import { venueClient } from "../api/venueClient";
 import { loadCandles, saveCandles } from "./candleCache";
 import { joinNewestPage, mergeCandles, prependCandles } from "./candles";
+import { deltaFeed } from "./deltaFeed";
 
 /** Series kept in memory for the session, most recently used last. */
 export const SESSION_SERIES = 40;
@@ -107,5 +108,6 @@ export function venueBarSource(venue: VenueId): BarSource {
         onError: () => {},
       });
     },
+    deltas: (market, interval) => deltaFeed(venue, market, interval),
   };
 }

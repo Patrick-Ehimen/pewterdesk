@@ -712,7 +712,7 @@ fn build() -> Vec<NodeSpec> {
         "volume",
         "delta",
         vec![choice("reset", &["day", "week", "never"], "day")],
-        vec![out("cvd", Num), out("delta", Num)],
+        vec![out("cvd", Num), out("delta", Num), out("share", Num)],
     );
     b.data(
         "volume",

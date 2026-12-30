@@ -462,6 +462,7 @@ pub fn candle(row: &Value) -> Option<Candle> {
         low: at(3)?,
         close: at(4)?,
         volume: at(6).unwrap_or_default(),
+        buy_volume: None,
     })
 }
 

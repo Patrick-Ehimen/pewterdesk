@@ -154,6 +154,7 @@ import { useClosedLeverage } from "./hooks/useClosedLeverage";
 import { useConnection } from "./hooks/useConnection";
 import { useDictation } from "./hooks/useDictation";
 import { useFeedAge } from "./hooks/useFeedAge";
+import { useFlowAlertWatch } from "./hooks/useFlowAlerts";
 import { useFlowRecorder } from "./hooks/useFlowRecorder";
 import { useIdeaAlerts } from "./hooks/useIdeaAlerts";
 import { useIdeas } from "./hooks/useIdeas";
@@ -1364,6 +1365,8 @@ export function App() {
   const alerts = useAlerts(alertsOpen, liveAccount);
   const scanAlerts = useScanAlerts(marketList);
   usePumpWatchAlerts(venue);
+  // Order flow alerts, set from any chart's Order flow menu.
+  useFlowAlertWatch();
   // Followed traders: watched in Rust all session, alerting through notifyEvent.
   useTraderWatch();
   // The Maps page's Bollinger alerts (squeeze, band breaks, RSI at a band), as the watch's.

@@ -10,7 +10,7 @@ use pewterdesk_store::{Recorder, StoredCandle};
 use pewterdesk_strategy::Bar;
 use tokio::sync::mpsc;
 
-fn stored(c: &Candle) -> StoredCandle {
+pub(super) fn stored(c: &Candle) -> StoredCandle {
     StoredCandle {
         open_time: c.open_time,
         open: c.open.0.to_string(),
@@ -18,6 +18,7 @@ fn stored(c: &Candle) -> StoredCandle {
         low: c.low.0.to_string(),
         close: c.close.0.to_string(),
         volume: c.volume.0.to_string(),
+        buy_volume: c.buy_volume.map(|b| b.0.to_string()),
     }
 }
 
@@ -72,6 +73,7 @@ pub fn recorded(rec: &Recording, from: u64, to: u64) -> Vec<Bar> {
             let f = |s: &str| s.parse::<f64>().ok();
             Some(Bar {
                 volume: f(&c.volume).unwrap_or(0.0),
+                buy: c.buy_volume.as_deref().and_then(f),
                 ..Bar::ohlc(
                     c.open_time,
                     f(&c.open)?,

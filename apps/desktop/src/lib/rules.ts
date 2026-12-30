@@ -102,6 +102,7 @@ export const SOURCE_KINDS = [
   "value",
   "volume",
   "volumeAvg",
+  "delta",
   "funding",
   "openInterest",
   "heldHours",
@@ -121,6 +122,8 @@ export function sourceOf(kind: Source["kind"], was?: Source): Source {
       return { kind, period: period ?? 14 };
     case "volumeAvg":
       return { kind, period: period ?? 20 };
+    case "delta":
+      return { kind, period: period ?? 3 };
     case "value":
       return { kind, value: was?.kind === "value" ? was.value : 0 };
     default:
@@ -146,7 +149,7 @@ export const isChange = (op: Rule["op"]) => op === "risesMoreThan" || op === "fa
  */
 export function valueUnit(r: Rule): "pct" | "hours" | "plain" {
   if (isChange(r.op)) return "pct";
-  if (r.left.kind === "funding") return "pct";
+  if (r.left.kind === "funding" || r.left.kind === "delta") return "pct";
   if (r.left.kind === "heldHours") return "hours";
   return "plain";
 }

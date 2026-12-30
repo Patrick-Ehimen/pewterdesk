@@ -4,12 +4,14 @@ import type { FlowTrade } from "./mapStats";
 import {
   BookHistory,
   barIndexAt,
+  deltaBars,
   flowBars,
   flowBarsFromMinutes,
   flowMinute,
   footprintBar,
   heatScale,
   mergeBooks,
+  minuteDelta,
   rowTicksFor,
   shortVolume,
   tallyMinutes,
@@ -186,5 +188,59 @@ describe("minutes of trades", () => {
         Object.fromEntries(bar.ticks),
       );
     }
+  });
+});
+
+describe("cumulative volume delta", () => {
+  const minute = (at: number, delta: number) => ({ start: at * 60_000, delta });
+
+  it("is a minute's buys less its sells", () => {
+    const tally = tallyMinutes([
+      trade(0, 100, 3, "buy"),
+      trade(1000, 101, 1, "sell"),
+      trade(2000, 100, 0.5, "sell"),
+    ]);
+    expect(minuteDelta(flowMinute(0, tally.get(0) ?? new Map(), true))).toEqual({
+      start: 0,
+      delta: 1.5,
+    });
+  });
+
+  it("adds minutes up into bars, blank before and between recordings", () => {
+    const times = [0, 300, 600, 900];
+    const minutes = [minute(5, 2), minute(7, -5), minute(15, 1), minute(16, 0)];
+    expect(deltaBars(minutes, times).close).toEqual([null, -3, null, -2]);
+  });
+
+  it("leaves out what is past the last bar, and before the first", () => {
+    expect(deltaBars([minute(0, 9), minute(5, 1), minute(10, 4)], [300, 360]).close).toEqual([
+      1,
+      null,
+    ]);
+    expect(deltaBars([minute(1, 1)], []).close).toEqual([]);
+  });
+
+  it("draws nothing on bars that don't follow the clock", () => {
+    expect(deltaBars([minute(0, 1)], [0, 0, 60]).close).toEqual([null, null, null]);
+  });
+
+  it("gives each bar its own delta, and the total's candle through its minutes", () => {
+    const minutes = [minute(0, 4), minute(1, -6), minute(2, 3), minute(5, 2), minute(6, 1)];
+    expect(deltaBars(minutes, [0, 300])).toEqual({
+      delta: [1, 3],
+      open: [0, 1],
+      high: [4, 4],
+      low: [-2, 1],
+      close: [1, 4],
+    });
+  });
+
+  it("counts the whole of a long month, and of a quarter", () => {
+    const day = (iso: string) => Date.parse(iso) / 1000;
+    const on = (iso: string) => ({ start: Date.parse(iso), delta: 1 });
+    const months = [day("2026-02-01"), day("2026-03-01")];
+    expect(deltaBars([on("2026-03-31")], months).delta).toEqual([null, 1]);
+    const quarters = [day("2026-01-01"), day("2026-04-01"), day("2026-07-01")];
+    expect(deltaBars([on("2026-09-30"), on("2026-10-01")], quarters).delta[2]).toBe(1);
   });
 });

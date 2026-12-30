@@ -215,7 +215,7 @@ export {
   firedAlertText,
 } from "./components/trading/AlertsPopover";
 export { ChartCurrency } from "./components/trading/ChartCurrency";
-export type { ReplayProgress } from "./components/trading/ChartReplay";
+export type { ReplayProgress, ReplayTrades } from "./components/trading/ChartReplay";
 export { barEnd, lastClosedAt } from "./components/trading/ChartReplay";
 export { ChartToolbar } from "./components/trading/ChartToolbar";
 export {
@@ -225,6 +225,8 @@ export {
   type DepthDisplay,
 } from "./components/trading/DepthChart";
 export { DepthView } from "./components/trading/DepthView";
+export type { FlowAlertsControl } from "./components/trading/FlowAlertsView";
+export type { FlowHistory } from "./components/trading/FlowMenu";
 export { FundingChart } from "./components/trading/FundingChart";
 export {
   FundingHeatmap,
@@ -349,6 +351,7 @@ export {
 } from "./lib/alerts";
 export { roundToStep } from "./lib/calculator";
 export { formatCountdown, INTERVAL_MS } from "./lib/chart";
+export { keyLevels, nakedLevels, openGaps } from "./lib/chartLevels";
 export { CHART_TYPE_GROUPS, favoriteChartTypes, groupedChartTypes } from "./lib/chartTypes";
 export {
   avgFillTo,
@@ -369,6 +372,8 @@ export {
   setDisplayCurrency,
   useDisplayCurrency,
 } from "./lib/displayCurrency";
+export * from "./lib/flowAlerts";
+export * from "./lib/flowTools";
 export {
   decimalsOf,
   formatCompact,
@@ -413,7 +418,7 @@ export type {
   BarSource,
   ChartAnalysis,
 } from "./lib/openAlgoChart";
-export { analysisDrawings, type ChartNewsEvent, type FxSource } from "./lib/openAlgoChart";
+export { analysisDrawings, type ChartNewsEvent, type FxSource, toBar } from "./lib/openAlgoChart";
 export * from "./lib/orderFlow";
 export {
   closeOrder,

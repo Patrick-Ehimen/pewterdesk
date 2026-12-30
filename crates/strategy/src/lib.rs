@@ -49,6 +49,11 @@ pub struct Bar {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub oi: Option<f64>,
+    /// How much of `volume` was bought at market, the rest being sold;
+    /// where the venue's candles say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub buy: Option<f64>,
 }
 
 impl Bar {
@@ -64,6 +69,7 @@ impl Bar {
             volume: f(&c.volume).unwrap_or(0.0),
             funding: None,
             oi: None,
+            buy: c.buy_volume.as_ref().and_then(f),
         })
     }
 
@@ -78,6 +84,7 @@ impl Bar {
             volume: 0.0,
             funding: None,
             oi: None,
+            buy: None,
         }
     }
 }
@@ -361,6 +368,12 @@ pub enum Source {
     Funding,
     /// Open interest, in base units.
     OpenInterest,
+    /// Market buys less market sells over the last `period` candles, as a
+    /// share of what traded in them: 1 all bought, -1 all sold. Nothing
+    /// while one of them doesn't say who bought.
+    Delta {
+        period: u32,
+    },
     /// Hours the position has been open; nothing while flat.
     HeldHours,
 }
@@ -689,6 +702,20 @@ impl CustomParams {
             }
         }
         (funding, oi)
+    }
+
+    /// Whether it reads who bought and who sold, which only some venues'
+    /// candles say.
+    pub fn reads_delta(&self) -> bool {
+        self.entry
+            .iter()
+            .chain(&self.exit)
+            .flat_map(Cond::rules)
+            .any(|r| {
+                [&r.left, &r.right]
+                    .iter()
+                    .any(|s| matches!(s, Source::Delta { .. }))
+            })
     }
 }
 

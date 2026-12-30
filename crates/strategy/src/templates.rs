@@ -332,6 +332,7 @@ fn side_for(source: &Source) -> Side_ {
         Source::VolumeAvg { period } => Line::volume_avg(*period as usize),
         Source::Funding => Line::Funding,
         Source::OpenInterest => Line::OpenInterest,
+        Source::Delta { period } => Line::delta(*period as usize),
         Source::HeldHours => return Side_::Held,
     })
 }

@@ -336,6 +336,19 @@ discover it on their own. The reasoning behind the rules is in
   nothing of the account's, drags nothing and offers no replay, so a converted
   price can't reach `protect`, an order or the replay account. Changing the
   source, or letting a rate reach an order, is a security-relevant change.
+- `apps/desktop/src-tauri/src/trade_archive.rs` - a past day's largest
+  trades in a market, for the charts' Big trades, from the daily trade files
+  Binance and Bybit publish (`data.binance.vision`, `public.bybit.com`, the
+  two fixed addresses `BINANCE` and `BYBIT`). Data sources, not the venues'
+  trading APIs: no key, nothing signed, one read-only GET a file (or a HEAD
+  for its size), no redirects followed, two at a time. The page names a
+  venue, a market (capitals, digits and a dash) and a date, each checked
+  before Rust builds the URL. A file is unpacked as it arrives and never
+  written: caps on the download, on what it unpacks to and on a line, and
+  only the day's 1,000 largest orders and, where a bar replay asks (`flow`),
+  what traded each minute at each price (prices to 0.005%, 600,000 rows at
+  most, or the day is refused), as numbers, leave the module. Adding
+  a host is a security-relevant change.
 - `apps/desktop/src-tauri/src/news_wire.rs` - the live news wire, for the
   News feed panel: posts from X and headlines from two aggregators, Tree
   News (Tree of Alpha) and Phoenix News, over their websockets. Data
@@ -1448,18 +1461,99 @@ window's height, and the positions and the account below them, scrolled to.
   candles (the chart view settings' "Order book heatmap", off to start; the
   best bid and ask traced). Both draw only, and neither shows on a chart in
   another currency.
+- The delta studies, indicators in every price chart's picker and switches at
+  the foot of its Order flow menu, each in a pane of its own (`CvdStudy.ts`;
+  `deltaBars` in `lib/orderFlow.ts`): delta bars (market buys less market
+  sells in each candle), and that added up from candle to candle (CVD) as
+  candles or as a line. They read `Candle.buyVolume`, which Binance's and
+  Aster's candles carry, so they reach back as far as the chart does
+  (`BarSource.deltas`, `lib/deltaFeed.ts`: candles shorter than the chart's,
+  `PIECES`, so a CVD candle has wicks - but at 1m, where nothing is shorter;
+  40,000 at most; the total starts at the oldest candle loaded). On the other
+  venues they read Binance's market for the same coin, within 2% of the price
+  here, and the readout says "Binance"; the study's "Trades from" setting
+  keeps it to this venue. That, and a coin Binance doesn't list, goes by the
+  recorder's minutes (`setCvdMinutes`, by market; `onCvd` asks for them): a
+  bar with nothing recorded is blank, and the readout says "Recording
+  trades…" until there's a value. One study never mixes the two. They draw
+  only.
+- The Order flow button on every price chart's toolbar (`FlowMenu.tsx`,
+  `FlowToolLayers.ts`; the arithmetic in `lib/flowTools.ts`), a switch for
+  each tool, all off to start: big trades (bubbles where large market orders
+  hit, each minute's 12 largest kept as `FlowMinute.big`, trades on one side
+  at the same millisecond counted as one order; Many / Some / Few or a least
+  value; so many a day - 600, 240, 80 - and the largest few to each stretch of
+  screen), imbalance zones (three rows in a row at 3× or more in one candle,
+  until price trades through the far edge) and unfinished auctions (a high or
+  low with both sides still trading and no taper, until price passes it). The
+  last two take only candles recorded whole, so not above 1h, in rows sized
+  from the usual candle, not the zoom. On the Trade chart it has the book
+  heatmap's switch too, with the timeframes it shows on (`bookOn`; none picked is
+  every one). Kept per chart (`pd.flowTools`, `pd.ai.flowTools`, or
+  `flow` in a Multi-chart cell's settings). They draw only, never on a chart
+  in another currency.
+- Big trades reach back 1, 3 (to start), 7 or 30 days (`bigDays`;
+  `hooks/useBigHistory.ts`, `lib/bigHistory.ts`, `lib/bigStore.ts`): each
+  past day's largest orders from the venue's daily file (`trade_archive.rs`),
+  kept in IndexedDB (`pewterdesk-big`, 35 days) so no day is downloaded
+  twice, newest first, 50 MB a run at most (`FREE_BYTES`) - the menu's Load
+  button, with its size, asks for the rest. A file comes the morning after
+  (UTC), so the hours since are the busiest 60 minutes a day through
+  `trades_between`, on the recorder's page limit. Where a venue has neither
+  (Hyperliquid, BloFin; Aster's files, Bybit's latest hours) they are
+  Binance's trades in the same coin, in the market's own units, dropped if
+  more than 2% off the candle, and the menu and the bubble's card say so.
+  Desktop only, and not on Demo Trading's data.
+- The same menu's Levels tab (`LevelsView.tsx`, `ChartLevelsLayer.ts`,
+  `levelCandles.ts`; the arithmetic in `lib/chartLevels.ts`), all off to
+  start and by candles alone: the last day's, week's and month's highs and
+  lows (each shown or hidden by timeframe, `keyHidden`); Asia, Europe and US session boxes (the strategy engine's hours, UTC;
+  each in a colour the trader can pick, `sessionColors`, its opacity the
+  box's fill; on 2h or shorter - over 1h from half-hour candles read
+  for them, `useSessionCandles`, the edges part way through a candle) and each
+  day's first hour, on 1h or shorter, as far back as the chart has candles; naked levels (`NAKED`:
+  each past day's POC and value area until price comes back, over 3 days to
+  30, or each hour's over 4h and each 4 hours' over 1D, from candles short
+  enough to profile; the value area can be left out); fair value gaps still open; a volume profile per swing; a longer
+  timeframe's candles behind; and up to three other markets of the venue as
+  lines from this price at the left edge, picked in a popup of their own
+  (`CompareDialog.tsx`, `lib/compareSearch.ts`). Each takes
+  the trader's colours (`levelColors`, by `LEVEL_PARTS`). Everything is worked
+  out as of the newest candle on screen, so a replay gives nothing away. They draw only,
+  never on a chart in another currency.
+- Its Alerts tab (`FlowAlertsView.tsx`, `lib/flowAlerts.ts` here and in the
+  desktop, kept under `pd.flowAlerts`; `hooks/useFlowAlerts.ts`): by market,
+  10 at most, a big trade, a delta spike, divergence or absorption on closed
+  candles, a key or naked level, or a fair value gap reached. The main window
+  watches them while the app runs (candles once a minute, the trades stream
+  for big trades), from Binance's same coin where the venue's candles don't
+  say who bought, and tells through `notifyEvent` as a `scan`. They place
+  nothing, and nothing fires with the app quit.
+- A bar replay has the replayed day's trades for the footprint, CVD and the
+  tools (`hooks/useReplayFlow.ts`, `lib/replayFlow.ts`): the day's file
+  (`trade_day` with `flow`; up to 50 MB by itself, a larger one from the
+  replay bar's Load trades), or on a day with no file yet the half hours
+  around the moment through `trades_between`. Binance's same coin where the
+  venue has neither, said on the replay bar. In memory only; desktop only.
+- Each chart's toolbar fits itself to its width (`fitToolbar.ts`, `data-fit`):
+  words go to icons, then the quick chart types go (they stay in their
+  menu), then it scrolls; nothing in it is squeezed.
 - The recorder (`hooks/useFlowRecorder.ts`, `lib/flowRecord.ts`,
-  `lib/flowStore.ts`) feeds both, so they open on what came before: while
+  `lib/flowStore.ts`) feeds them all, so they open on what came before: while
   the app runs, the market on screen and the first four starred markets
   have their book sampled once a second (100 levels a side) and their
   trades added up by the minute and price (`FlowMinute`), kept in
-  IndexedDB for six hours (samples past the last hour thinned to one per 10
-  seconds). On Binance and Aster the footprint also fills the minutes not
+  IndexedDB: the trades for six hours, the book for a week (one sample per 10
+  seconds past the last hour, one a minute past six; the heatmap leaves the
+  hours the app was closed empty). On Binance and Aster the footprint, CVD and tools also fill the minutes not
   recorded whole, over the last two hours, newest first, from the venue's
   past trades (`trades_between`: `aggTrades` with a start and end time, a
   read-only public request; 40 pages a run at most, a run every 5 minutes
-  while the footprint is up). The other venues serve only their latest
-  trades. Public market data only: it reads no account and places nothing.
+  while one of them is up; 40 pages a minute over all charts).
+  The other venues serve only their latest trades. A chart with a CVD or a tool on any
+  other market has it recorded too, while it's drawn. A minute the stream was
+  up and nothing traded in counts as whole and empty. Only the main window
+  writes to IndexedDB; a popped-out chart keeps its own in memory. Public market data only: it reads no account and places nothing.
 
 ## Calendar panel
 
@@ -1853,7 +1947,11 @@ Bots came back to main in December 2026 (from `bots-engine`).
 `crates/strategy` holds the strategies - templates (grid, DCA, EMA trend,
 custom rules) and graphs of nodes (`graph/`) - as pure functions of candles
 to intents, with no I/O (`docs/bots/safety.md`), and the backtester
-(`sim.rs`, its fill model documented at the top). A bot paper trades first
+(`sim.rs`, its fill model documented at the top). The
+Cumulative Delta node reads what the candles say was bought at market
+(`Bar.buy`; Binance's and Aster's do); a backtest on another venue takes the
+share from Binance's same coin (`history::who_bought`) or is refused, and a bot
+that reads delta runs on Binance or Aster only. A bot paper trades first
 (`PAPER_DAYS`, 7; straight to live on a Demo Trading account), and a live
 one sends through the router (`Origin::Bot`), so the switch, the account's
 rules (including `noBots`), the log and client ids apply; per-bot limits,

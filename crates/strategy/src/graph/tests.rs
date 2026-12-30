@@ -717,3 +717,46 @@ fn the_guard_rails_keep_trades_from_opening_and_the_drawdown_ends_the_test() {
     g.guards.daily_loss = Some(1.5);
     assert!(g.check().is_err());
 }
+
+#[test]
+fn delta_reads_what_was_bought_where_the_candle_says() {
+    let g = graph(
+        &[
+            ("ev", "barClose", vec![]),
+            ("flat", "noPosition", vec![]),
+            ("br", "branch", vec![]),
+            ("delta", "delta", vec![]),
+            ("buying", "compare", vec![("op", text("gt")), ("b", num(10.0))]),
+            ("risk", "riskProfile", vec![]),
+            ("stop", "stopProfile", vec![("type", text("atr"))]),
+            ("tp", "targetProfile", vec![]),
+            ("entry", "createEntry", vec![]),
+            ("place", "place", vec![]),
+        ],
+        &[
+            "ev.next>flat.in",
+            "flat.next>br.in",
+            "br.true>place.in",
+            "delta.share>buying.a",
+            "buying.result>br.condition",
+            "risk.profile>entry.risk",
+            "stop.profile>entry.stop",
+            "tp.profile>entry.target",
+            "entry.entry>place.entry",
+        ],
+    );
+    assert!(g.reads_delta());
+    let trades = |share: f64| {
+        let mut bars = market(400);
+        for b in &mut bars {
+            b.buy = Some(b.volume * share);
+        }
+        backtest(&StrategyConfig::Graph(g.clone()), costs(), &bars, 0.0)
+            .unwrap()
+            .trades
+            .len()
+    };
+    // 54% bought is 8% net: under the 10% asked for. 60% is 20%.
+    assert_eq!(trades(0.54), 0);
+    assert!(trades(0.60) > 0);
+}
