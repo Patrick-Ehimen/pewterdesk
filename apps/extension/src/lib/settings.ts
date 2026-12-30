@@ -1,6 +1,7 @@
 import type { VenueId } from "@pewterdesk/core";
 import { DEFAULT_LISTS, STARRED, type WatchList } from "./lists";
 import type { MoverScope, MoverSort } from "./moverList";
+import { THEMES } from "./themes";
 
 // What the extension keeps, all in `chrome.storage.local` on this machine:
 // settings, the watchlist and its lists. Nothing secret - no
@@ -122,6 +123,8 @@ export function withDefaults(stored: Partial<Settings> | undefined): Settings {
   if (!stored) return DEFAULT_SETTINGS;
   const settings = { ...DEFAULT_SETTINGS, ...stored };
   settings.cards = { ...DEFAULT_SETTINGS.cards, ...stored.cards };
+  // One the app has since dropped.
+  if (!THEMES.some((id) => id === settings.theme)) settings.theme = DEFAULT_SETTINGS.theme;
   if ((stored.version ?? 1) < 2) {
     settings.badge = "none";
     settings.version = 2;

@@ -16,19 +16,10 @@ export const THEMES = [
   // After the editor themes of the same names.
   "tokyonight",
   "nord",
-  "gruvbox",
-  "rosepine",
-  "terminal",
   "midnight",
   "parchment",
   "white",
-  "sakura",
   "glacier",
-  // Loud grounds, and candles of their own colours.
-  "jungle",
-  "blueprint",
-  "marigold",
-  "acid",
   // After venues and Tealstreet's themes of the same names.
   "bybit",
   "binance",
@@ -47,7 +38,7 @@ export type Theme = (typeof THEMES)[number];
 /** Monokai Pro, until a theme is picked. Keep in sync with public/boot.js and tauri.conf.json. */
 export const DEFAULT_THEME: Theme = "monokai";
 
-const LIGHT_THEMES: readonly Theme[] = ["parchment", "white", "sakura", "glacier", "marigold"];
+const LIGHT_THEMES: readonly Theme[] = ["parchment", "white", "glacier"];
 /** Light-background themes, which take the light logo. */
 export const isLightTheme = (theme: Theme) => LIGHT_THEMES.includes(theme);
 /** Market colors: the standard green/red, or the colorblind-safe blue/orange. */

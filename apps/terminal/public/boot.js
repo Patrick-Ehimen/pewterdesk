@@ -16,18 +16,10 @@
         "palenight",
         "tokyonight",
         "nord",
-        "gruvbox",
-        "rosepine",
-        "terminal",
         "midnight",
         "parchment",
         "white",
-        "sakura",
         "glacier",
-        "jungle",
-        "blueprint",
-        "marigold",
-        "acid",
         "bybit",
         "binance",
         "kucoin",
@@ -42,6 +34,9 @@
       ].includes(theme)
     ) {
       root.dataset.theme = theme;
+    } else if (theme !== "dark") {
+      // A saved theme the app no longer has: the default, as there.
+      root.dataset.theme = "monokai";
     }
     if (localStorage.getItem("pd.marketColors") === "colorblind")
       root.dataset.market = "colorblind";
