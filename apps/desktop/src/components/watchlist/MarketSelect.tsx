@@ -1,6 +1,7 @@
 import type { Market } from "@pewterdesk/core";
 import { onWidthChange, TokenIcon, t, touchFirst } from "@pewterdesk/ui";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { LuCheck, LuChevronDown, LuSearch } from "react-icons/lu";
 
 /** Results listed at once; a narrower search finds the rest. */
@@ -28,7 +29,9 @@ interface MarketSelectProps {
  * A market dropdown in the app's own style, with a search: a venue lists
  * hundreds of markets. The list is placed against the window, so a column
  * that scrolls can't cut it off, and opens upward when there's no room
- * below. Arrow keys move, Enter picks, Escape or a click outside closes.
+ * below. It's drawn in the page's body: the workspace moves its panels with a
+ * transform, which a fixed list inside one is placed against (and cut off by)
+ * instead. Arrow keys move, Enter picks, Escape or a click outside closes.
  */
 export function MarketSelect({
   markets,
@@ -43,6 +46,7 @@ export function MarketSelect({
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -100,7 +104,8 @@ export function MarketSelect({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      const at = e.target as Node;
+      if (!rootRef.current?.contains(at) && !menuRef.current?.contains(at)) setOpen(false);
     };
     // Placed against the window: anything that moves the trigger closes it.
     const onMove = (e: Event) => {
@@ -136,6 +141,9 @@ export function MarketSelect({
     } else if (e.key === "Escape") {
       e.preventDefault();
       close();
+    } else if (e.key === "Tab") {
+      // On from the trigger, not from the end of the body.
+      close();
     }
   };
 
@@ -169,60 +177,63 @@ export function MarketSelect({
         </span>
         <LuChevronDown size={13} className="pd-select-chevron" aria-hidden />
       </button>
-      {open && place && (
-        <div className="wl-market-menu" style={{ position: "fixed", ...place }}>
-          <label className="wl-market-search">
-            <LuSearch size={13} aria-hidden />
-            <input
-              aria-label={t("wl.searchMarkets")}
-              placeholder={t("wl.searchMarkets")}
-              value={query}
-              // biome-ignore lint/a11y/noAutofocus: the menu opens to type into it
-              autoFocus={!touchFirst()}
-              aria-controls={listId}
-              aria-activedescendant={found[active] ? `${listId}-${active}` : undefined}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setActive(0);
-              }}
-              onKeyDown={onSearchKeyDown}
-            />
-          </label>
-          <div
-            ref={listRef}
-            id={listId}
-            role="listbox"
-            aria-label={label}
-            className="wl-market-list"
-          >
-            {found.length === 0 ? (
-              <p className="wl-market-none">{t("wl.noMatch")}</p>
-            ) : (
-              found.map((m, i) => (
-                <div
-                  key={m.id}
-                  id={`${listId}-${i}`}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={m.id === value}
-                  data-active={i === active || undefined}
-                  className="pd-select-option"
-                  onMouseEnter={() => setActive(i)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(m)}
-                  onKeyDown={() => {}}
-                >
-                  <span className="pd-select-check">
-                    {m.id === value && <LuCheck size={12} aria-hidden />}
-                  </span>
-                  <TokenIcon market={m} size={16} />
-                  {m.symbol}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
+      {open &&
+        place &&
+        createPortal(
+          <div ref={menuRef} className="wl-market-menu" style={{ position: "fixed", ...place }}>
+            <label className="wl-market-search">
+              <LuSearch size={13} aria-hidden />
+              <input
+                aria-label={t("wl.searchMarkets")}
+                placeholder={t("wl.searchMarkets")}
+                value={query}
+                // biome-ignore lint/a11y/noAutofocus: the menu opens to type into it
+                autoFocus={!touchFirst()}
+                aria-controls={listId}
+                aria-activedescendant={found[active] ? `${listId}-${active}` : undefined}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActive(0);
+                }}
+                onKeyDown={onSearchKeyDown}
+              />
+            </label>
+            <div
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              aria-label={label}
+              className="wl-market-list"
+            >
+              {found.length === 0 ? (
+                <p className="wl-market-none">{t("wl.noMatch")}</p>
+              ) : (
+                found.map((m, i) => (
+                  <div
+                    key={m.id}
+                    id={`${listId}-${i}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={m.id === value}
+                    data-active={i === active || undefined}
+                    className="pd-select-option"
+                    onMouseEnter={() => setActive(i)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => pick(m)}
+                    onKeyDown={() => {}}
+                  >
+                    <span className="pd-select-check">
+                      {m.id === value && <LuCheck size={12} aria-hidden />}
+                    </span>
+                    <TokenIcon market={m} size={16} />
+                    {m.symbol}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
