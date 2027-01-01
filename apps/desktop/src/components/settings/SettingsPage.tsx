@@ -52,6 +52,7 @@ import {
   SettingRow,
 } from "./parts";
 import { QuotesDialog } from "./QuotesDialog";
+import { WhisperDictation } from "./WhisperDictation";
 
 export type SettingsSection = SectionId;
 
@@ -848,6 +849,7 @@ function AdvancedSection({ onResetLayout, onClearWatchlist, onRunSetup }: Settin
     <>
       <SectionHead title={navLabel("advanced")} description={t("settings.advanced.desc")} />
       <AlwaysOn />
+      <WhisperDictation />
       <CoinGeckoKey />
       <NewsKey source="tree" />
       <NewsKey source="phoenix" />

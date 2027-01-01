@@ -138,6 +138,20 @@
   flex: none;
 }
 
+/* A switch with a download behind it: how far it is, its button, the switch */
+.settings-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  max-width: 360px;
+}
+
+.settings-model p {
+  margin: 0;
+}
+
 /* Two bordered panels side by side (watched account, keys) */
 .settings-cards-2 {
   display: grid;

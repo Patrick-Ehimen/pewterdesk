@@ -736,13 +736,24 @@ discover it on their own. The reasoning behind the rules is in
   `requiresOnDeviceRecognition`, so the audio never leaves the machine; a
   Mac or language that can't recognize on the device is refused
   (`NotOnDevice`), never sent to Apple's servers. Nothing recorded is kept or
-  written anywhere; the microphone is open only between `dictation_start`
+  written anywhere (with Whisper on, the sound waits in memory until the key
+  is let go); the microphone is open only between `dictation_start`
   and `dictation_stop` / `dictation_cancel`, which the page calls while the
   key is held. What it heard reaches the page as bounded text in `dictation`
   events, and the page types it only into the text box that had the cursor
   (`hooks/useDictation.ts`): never a command, an order or another app.
   Sending audio anywhere, keeping it, or letting dictated text do more than
   type is a security-relevant change.
+- `apps/desktop/src-tauri/src/whisper.rs` - dictation by Whisper, on a Mac,
+  when the trader turns it on (Settings › Advanced,
+  `components/settings/WhisperDictation.tsx`; off to start): whisper.cpp
+  (`whisper-rs`) hearing the recording on this machine, never sent or written
+  down. Its one request is the model, on the trader's click: a read-only GET
+  of one fixed file (`MODEL_URL`, whisper.cpp's repository on Hugging Face,
+  pinned to a commit), nothing sent with it, redirects followed only to
+  Hugging Face's file hosts (`file_host`), and kept (`models/` in the data
+  folder) only if its size and SHA-256 are the ones in the code. Changing the
+  file or the hosts is a security-relevant change.
 - `apps/desktop/src-tauri/src/deep_link.rs` - `pewterdesk://` links
   (`tauri-plugin-deep-link`; on Windows and Linux through single-instance's
   `deep-link` feature), the Chrome extension's "Open in PewterDesk". Any page
@@ -1860,8 +1871,14 @@ shortcut does nothing), speak, and let go: the words are typed where the
 cursor was in this window, through the browser's own editing so Undo takes
 them back (`hooks/useDictation.ts`, `lib/dictation.ts`: a space where words
 would run together, the first letter lowered mid-sentence). Recognized on
-this Mac by `dictation.rs`. Any other key while it's held, Esc, or leaving
-the window throws it away. A pill at the foot of the window
+this Mac by `dictation.rs`, which is told to expect trading words
+(`VOCABULARY`, kept short: a longer list measured worse) and the tickers on screen and
+starred, listens 350 ms past the key's release, and keeps what was said
+before a pause (`Spoken`: on the device, Apple's recognizer starts its text
+over after one). The pill shows once the microphone is open. Any other key
+while it's held, Esc, or leaving the window throws it away. With Whisper on
+(a test, English only; cmake builds it), the words come a few seconds after
+the key is let go, none before, and the next dictation can start meanwhile. A pill at the foot of the window
 (`components/DictationPill.tsx`) shows what it hears as it hears it, or
 why it can't (no text box, permission off, not on the device). Settings ›
 Hotkeys lists it. The main window only; macOS only.

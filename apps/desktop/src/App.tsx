@@ -220,6 +220,7 @@ import { peekSavedIcon } from "./lib/iconCache";
 import { tradeKey } from "./lib/journal";
 import { liveTradingUids, refreshLiveTrading, subscribeLiveTrading } from "./lib/liveTrading";
 import { loadIcon } from "./lib/loadIcon";
+import { coinOf } from "./lib/multiVenue";
 import { startNotesCloud } from "./lib/notesCloud";
 import {
   clearNotes,
@@ -1227,7 +1228,21 @@ export function App() {
   const notes_ = useNotes(ideasCloud.auth.state === "signedIn", ideasCloud.lost);
   const [notesOpen, setNotesOpen] = useState(false);
   // Hold the right Option key, speak, let go: typed where the cursor is.
-  const dictation = useDictation();
+  // It listens for the tickers on screen and starred, which it would mishear.
+  const spokenTickers = useMemo(
+    () => [
+      ...new Set(
+        [
+          selected,
+          ...(markets.status === "live" ? markets.data : []).filter((m) =>
+            watchlist.starred.has(m.id),
+          ),
+        ].flatMap((m) => (m ? [coinOf(m.base).coin] : [])),
+      ),
+    ],
+    [selected, markets, watchlist.starred],
+  );
+  const dictation = useDictation(spokenTickers);
   useIdeaAlerts(ideas);
   // A trading quote once a day while the app runs.
   useTradingQuotes();

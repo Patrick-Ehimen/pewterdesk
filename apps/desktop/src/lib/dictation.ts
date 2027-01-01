@@ -9,6 +9,18 @@ export const DICTATE_CODE = "AltRight";
 /** How long the key is held before listening starts, so a tap does nothing. */
 export const HOLD_MS = 180;
 
+/** Where the choice of Whisper over Apple's recognizer is kept ("on"). */
+export const WHISPER_KEY = "pd.dictation.whisper";
+
+/** Whether dictation is heard by Whisper (`whisper.rs`), read as it starts. */
+export function whisperOn(): boolean {
+  try {
+    return localStorage.getItem(WHISPER_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
 const TEXT_INPUTS = new Set(["text", "search", "email", "url", ""]);
 
 /** An element dictation can type into: a text field, a text area, or editable text. */

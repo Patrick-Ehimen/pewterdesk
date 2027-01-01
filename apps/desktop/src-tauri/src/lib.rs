@@ -50,6 +50,7 @@ mod tray;
 mod updater;
 mod venues;
 mod wallet;
+mod whisper;
 
 /// Control+Option+Space shows or hides the floating window from any app, and
 /// Control+Option+N the floating notes.
@@ -128,6 +129,7 @@ pub fn run() {
         // the plugin's own commands.
         .plugin(tauri_plugin_notification::init())
         .manage(venues)
+        .manage(whisper::WhisperState::default())
         .manage(cloud::CloudState::new().expect("failed to set up the cloud client"))
         .manage(coin_info::CoinInfoState::new().expect("failed to set up the coin info client"))
         .manage(okx_liquidations::OkxState::new().expect("failed to set up the OKX client"))
@@ -516,6 +518,9 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         dictation::dictation_start,
         dictation::dictation_stop,
         dictation::dictation_cancel,
+        whisper::dictation_model,
+        whisper::dictation_model_download,
+        whisper::dictation_model_delete,
         daemon::daemon_state,
         daemon::sync_daemon_alerts,
         daemon::set_always_on,

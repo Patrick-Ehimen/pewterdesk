@@ -90,13 +90,16 @@ tauri-plugin-updater = "2"
 # `notify::install` (the app's name on a dev build's notifications).
 mac-notification-sys = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSString", "NSAttributedString", "NSDictionary", "NSNotification", "NSOperation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSString", "NSAttributedString", "NSDictionary", "NSNotification", "NSOperation"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAttributedString", "NSButton", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow"] }
 # Dictation (`dictation.rs`): the microphone through AVAudioEngine, and
 # Apple's Speech framework, on the device, turning it into text.
 block2 = "0.6"
 objc2-avf-audio = "0.3"
 objc2-speech = "0.3"
+# Dictation by Whisper (`whisper.rs`): whisper.cpp, built with cmake. On the
+# processor only.
+whisper-rs = "0.16"
 
 [dev-dependencies]
 serde_json = "1"

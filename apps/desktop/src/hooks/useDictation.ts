@@ -2,7 +2,7 @@ import { t } from "@pewterdesk/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
-import { DICTATE_CODE, HOLD_MS, isTypable, joinSpoken } from "../lib/dictation";
+import { DICTATE_CODE, HOLD_MS, isTypable, joinSpoken, whisperOn } from "../lib/dictation";
 
 /** Where dictation stands, for the pill on screen. */
 export type Dictation =
@@ -26,7 +26,8 @@ type RustError =
   | { kind: "speechDenied" }
   | { kind: "microphone"; detail: string }
   | { kind: "unavailable" }
-  | { kind: "notOnDevice" };
+  | { kind: "notOnDevice" }
+  | { kind: "noModel" };
 
 function describe(e: unknown): string {
   const err = e as RustError | undefined;
@@ -41,6 +42,8 @@ function describe(e: unknown): string {
       return t("dictation.err.unavailable");
     case "notOnDevice":
       return t("dictation.err.notOnDevice");
+    case "noModel":
+      return t("dictation.err.noModel");
     default:
       return typeof e === "string" ? e : t("dictation.err.unknown");
   }
@@ -86,11 +89,16 @@ function typeInto(el: HTMLElement, spoken: string) {
  * Hold the right Option key (a moment, so a tap or an Option shortcut does
  * nothing), speak, and let go: the words are typed where the cursor was in
  * the app, recognized on this Mac (`dictation.rs`). Any other key while it's
- * held, Esc, or leaving the window throws it away. Only in this window.
+ * held, Esc, or leaving the window throws it away. Only in this window. Once
+ * let go, the next can be started while the last is still being heard.
+ * `words` are the tickers to listen for: the trader's own markets.
  */
-export function useDictation(enabled = true): Dictation {
+export function useDictation(words: readonly string[] = [], enabled = true): Dictation {
   const [now, setNow] = useState<Dictation>({ state: "idle" });
-  const target = useRef<HTMLElement>(undefined);
+  const wordsRef = useRef(words);
+  wordsRef.current = words;
+  /** Where each dictation still to be typed goes, by its session. */
+  const targets = useRef(new Map<number, HTMLElement>());
   const session = useRef<number>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -111,31 +119,40 @@ export function useDictation(enabled = true): Dictation {
       held.current = false;
       if (live.current) {
         live.current = false;
+        if (session.current !== undefined) targets.current.delete(session.current);
         session.current = undefined;
         void invoke("dictation_cancel");
         setNow({ state: "idle" });
       }
     };
+    // Leaving the window while speaking; once let go, the words still come.
+    const left = () => held.current && drop();
     const begin = async () => {
       const el = document.activeElement;
       if (!isTypable(el)) {
         note(t("dictation.noTarget"));
         return;
       }
-      target.current = el;
       live.current = true;
-      setNow({ state: "listening", heard: "" });
+      session.current = undefined;
       try {
-        const id = await invoke<number>("dictation_start");
+        const id = await invoke<number>("dictation_start", {
+          words: wordsRef.current,
+          whisper: whisperOn(),
+        });
         // Let go (or thrown away) before the microphone was even open.
         if (!live.current) {
           void invoke("dictation_cancel");
           return;
         }
         session.current = id;
+        targets.current.set(id, el);
         if (!held.current) {
           void invoke("dictation_stop");
           setNow({ state: "finishing", heard: "" });
+        } else {
+          // Only now is the microphone open: said sooner, words would be lost.
+          setNow({ state: "listening", heard: "" });
         }
       } catch (e) {
         live.current = false;
@@ -151,8 +168,9 @@ export function useDictation(enabled = true): Dictation {
         timer.current = setTimeout(() => held.current && void begin(), HOLD_MS);
         return;
       }
-      // Anything else while it's held: an Option shortcut, not dictation.
-      if (held.current || live.current) {
+      // Anything else while it's held: an Option shortcut, not dictation. Once
+      // let go, typing on doesn't lose what was said; only Esc does.
+      if (held.current || (live.current && e.key === "Escape")) {
         if (e.key === "Escape") e.preventDefault();
         drop();
       }
@@ -170,20 +188,27 @@ export function useDictation(enabled = true): Dictation {
     let unlisten: (() => void) | undefined;
     let gone = false;
     listen<Heard>("dictation", ({ payload }) => {
-      if (payload.session !== session.current) return;
+      const el = targets.current.get(payload.session);
+      if (!el) return;
+      // An earlier one, done while the next is being said: typed, and the pill left alone.
+      const current = payload.session === session.current;
       if (!payload.done) {
+        if (!current) return;
         setNow((d) =>
           d.state === "listening" || d.state === "finishing" ? { ...d, heard: payload.text } : d,
         );
         return;
       }
-      live.current = false;
-      session.current = undefined;
-      const el = target.current;
-      target.current = undefined;
-      if (payload.text.trim() && el?.isConnected) {
+      targets.current.delete(payload.session);
+      if (current) {
+        live.current = false;
+        session.current = undefined;
+      }
+      if (payload.text.trim() && el.isConnected) {
         typeInto(el, payload.text);
-        setNow({ state: "idle" });
+        if (current) setNow({ state: "idle" });
+      } else if (!current) {
+        return;
       } else if (payload.silent) {
         note(t("dictation.err.silent"), true);
       } else if (payload.error && !payload.text.trim()) {
@@ -198,13 +223,13 @@ export function useDictation(enabled = true): Dictation {
 
     window.addEventListener("keydown", onDown, true);
     window.addEventListener("keyup", onUp, true);
-    window.addEventListener("blur", drop);
+    window.addEventListener("blur", left);
     return () => {
       gone = true;
       unlisten?.();
       window.removeEventListener("keydown", onDown, true);
       window.removeEventListener("keyup", onUp, true);
-      window.removeEventListener("blur", drop);
+      window.removeEventListener("blur", left);
       clearTimeout(noteTimer.current);
       drop();
     };

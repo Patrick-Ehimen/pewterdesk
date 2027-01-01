@@ -27,6 +27,7 @@ const BUILT = {
   "flow.bookOn": "2026-12-27",
   "levels.keyOn": "2026-12-27",
   "backtest.delta": "2026-12-27",
+  "dictation.whisper": "2027-01-01",
 } as const;
 
 export type NewFeature = keyof typeof BUILT;

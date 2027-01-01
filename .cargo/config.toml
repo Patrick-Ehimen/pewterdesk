@@ -2,3 +2,6 @@
 # `cargo test` writes the ts-rs bindings for pewterdesk-core here, so the
 # TypeScript side consumes the Rust domain types rather than a copy of them.
 TS_RS_EXPORT_DIR = { value = "packages/core/src/generated", relative = true }
+# whisper.cpp (dictation) for any Mac, not only the one it's built on: a
+# release is built on another. Its usual instructions (AVX2 on Intel) stay on.
+GGML_NATIVE = "OFF"

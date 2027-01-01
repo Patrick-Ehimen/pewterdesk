@@ -18,6 +18,20 @@ export const dictationEn = {
     "Speech recognition isn't available for this Mac's language right now.",
   "dictation.err.notOnDevice":
     "This Mac can't recognize speech on the device in its language, and dictation never sends audio off it.",
+  "dictation.err.noModel":
+    "Whisper is on, but its model isn't on this Mac. Download it in Settings › Advanced, or turn Whisper off there.",
+  "dictation.whisper.title": "Dictate with Whisper (test)",
+  "dictation.whisper.help":
+    "Hears trading words far better than macOS does, and runs on this Mac: your voice never leaves it. English only. The words come a few seconds after you let go. Needs one {size} MB download, from Hugging Face.",
+  "dictation.whisper.getting": "Downloading… {percent}%",
+  "dictation.whisper.cancel": "Cancel",
+  "dictation.whisper.delete": "Delete the model",
+  "dictation.whisper.err.network":
+    "The download didn't finish. Check your connection and try again.",
+  "dictation.whisper.err.disk": "The model couldn't be saved or deleted on this Mac.",
+  "dictation.whisper.err.mismatch":
+    "What was downloaded isn't the model expected, so it was thrown away. Try again.",
+  "dictation.whisper.err.busy": "It's already downloading.",
   "dictation.err.heard": "Dictation stopped: {error}",
   "dictation.err.silent":
     "The microphone sent only silence. Allow PewterDesk in System Settings › Privacy & Security › Microphone, or pick another input in Sound settings.",

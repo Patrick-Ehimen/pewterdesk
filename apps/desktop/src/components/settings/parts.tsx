@@ -22,7 +22,7 @@ export function SettingRow({
   help,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   help?: string;
   children?: ReactNode;
 }) {
