@@ -64,12 +64,28 @@ describe("note blocks", () => {
     expect(serializeBlocks(blocks)).toBe(text);
   });
 
-  it("numbers a list from 1, through nested items, and again after a break", () => {
+  it("numbers a list from its first number, through nested items, and again after a break", () => {
     expect(roundTrip("3. a\n7. b\n  - x\n9. c\npara\n5. d")).toBe(
-      "1. a\n2. b\n  - x\n3. c\npara\n1. d",
+      "3. a\n4. b\n  - x\n5. c\npara\n5. d",
     );
     const blocks = parseBlocks("1. a\n  1. b\n2. c");
     expect([...numbering(blocks).values()]).toEqual([1, 1, 2]);
+  });
+
+  it("counts on past a picture, code or a callout under an item", () => {
+    const nums = (text: string) => [...numbering(parseBlocks(text)).values()];
+    expect(nums(`1. a\n![](img:${ID})\n1. b`)).toEqual([1, 2]);
+    expect(nums("1. a\n```\nx\n```\n2. b\n> [!tip] c\n3. d")).toEqual([1, 2, 3]);
+    expect(nums("1. a\ntext\n1. b")).toEqual([1, 1]);
+  });
+
+  it("keeps the number a list was started at", () => {
+    const text = "1. a\nwords\n2. b\n3. c";
+    expect(roundTrip(text)).toBe(text);
+    expect(shortcutAt("2. ")).toMatchObject({ kind: "number", length: 3, start: 2 });
+    // Items left after the first is deleted count from 1 again.
+    const [, ...rest] = parseBlocks("1. a\n2. b\n3. c");
+    expect(serializeBlocks(rest)).toBe("1. b\n2. c");
   });
 
   it("reads the old editor's notes: 1) and * marks", () => {

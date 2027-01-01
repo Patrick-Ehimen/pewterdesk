@@ -33,6 +33,8 @@ export interface Block {
   /** Nesting, for lists and to-dos: 0 to `MAX_INDENT`. */
   indent: number;
   checked?: boolean;
+  /** The number a numbered list starts at, when typed as other than 1; only its first block's counts. */
+  start?: number;
   callout?: CalloutKind;
   /** A code block's language, as typed after the fence. */
   lang?: string;
@@ -58,6 +60,16 @@ export const hasText = (b: Pick<Block, "kind">): boolean =>
   b.kind !== "divider" && b.kind !== "image";
 export const isList = (b: Pick<Block, "kind">): boolean =>
   b.kind === "bullet" || b.kind === "number" || b.kind === "check";
+
+/** What can sit between two items of a numbered list without ending it: what an item shows. */
+const sitsInList = (b: Pick<Block, "kind">): boolean =>
+  b.kind === "image" || b.kind === "code" || b.kind === "callout";
+
+/** A typed list number as a `start`; 1 is what a list has anyway. */
+const startOf = (digits: string): { start?: number } => {
+  const n = Number(digits);
+  return n > 1 && n <= 9999 ? { start: n } : {};
+};
 
 const IMAGE = /^!\[([^\]|]*)(?:\|(\d{2,4}))?\]\(img:([0-9a-f-]{36})\)\s*$/i;
 const CALLOUT = /^>\s?\[!(note|tip|warning|important|info|caution|danger)\]\s?(.*)$/i;
@@ -126,9 +138,11 @@ export function parseBlocks(text: string): Block[] {
       out.push(block("bullet", m[2] ?? "", { indent: indentOf(m[1] ?? "") }));
       continue;
     }
-    m = /^(\s*)\d+[.)]\s(.*)$/.exec(line);
+    m = /^(\s*)(\d+)[.)]\s(.*)$/.exec(line);
     if (m) {
-      out.push(block("number", m[2] ?? "", { indent: indentOf(m[1] ?? "") }));
+      out.push(
+        block("number", m[3] ?? "", { indent: indentOf(m[1] ?? ""), ...startOf(m[2] ?? "") }),
+      );
       continue;
     }
     m = /^\s*>\s(.*)$/.exec(line);
@@ -138,31 +152,47 @@ export function parseBlocks(text: string): Block[] {
     }
     out.push(block("p", line));
   }
+  // A number further down its list counts on by itself: kept as a start, it
+  // would stick once the items above it are deleted.
+  walkNumbers(out, (b, _, first) => {
+    if (!first) delete b.start;
+  });
   return out.length ? out : [block("p")];
 }
 
-/**
- * Each numbered block's number: 1 at the start of a run, counting up through
- * the numbered blocks at the same depth (deeper ones between don't break it).
- */
-export function numbering(blocks: readonly Block[]): Map<string, number> {
-  const out = new Map<string, number>();
+/** Goes through the numbered blocks with each one's number, and whether it starts its list. */
+function walkNumbers(
+  blocks: readonly Block[],
+  visit: (b: Block, n: number, first: boolean) => void,
+) {
   // The count so far at each depth; anything shallower or not a list resets deeper ones.
   const counts: number[] = [];
   for (const b of blocks) {
+    if (sitsInList(b)) continue;
     if (!isList(b)) {
       counts.length = 0;
       continue;
     }
     counts.length = b.indent + 1;
     if (b.kind === "number") {
-      const n = (counts[b.indent] ?? 0) + 1;
+      const before = counts[b.indent];
+      const n = before ? before + 1 : (b.start ?? 1);
       counts[b.indent] = n;
-      out.set(b.id, n);
+      visit(b, n, !before);
     } else {
       counts[b.indent] = 0;
     }
   }
+}
+
+/**
+ * Each numbered block's number: 1 (or the number typed) at the start of a
+ * run, counting up through the numbered blocks at the same depth. Deeper ones
+ * between don't break it, nor do the pictures, code and callouts under an item.
+ */
+export function numbering(blocks: readonly Block[]): Map<string, number> {
+  const out = new Map<string, number>();
+  walkNumbers(blocks, (b, n) => out.set(b.id, n));
   return out;
 }
 
@@ -231,6 +261,8 @@ export interface Shortcut {
   /** How many characters of the text the mark took. */
   length: number;
   checked?: boolean;
+  /** The number typed, when a list is to start at other than 1. */
+  start?: number;
 }
 
 /**
@@ -245,7 +277,7 @@ export function shortcutAt(text: string): Shortcut | undefined {
     [/^[-*]\s\[([ xX])\]\s/, "check"],
     [/^\[([ xX]?)\]\s/, "check"],
     [/^[-*+]\s/, "bullet"],
-    [/^\d+[.)]\s/, "number"],
+    [/^(\d+)[.)]\s/, "number"],
     [/^>\s/, "quote"],
     [/^```$/, "code"],
     [/^(---|\*\*\*)$/, "divider"],
@@ -254,7 +286,12 @@ export function shortcutAt(text: string): Shortcut | undefined {
     const m = re.exec(text);
     if (m) {
       const checked = kind === "check" ? /[xX]/.test(m[1] ?? "") : undefined;
-      return { kind, length: m[0].length, ...(checked ? { checked } : {}) };
+      return {
+        kind,
+        length: m[0].length,
+        ...(checked ? { checked } : {}),
+        ...(kind === "number" ? startOf(m[1] ?? "") : {}),
+      };
     }
   }
   return undefined;

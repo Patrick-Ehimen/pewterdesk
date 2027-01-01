@@ -1882,7 +1882,9 @@ highlights (`[words]{.blue}`, `[words]{.bg-yellow}`: pewter, brass and the tag
 palette's hues, never green or red; `setColor`, from the format bar's colour
 button or a block's menu), links (`[text](url)` and
 bare addresses) and `[[Note]]` links to another note. "/" opens the block
-menu, Markdown typed at a line's start makes its block, a selection gets a
+menu, Markdown typed at a line's start makes its block (a numbered list counts on
+past a picture, code or a callout under an item, and starts at the number
+typed), a selection gets a
 format bar (⌘B, ⌘I, ⇧⌘X, ⌘E, ⇧⌘H, ⌘K for a link - the palette's ⌘K is
 stopped there), and each block has a handle to drag it or turn it into
 another kind; Undo is the note's own. The note is still kept as Markdown

@@ -493,8 +493,10 @@ export function NoteEditor({
     if (at === -1) at = list.length - 1;
     const pics = imgs.map((img) => block("image", "", { image: { id: img.id.toLowerCase() } }));
     const target = list[at];
-    // An empty line (not the title) gives its place to the pictures.
-    const takeOver = target && at > 0 && target.kind === "p" && target.text === "";
+    // An empty line (not the title), or an empty list item, gives its place to
+    // the pictures: left above them, a "2." would make the next one typed a 3.
+    const takeOver =
+      target && at > 0 && (target.kind === "p" || isList(target)) && target.text === "";
     const before = list.slice(0, takeOver ? at : at + 1);
     let after = list.slice(at + 1);
     const tail = after[0];
@@ -567,6 +569,7 @@ export function NoteEditor({
       text: textNow,
       indent: isList({ kind: choice.kind }) ? b.indent : 0,
       checked: choice.kind === "check" ? (b.checked ?? false) : undefined,
+      start: undefined,
       callout: choice.kind === "callout" ? choice.callout : undefined,
       lang: choice.kind === "code" ? b.lang : undefined,
     };
@@ -602,6 +605,7 @@ export function NoteEditor({
               kind: sc.kind,
               text: rest,
               checked: sc.kind === "check" ? (sc.checked ?? false) : undefined,
+              start: sc.start,
             }),
             "struct",
             { id: b.id, from: 0 },
