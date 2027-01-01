@@ -1229,7 +1229,7 @@ export function App() {
   // Hold the right Option key, speak, let go: typed where the cursor is.
   const dictation = useDictation();
   useIdeaAlerts(ideas);
-  // A trading quote at least every 6 hours while the app runs.
+  // A trading quote once a day while the app runs.
   useTradingQuotes();
   const ideasHere = useMemo(
     () =>

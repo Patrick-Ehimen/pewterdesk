@@ -44,9 +44,9 @@ export function showTradingQuote(always = false): boolean {
 }
 
 /**
- * A trading quote as a notification at least every 6 hours while the app
- * runs: when it opens, if 6 hours have gone since the last (a moment after
- * the start), and every 6 hours after. A toast in the app, a desktop
+ * A trading quote as a notification once a day while the app runs: a moment
+ * after it opens, if none has shown that day, or as a new day starts (this
+ * machine's clock). A toast in the app, a desktop
  * notification while it's in the background, as Settings > Notifications
  * says for quotes. Nothing with the app quit. When the last one showed is
  * kept on this machine, so a restart doesn't bring another.

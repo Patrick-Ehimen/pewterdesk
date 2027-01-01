@@ -1984,9 +1984,9 @@ traders, scans & watches, ideas, trading quotes, liquidation risk) has its own s
 in Settings from `SOUNDS` in `lib/sound.ts` (made on the spot, no files),
 with a volume for all of them (`pd.sound.volume`); a refusal, a cancel or a
 save keeps its own sound whatever its kind's is (`soundFor`). Trading quotes (`quote`; `lib/tradingQuotes.ts`, `hooks/useTradingQuotes.ts`,
-words in `locales/quotes/en.ts`) show one at least every 6 hours while the
-app runs - on opening if 6 hours have gone since the last (`pd.quotes`), then
-every 6 hours - from a built-in set and the trader's own `> ` lines in their
+words in `locales/quotes/en.ts`) show one a day while the
+app runs - on opening if none has shown that day (`pd.quotes`), or as a new
+day starts, by the machine's clock - from a built-in set and the trader's own `> ` lines in their
 notes; never with the app quit. Sound off to start. Settings ›
 Notifications lists them all (`settings/QuotesDialog.tsx`): built-in ones
 can be hidden (`hidden` in `pd.quotes`), and one sent at once. An alert set to show in the menu bar takes the tray

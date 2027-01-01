@@ -1,14 +1,12 @@
 /**
- * Trading quotes, shown as a notification (`quote`) at least every 6 hours
- * while the app runs: a built-in set, plus the trader's own - every line of
+ * Trading quotes, shown as a notification (`quote`) once a day while the
+ * app runs: a built-in set, plus the trader's own - every line of
  * their notes written as a quote ("> Cut losses, let winners run"). Nothing
  * runs with the app quit. Plain logic, no React.
  */
 
 import { parseBlocks } from "./noteBlocks";
 
-/** How long between two quotes. */
-export const QUOTE_EVERY_MS = 6 * 60 * 60 * 1000;
 /** After the app opens, a moment before a due quote shows, so it isn't lost in the start. */
 export const QUOTE_START_DELAY_MS = 60 * 1000;
 /** Quotes shown lately, not picked again while another is left. */
@@ -131,9 +129,9 @@ export function withHidden(state: QuoteState, id: QuoteId, hide: boolean): Quote
   return { ...state, hidden: hide ? [...rest, id] : rest };
 }
 
-/** Whether a quote is due: none yet, or the last one 6 hours or more ago. */
+/** Whether a quote is due: none yet today, by this machine's clock. */
 export const quoteDue = (state: QuoteState, now: number): boolean =>
-  state.last <= 0 || state.last > now || now - state.last >= QUOTE_EVERY_MS;
+  state.last <= 0 || new Date(state.last).toDateString() !== new Date(now).toDateString();
 
 /** The state after `shown` showed at `now`. */
 export function afterShown(state: QuoteState, shown: Quote, now: number): QuoteState {

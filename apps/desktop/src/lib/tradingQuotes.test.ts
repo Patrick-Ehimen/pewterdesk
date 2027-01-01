@@ -4,7 +4,6 @@ import {
   loadQuoteState,
   ownQuotes,
   pickQuote,
-  QUOTE_EVERY_MS,
   QUOTES,
   type Quote,
   quoteDue,
@@ -79,16 +78,19 @@ describe("pickQuote", () => {
 });
 
 describe("when a quote is due", () => {
-  const now = 1_800_000_000_000;
+  // By this machine's clock, whatever its time zone.
+  const at = (day: number, hour: number, minute = 0) =>
+    new Date(2027, 0, day, hour, minute).getTime();
+  const last = (time: number) => ({ last: time, recent: [], hidden: [] });
 
-  it("is due at first, and 6 hours after the last", () => {
-    expect(quoteDue({ last: 0, recent: [], hidden: [] }, now)).toBe(true);
-    expect(quoteDue({ last: now - QUOTE_EVERY_MS + 1, recent: [], hidden: [] }, now)).toBe(false);
-    expect(quoteDue({ last: now - QUOTE_EVERY_MS, recent: [], hidden: [] }, now)).toBe(true);
+  it("is due at first, then once each day", () => {
+    expect(quoteDue(last(0), at(5, 9))).toBe(true);
+    expect(quoteDue(last(at(5, 0, 1)), at(5, 23, 59))).toBe(false);
+    expect(quoteDue(last(at(5, 23)), at(6, 8))).toBe(true);
   });
 
-  it("is due when the last is in the future (the clock went back)", () => {
-    expect(quoteDue({ last: now + 60_000, recent: [], hidden: [] }, now)).toBe(true);
+  it("is due when the last is on a later day (the clock went back)", () => {
+    expect(quoteDue(last(at(6, 9)), at(5, 9))).toBe(true);
   });
 
   it("remembers what showed, newest first, and round-trips through storage", () => {

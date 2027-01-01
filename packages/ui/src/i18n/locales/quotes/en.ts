@@ -6,7 +6,7 @@
 export const quotesEn = {
   "notes.type.quote": "Trading quotes",
   "settings.notifyDesc.quote":
-    "A trading quote, at least every 6 hours while the app runs. Add your own as a line starting with > in your notes",
+    "A trading quote, once a day while the app runs. Add your own as a line starting with > in your notes",
   "quotes.yours": "From your notes",
   "quotes.setting": "Trading quotes",
   "quotes.settingHelp":
@@ -16,7 +16,7 @@ export const quotesEn = {
   "quotes.inRotation": "{n} in rotation",
   "quotes.close": "Close",
   "quotes.intro":
-    "One shows at least every 6 hours while PewterDesk runs. Add your own in Notes: write a line starting with > (end it with — Name to say who said it).",
+    "One shows once a day while PewterDesk runs. Add your own in Notes: write a line starting with > (end it with — Name to say who said it).",
   "quotes.builtin": "Built in ({n})",
   "quotes.own": "From your notes ({n})",
   "quotes.ownEmpty":
