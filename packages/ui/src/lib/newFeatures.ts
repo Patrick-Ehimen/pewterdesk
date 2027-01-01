@@ -27,6 +27,8 @@ const BUILT = {
   "flow.bookOn": "2026-12-27",
   "levels.keyOn": "2026-12-27",
   "backtest.delta": "2026-12-27",
+  "markets.fullTabs": "2027-01-01",
+  "chart.fonts": "2027-01-01",
   "dictation.whisper": "2027-01-01",
 } as const;
 

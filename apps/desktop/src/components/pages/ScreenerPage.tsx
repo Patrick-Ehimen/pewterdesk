@@ -464,7 +464,7 @@ export function ScreenerPage({ venue: onScreen, venues, onTrade }: ScreenerPageP
                 : t(filling ? "screens.waiting" : "screens.none")}
             </EmptyState>
           ) : (
-            <div className="screener-scroll">
+            <div className="screener-rows">
               <table className="screener-table">
                 <thead>
                   <tr>

@@ -1,6 +1,13 @@
 /* Shared component styles. Colors come only from the --pd-* tokens; see
    .claude/brand/BRAND.md for which token means what. */
 @import "../../../../.claude/brand/pewterdesk-tokens.css";
+/* The drawing tools' own typefaces (components/trading/chartFonts.ts) */
+@import "@fontsource/space-grotesk/400.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/playfair-display/400.css";
+@import "@fontsource/playfair-display/700.css";
+@import "@fontsource/caveat/400.css";
+@import "@fontsource/caveat/700.css";
 
 :root {
   --pd-font-sans: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -129,6 +136,21 @@ input {
 }
 .pd-tabs[data-variant="sub"] .pd-tab[aria-selected="true"] {
   border-bottom-width: 1px;
+}
+/* Inside a toolbar, which has the height and the border of its own */
+.pd-tabs[data-variant="inline"] {
+  align-self: stretch;
+  min-height: 0;
+  margin: -2px 0;
+  padding: 0;
+  border-bottom: 0;
+}
+.pd-tabs[data-variant="inline"] .pd-tab {
+  padding: 0 10px;
+  font-size: 13px;
+}
+.pd-chart-toolbar[data-fit="tight"] .pd-tabs[data-variant="inline"] .pd-tab {
+  padding: 0 6px;
 }
 .pd-tabs-aside {
   color: var(--pd-pewter);
@@ -4817,6 +4839,32 @@ fieldset.pd-alerts-chips {
   place-items: center;
   width: 14px;
   color: var(--pd-brass-text);
+}
+.pd-select-option[hidden] {
+  display: none;
+}
+.pd-select-option[aria-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The list a native select opens instead of the system's (selectMenus.ts) */
+.pd-select-menu,
+.pd-date-pop {
+  position: fixed;
+  z-index: 2000;
+  min-width: 0;
+}
+.pd-select-menu {
+  color: var(--pd-text);
+  font-size: 13px;
+}
+.oac-widget .oac-dialog select[aria-expanded="true"],
+.oac-widget select[aria-expanded="true"] {
+  border-color: var(--pd-brass);
+}
+/* A time is typed: no system clock to pick it from */
+input[type="time"]::-webkit-calendar-picker-indicator {
+  display: none;
 }
 /* A from-to range of days: one field, a month's calendar under it */
 .pd-dates-trigger {

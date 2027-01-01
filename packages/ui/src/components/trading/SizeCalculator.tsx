@@ -1,5 +1,5 @@
 import type { Market } from "@pewterdesk/core";
-import { type ReactNode, useEffect, useId } from "react";
+import { type ReactNode, useId } from "react";
 import { LuCalculator, LuChevronDown } from "react-icons/lu";
 import { type MessageKey, t } from "../../i18n";
 import { liquidationPrice, maxOpen, targetPrice, tradePnl } from "../../lib/calculator";
@@ -41,23 +41,7 @@ function Line({ label, hint, children }: { label: string; hint?: string; childre
   );
 }
 
-/**
- * The order ticket's calculator, folded away until opened, after the one
- * on most exchanges: pick a tab, long or short and a leverage, and it works
- * out the PnL of a trade, the price for a target ROI, the liquidation
- * price, or the most a balance can open (which "Use this size" copies into
- * the ticket). Entry is the mid unless typed.
- */
-export function SizeCalculator({
-  market,
-  mid,
-  takerFee,
-  side: ticketSide,
-  leverage: ticketLeverage,
-  available,
-  onUse,
-  folded = true,
-}: {
+interface SizeCalculatorProps {
   market?: Market;
   /** The book's mid, the entry when none is typed. */
   mid: number;
@@ -72,39 +56,48 @@ export function SizeCalculator({
   onUse?: (size: string) => void;
   /** Folded away behind its title until opened (in the ticket); otherwise always open. */
   folded?: boolean;
-}) {
-  // What's typed is kept for the session (`useKept`): switching pages and
-  // back leaves it as it was, until a reload. Folded or not is kept per kind.
+}
+
+/**
+ * The order ticket's calculator, folded away until opened, after the one
+ * on most exchanges: pick a tab, long or short and a leverage, and it works
+ * out the PnL of a trade, the price for a target ROI, the liquidation
+ * price, or the most a balance can open (which "Use this size" copies into
+ * the ticket). Entry is the mid unless typed.
+ */
+export function SizeCalculator(props: SizeCalculatorProps) {
+  // Prices and sizes belong to one market: each has its own, there again on coming back.
+  const key = props.market ? `${props.market.venue}:${props.market.id}` : "";
+  return <Calculator key={key} marketKey={key} {...props} />;
+}
+
+function Calculator({
+  marketKey,
+  market,
+  mid,
+  takerFee,
+  side: ticketSide,
+  leverage: ticketLeverage,
+  available,
+  onUse,
+  folded = true,
+}: SizeCalculatorProps & { marketKey: string }) {
+  // What's typed is kept for the session (`useKept`): switching tabs, pages
+  // or markets, or folding it, and coming back leaves it as it was, until a
+  // reload. Folded or not is kept per kind.
   const [open, setOpen] = useKept(`calc.open.${folded}`, !folded);
   const [tab, setTab] = useKept<CalcTab>("calc.tab", "pnl");
-  const [side, setSide] = useKept<TicketSide>("calc.side", ticketSide);
-  const [leverage, setLeverage] = useKept("calc.leverage", String(ticketLeverage));
-  const [entry, setEntry] = useKept("calc.entry", "");
-  const [exit, setExit] = useKept("calc.exit", "");
-  const [size, setSize] = useKept("calc.size", "");
+  // The ticket's side and leverage, until the calculator is given its own.
+  const [ownSide, setSide] = useKept<TicketSide | undefined>("calc.side", undefined);
+  const [ownLeverage, setLeverage] = useKept<string | undefined>("calc.leverage", undefined);
+  const side = ownSide ?? ticketSide;
+  const leverage = ownLeverage ?? String(ticketLeverage);
+  const [entry, setEntry] = useKept(`calc.entry:${marketKey}`, "");
+  const [exit, setExit] = useKept(`calc.exit:${marketKey}`, "");
+  const [size, setSize] = useKept(`calc.size:${marketKey}`, "");
   const [roi, setRoi] = useKept("calc.roi", "");
   const [balance, setBalance] = useKept("calc.balance", "");
-  // The market its prices and sizes were typed for.
-  const [typedFor, setTypedFor] = useKept<string | undefined>("calc.market", undefined);
   const bodyId = useId();
-
-  // Opening it starts from the ticket's side and leverage; coming back to
-  // it open keeps what it had.
-  const toggle = () => {
-    if (!open) {
-      setSide(ticketSide);
-      setLeverage(String(ticketLeverage));
-    }
-    setOpen(!open);
-  };
-  // Prices and sizes belong to one market; the same one, come back to, keeps them.
-  const marketKey = market ? `${market.venue}:${market.id}` : undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: resets on the market only
-  useEffect(() => {
-    if (marketKey === undefined || marketKey === typedFor) return;
-    if (typedFor !== undefined) for (const reset of [setEntry, setExit, setSize]) reset("");
-    setTypedFor(marketKey);
-  }, [marketKey]);
 
   const quote = market?.quote ?? "USDC";
   const base = market?.base ?? "";
@@ -149,7 +142,7 @@ export function SizeCalculator({
           className="pd-calc-toggle"
           aria-expanded={open}
           aria-controls={bodyId}
-          onClick={toggle}
+          onClick={() => setOpen(!open)}
         >
           <span className="pd-calc-title">
             <LuCalculator size={14} aria-hidden />

@@ -11,8 +11,11 @@ interface TabsProps<Id extends string> {
   onChange: (id: Id) => void;
   /** Rendered at the right end of the tab strip. */
   aside?: ReactNode;
-  /** `sub`: a smaller strip for choices within a tab, under the main one. */
-  variant?: "main" | "sub";
+  /**
+   * `sub`: a smaller strip for choices within a tab, under the main one.
+   * `inline`: the strip alone, to sit inside a toolbar.
+   */
+  variant?: "main" | "sub" | "inline";
   /** Names the strip for screen readers; needed when a panel has two. */
   label?: string;
 }

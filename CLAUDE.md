@@ -945,7 +945,9 @@ wallet dialog, for the venue on screen; the connected main address is kept
 in `lib/account.ts`); the ticket places orders once live trading is turned on
 for the account, in the same dialog. The Markets panel is tabbed:
 chart, depth, screener and watchlist; the chart tab has the price chart
-(Standard) and the funding history. The watchlist tab (after the Watchlist
+(Standard) and the funding history. Filling the workspace, the price chart's
+toolbar holds the tabs (`lead` on `OpenAlgoChart`), and the full view leaves
+Overview out. The watchlist tab (after the Watchlist
 mockup in `design/`; `components/watchlist/`, `lib/watchlists.ts`) shows a
 list's markets as cards (price, the day's line and range, funding, OI,
 volume, your position, the nearest price alert) between the lists (the
@@ -983,7 +985,7 @@ timeframe ticks (`lib/drawingFrames.ts`: the library's one unbroken range, and t
 in it kept on the drawing's `props`, left out by `frameFilter.ts`, which wraps every tool)
 and an alert, which opens the alerts dialog on the drawing's
 readings (`drawingPrice`, `AlertPreset`; a plain price alert fixed when it's set,
-not on a converted chart, nor on Multi-chart). Line tools paint their words along the line (`lineText.ts`, wrapping the library's tools), with the rectangle's text settings (all but inside / outside): left, center or right along the line, and above it, below it, or on it, where the line breaks for them. The fixed range volume profile (`rangeProfile.ts`, wrapping the library's tool) draws up and down volume side by side in two colours of the trader's, one line at the point of control, paler rows outside the value area and a background over the range, from `lib/volumeProfile.ts`. The rail's Fibonacci menu has a Price action section of our own (`priceActionTools.ts`, the arithmetic in `lib/priceAction.ts`): a Fair Value Gap, an Order Block and Liquidity, each placed on a candle and snapped to what the candles show (the three-candle gap, the candle's range, its high or low), marked once price fills, breaks or sweeps it; they draw only. Its menus have a search, counted sections and a card on what each tool does (`toolMenu.ts`). A drawing's dialog changes it as you go, so it gets a Cancel of ours, which puts back what the drawing held on opening (`ChartColors.tsx`, `lib/drawingRevert.ts`). Double-click
+not on a converted chart, nor on Multi-chart). Line tools paint their words along the line (`lineText.ts`, wrapping the library's tools), with the rectangle's text settings (all but inside / outside): left, center or right along the line, and above it, below it, or on it, where the line breaks for them. The fixed range volume profile (`rangeProfile.ts`, wrapping the library's tool) draws up and down volume side by side in two colours of the trader's, one line at the point of control, paler rows outside the value area and a background over the range, from `lib/volumeProfile.ts`. The rail's Fibonacci menu has a Price action section of our own (`priceActionTools.ts`, the arithmetic in `lib/priceAction.ts`): a Fair Value Gap, an Order Block and Liquidity, each placed on a candle and snapped to what the candles show (the three-candle gap, the candle's range, its high or low), marked once price fills, breaks or sweeps it; they draw only. The library's dialogs are built with native `<select>`s; each opens the app's own list instead (`selectMenus.ts` in `components/common`, installed once for the window: the `<select>` keeps the value and gets the events a native pick sends), so no dropdown in the app is the system's. A native date field opens our calendar the same way (`dateMenus.tsx`). The tools' Font setting has three typefaces of the app's own beside Sans, Serif and Mono (`chartFonts.ts`: Space Grotesk, Playfair Display, Caveat), bundled from `@fontsource` and added to the library's one list. Its menus have a search, counted sections and a card on what each tool does (`toolMenu.ts`). A drawing's dialog changes it as you go, so it gets a Cancel of ours, which puts back what the drawing held on opening (`ChartColors.tsx`, `lib/drawingRevert.ts`). Double-click
 a starred tool to keep it armed; right-click to take it off the bar. Drawing tools have keys while the pointer is on a chart
 (`chartShortcuts.ts`): the library's five (Alt+T, H, J, V, C) and more given
 the same way (a tool's `shortcut`, so the widget binds them and its "?"
@@ -1122,8 +1124,7 @@ scrolled to - panels can't be dragged by touch), and an untouched Default
 its height: its panel title hides outside editing, Standard / Funding is one
 button among its tools, and openalgo-charts' phone controls (a Draw row, no
 rail), which it would turn on for a short chart, stay off (`mobile: "never"`).
-A touch screen's Screener keeps most of a screen's height for its table,
-the page scrolling to it. Below 960px wide (a tablet held upright)
+Below 960px wide (a tablet held upright)
 the workspace shows `narrowLayout` (`lib/workspace.ts`): the layout stacked
 to fit, never saved, with editing off; the header takes two rows (tabs and
 actions, then the venues and the market), and News puts its sources under
@@ -1341,8 +1342,9 @@ averages' own (`techBreakdown`, `countVotes`), and the RSS headlines that name i
 It reads only; its Trade button opens the Trade page. All of it is arithmetic over each market's
 summary and its last week of hourly candles (`useMarketHistories`, as Maps
 reads them); no new source. A row opens the market on the Trade page, its
-star stars it, and what passes can be saved as a watchlist. It places
-nothing.
+star stars it, and what passes can be saved as a watchlist. The page is what
+scrolls, the cards moving up and the table's headings staying at its top; the
+table has no scroll of its own. It places nothing.
 
 The Screener and Multi-chart pages, once opened, stay mounted for the rest
 of the session while another page is on screen (`components/KeepAlive.tsx`,

@@ -4075,13 +4075,33 @@ button.coin-chip:hover {
   }
 }
 
-/* The Screener page: a screen's filters and columns over its table */
+/* The Screener page: a screen's filters and columns over its table. The page
+   is what scrolls, so the cards move up and the table gets the whole height.
+   With more columns than fit, it scrolls sideways too, and only the table
+   moves: the rest is as wide as the page (`cqi`) and stays put. */
 .page.screener {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(100%, max-content);
+  grid-template-rows: repeat(4, auto) 1fr;
   gap: 12px;
   min-height: 0;
   padding: 16px 20px 20px;
+  overflow: auto;
+  container-type: inline-size;
+}
+.page.screener > :is(.screener-head, .screener-cards, .screener-groups, .screener-bar),
+.screener-meta {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100cqi;
+}
+/* Over what follows, for the menus that open out of them */
+.page.screener > .screener-bar {
+  z-index: 3;
+}
+.page.screener .screener-meta {
+  z-index: 2;
 }
 .screener-head,
 .screener-bar,
@@ -4705,19 +4725,8 @@ button.coin-chip:hover {
 }
 .screener-body {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 8px;
-  min-height: 0;
-}
-/* A touch screen is short beside a desktop's: the cards and chips would
-   leave the table no height. It keeps most of a screen's, and the page
-   scrolls down to it. */
-@media (pointer: coarse) {
-  .screener-body {
-    flex: none;
-    min-height: 82vh;
-  }
 }
 .screener-meta {
   font-size: 12.5px;
@@ -4726,13 +4735,12 @@ button.coin-chip:hover {
   display: grid;
   flex: 1;
   place-items: center;
+  min-height: 160px;
 }
-.screener-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+/* No scrolling of its own, so the headings stick to the page's top */
+.screener-rows {
   border: 1px solid var(--pd-border);
-  border-radius: 6px;
+  border-radius: 0 0 6px 6px;
 }
 .screener-table {
   width: 100%;
@@ -4741,7 +4749,8 @@ button.coin-chip:hover {
 }
 .screener-table th {
   position: sticky;
-  top: 0;
+  /* The page's own top padding, which sticking would stop short of */
+  top: -16px;
   z-index: 1;
   padding: 0;
   color: var(--pd-pewter);

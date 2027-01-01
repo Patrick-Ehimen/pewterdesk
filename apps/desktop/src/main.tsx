@@ -25,7 +25,7 @@ import "./styles/float.css";
 import "./styles/wallet.css";
 import "./styles/onboarding.css";
 import "./styles/tour.css";
-import { loadLocale } from "@pewterdesk/ui";
+import { installDateMenus, installSelectMenus, loadLocale } from "@pewterdesk/ui";
 import { App } from "./App";
 import { appClient } from "./api/appClient";
 import { ChartWindow } from "./chart/ChartWindow";
@@ -43,6 +43,10 @@ import { TrayPanel } from "./tray/TrayPanel";
 
 // Room for what must be saved: the caches make way when storage is near full.
 trimStorage();
+
+// Any native dropdown or date field opens the app's own list, in every window.
+installSelectMenus();
+installDateMenus();
 
 const el = document.getElementById("root");
 if (!el) throw new Error("#root element missing from index.html");

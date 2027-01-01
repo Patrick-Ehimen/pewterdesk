@@ -24,6 +24,8 @@ import {
   flowToolsOn,
   fundingSeries,
   IconButton,
+  isNewFeature,
+  NewTag,
   OpenAlgoChart,
   type ReplayProgress,
   Tabs,
@@ -69,6 +71,13 @@ import { ViewSettings } from "./ViewSettings";
 const NO_POSITIONS: readonly Position[] = [];
 const MARKETS_TABS = ["chart", "overview", "depth", "screener", "watchlist"] as const;
 type MarketsTab = (typeof MARKETS_TABS)[number];
+const TAB_LABEL = {
+  chart: "tab.chart",
+  overview: "tab.overview",
+  depth: "tab.depth",
+  screener: "tab.screener",
+  watchlist: "tab.watchlist",
+} as const satisfies Record<MarketsTab, string>;
 
 /** Which chart the Charts tab shows: the price chart, or the funding history. */
 type ChartKind = "standard" | "funding";
@@ -308,8 +317,13 @@ export function MarketsPanel({
   );
 
   // Filling the workspace, the price chart takes all of it: the tab rows
-  // (and the panel's title) give way, their buttons going to its toolbar.
-  const filling = expanded === "full" && tab === "chart" && chartKind === "standard";
+  // (and the panel's title) give way, the tabs and their buttons going to
+  // its toolbar. A halted market has no chart, so no toolbar to hold them.
+  const filling = expanded === "full" && standardChart && market !== undefined && !halted;
+  // The full view leaves the overview out, unless that's what it opened on.
+  const tabs = MARKETS_TABS.filter(
+    (id) => id !== "overview" || expanded !== "full" || tab === "overview",
+  ).map((id) => ({ id, label: t(TAB_LABEL[id]) }));
   // On a touch screen the chart keeps its height: the Standard / Funding
   // row folds into one button among the tools.
   const [compact] = useState(touchFirst);
@@ -356,20 +370,7 @@ export function MarketsPanel({
 
   return (
     <>
-      {!filling && (
-        <Tabs
-          tabs={[
-            { id: "chart", label: t("tab.chart") },
-            { id: "overview", label: t("tab.overview") },
-            { id: "depth", label: t("tab.depth") },
-            { id: "screener", label: t("tab.screener") },
-            { id: "watchlist", label: t("tab.watchlist") },
-          ]}
-          active={tab}
-          onChange={setTab}
-          aside={panelTools}
-        />
-      )}
+      {!filling && <Tabs tabs={tabs} active={tab} onChange={setTab} aside={panelTools} />}
       {tab === "chart" ? (
         // The quick trade bar is kept inside this (see App).
         <div className="app-fill" data-quick-trade-area data-chart-fill={filling || undefined}>
@@ -458,6 +459,14 @@ export function MarketsPanel({
                       ((price, last, note) => onDrawingAlert(shown, price, last, note))
                     }
                     onMoveExit={views.chart.levels ? moveExit : undefined}
+                    lead={
+                      filling && (
+                        <>
+                          <Tabs variant="inline" tabs={tabs} active={tab} onChange={setTab} />
+                          {isNewFeature("markets.fullTabs") && <NewTag />}
+                        </>
+                      )
+                    }
                     tools={filling ? panelTools : undefined}
                     drawn={drawn}
                     loading={

@@ -116,7 +116,9 @@ import {
 } from "../../lib/tradeMarks";
 import { touchFirst } from "../../lib/viewport";
 import type { ProfileRow } from "../../lib/volumeProfile";
+import { installDateMenus } from "../common/dateMenus";
 import { NewTag } from "../common/NewTag";
+import { installSelectMenus } from "../common/selectMenus";
 import { ChartColors } from "./ChartColors";
 import { ChartCurrency } from "./ChartCurrency";
 import { GoToDate, type LastCandles } from "./ChartGoTo";
@@ -152,6 +154,7 @@ import {
   setDeltaColors,
 } from "./CvdStudy";
 import { attachDragDraw } from "./chartDragDraw";
+import { onFontsLoaded, registerChartFonts } from "./chartFonts";
 import { attachChartShortcuts, registerToolShortcuts } from "./chartShortcuts";
 import { type Tokens, tokens, withAlpha } from "./chartTheme";
 import type { FlowAlertsControl } from "./FlowAlertsView";
@@ -199,6 +202,8 @@ import {
 
 /** The layout, drawings and indicators are kept under this name, on this machine. */
 const STORAGE_NAME = "pewterdesk";
+/** The library's `InvalidationLevel.Light`: everything painted again, the scales as they are. */
+const REPAINT = 2;
 /** Set once the first chart has been given its volume pane, so removing it sticks. */
 const SEEDED_KEY = "pd.chart.volumeSeeded";
 /** The library's own colour for volume bars, before they follow the candles. */
@@ -598,6 +603,7 @@ function Toolbar({
   onScreenshot,
   onShare,
   compact,
+  lead,
   tools,
   drawn,
   shown,
@@ -621,6 +627,7 @@ function Toolbar({
   /** Shares the chart's picture by link; no button without it. */
   onShare?: () => void;
   compact?: boolean;
+  lead?: ReactNode;
   tools?: ReactNode;
   drawn?: DrawnChartsNav;
   /** The chart on screen, as its drawings are kept: venue and symbol. */
@@ -668,6 +675,12 @@ function Toolbar({
       aria-label={tr("chart.toolbar")}
       data-compact={compact || undefined}
     >
+      {lead && (
+        <>
+          {lead}
+          <span className="pd-chart-divider" aria-hidden />
+        </>
+      )}
       <IntervalPicker
         interval={interval}
         onInterval={onInterval}
@@ -1359,6 +1372,8 @@ interface OpenAlgoChartProps {
   onLayout?: (layout: string) => void;
   /** The charts this one shares its crosshair and dates with. */
   link?: ChartLink;
+  /** Shown at the start of the toolbar, before the intervals. */
+  lead?: ReactNode;
   /** More buttons at the end of the toolbar. */
   tools?: ReactNode;
   /** Lists every chart with drawings, on any venue, and opens one; no button without it. */
@@ -1477,6 +1492,7 @@ export function OpenAlgoChart({
   layout,
   onLayout,
   link,
+  lead,
   tools,
   drawn,
   loading,
@@ -1605,6 +1621,9 @@ export function OpenAlgoChart({
     registerMonthIntervals();
     registerProfileChartTypes();
     registerFootprintType();
+    registerChartFonts();
+    installSelectMenus();
+    installDateMenus();
     registerLineText();
     registerRangeProfile();
     registerPriceActionTools();
@@ -1877,10 +1896,15 @@ export function OpenAlgoChart({
       attributes: true,
       attributeFilter: ["data-theme", "data-market"],
     });
+    // Words in a typeface still on its way are painted again once it's here.
+    const offFonts = onFontsLoaded(() =>
+      made.chart.invalidate((mask) => mask.invalidateGlobal(REPAINT)),
+    );
     const drawn = lines.current;
     const drawnProfiles = profiles.current;
     return () => {
       observer.disconnect();
+      offFonts();
       clearTimeout(saving);
       clearTimeout(loadingLate);
       host.removeEventListener("pointerdown", unpin, true);
@@ -2464,6 +2488,7 @@ export function OpenAlgoChart({
         onScreenshot={onScreenshot}
         onShare={onShare && (() => setSharing(true))}
         compact={compact}
+        lead={lead}
         tools={tools}
         drawn={drawn}
         shown={{ venue, symbol: chartSymbol(market.id, currency) }}

@@ -41,6 +41,103 @@ export function pickDay(from: Day, to: Day, day: Day): { from: Day; to: Day } {
   return day < from ? { from: day, to: from } : { from, to: day };
 }
 
+interface MonthCalendarProps {
+  /** Any moment in the month on screen. */
+  view: Date;
+  onView: (view: Date) => void;
+  min?: Day;
+  max?: Day;
+  /** The day picked, or a range's start; and where it runs to, picked or under the pointer. */
+  from: Day;
+  end?: Day;
+  to?: Day;
+  onHover?: (day: Day | undefined) => void;
+  onPick: (day: Day) => void;
+}
+
+/** A month of days to pick from, with the months either side a step away. */
+export function MonthCalendar({
+  view,
+  onView,
+  min,
+  max,
+  from,
+  end = "",
+  to = "",
+  onHover,
+  onPick,
+}: MonthCalendarProps) {
+  const year = view.getFullYear();
+  const month = view.getMonth();
+  const step = (by: number) => onView(new Date(year, month + by, 1));
+  const firstOf = toDay(new Date(year, month, 1));
+  const lastOf = toDay(new Date(year, month + 1, 0));
+  const canBack = !min || min < firstOf;
+  const canOn = !max || max > lastOf;
+  // Monday to Sunday, in the interface language (2024-01-01 was a Monday).
+  const weekdays = Array.from({ length: 7 }, (_, i) =>
+    dateFormat({ weekday: "narrow" }).format(new Date(2024, 0, 1 + i)),
+  );
+  return (
+    <>
+      <div className="pd-dates-head">
+        <button
+          type="button"
+          className="pd-dates-step"
+          aria-label={t("dates.prevMonth")}
+          disabled={!canBack}
+          onClick={() => step(-1)}
+        >
+          <LuChevronLeft size={15} aria-hidden />
+        </button>
+        <strong aria-live="polite">
+          {dateFormat({ month: "long", year: "numeric" }).format(view)}
+        </strong>
+        <button
+          type="button"
+          className="pd-dates-step"
+          aria-label={t("dates.nextMonth")}
+          disabled={!canOn}
+          onClick={() => step(1)}
+        >
+          <LuChevronRight size={15} aria-hidden />
+        </button>
+      </div>
+      <div className="pd-dates-grid" onPointerLeave={() => onHover?.(undefined)}>
+        {weekdays.map((w, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: narrow names repeat (S, T)
+          <span key={i} className="pd-dates-weekday" aria-hidden>
+            {w}
+          </span>
+        ))}
+        {monthGrid(year, month).map((day, i) =>
+          day === null ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: blank cells have nothing else
+            <span key={`blank-${i}`} />
+          ) : (
+            <button
+              key={day}
+              type="button"
+              className="pd-dates-day pd-num"
+              disabled={(!!min && day < min) || (!!max && day > max)}
+              aria-pressed={day === from || day === to}
+              aria-label={dateFormat({ dateStyle: "long" }).format(fromDay(day))}
+              data-edge={day === from || day === end || undefined}
+              data-within={(from && end && day > from && day < end) || undefined}
+              data-today={day === toDay(new Date()) || undefined}
+              onPointerEnter={() => onHover?.(day)}
+              onFocus={() => onHover?.(day)}
+              onClick={() => onPick(day)}
+            >
+              {Number(day.slice(8))}
+            </button>
+          ),
+        )}
+      </div>
+    </>
+  );
+}
+
 interface DateRangePickerProps {
   from: Day;
   to: Day;
@@ -94,17 +191,6 @@ export function DateRangePicker({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  const year = view.getFullYear();
-  const month = view.getMonth();
-  const step = (by: number) => setView(new Date(year, month + by, 1));
-  const firstOf = toDay(new Date(year, month, 1));
-  const lastOf = toDay(new Date(year, month + 1, 0));
-  const canBack = !min || min < firstOf;
-  const canOn = !max || max > lastOf;
-  // Monday to Sunday, in the interface language (2024-01-01 was a Monday).
-  const weekdays = Array.from({ length: 7 }, (_, i) =>
-    dateFormat({ weekday: "narrow" }).format(new Date(2024, 0, 1 + i)),
-  );
   // While only the start is picked, the range runs to the day under the pointer.
   const end = to || (from && hover && hover > from ? hover : "");
 
@@ -153,60 +239,17 @@ export function DateRangePicker({
           aria-label={label}
           onKeyDown={onEscape}
         >
-          <div className="pd-dates-head">
-            <button
-              type="button"
-              className="pd-dates-step"
-              aria-label={t("dates.prevMonth")}
-              disabled={!canBack}
-              onClick={() => step(-1)}
-            >
-              <LuChevronLeft size={15} aria-hidden />
-            </button>
-            <strong aria-live="polite">
-              {dateFormat({ month: "long", year: "numeric" }).format(view)}
-            </strong>
-            <button
-              type="button"
-              className="pd-dates-step"
-              aria-label={t("dates.nextMonth")}
-              disabled={!canOn}
-              onClick={() => step(1)}
-            >
-              <LuChevronRight size={15} aria-hidden />
-            </button>
-          </div>
-          <div className="pd-dates-grid" onPointerLeave={() => setHover(undefined)}>
-            {weekdays.map((w, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: narrow names repeat (S, T)
-              <span key={i} className="pd-dates-weekday" aria-hidden>
-                {w}
-              </span>
-            ))}
-            {monthGrid(year, month).map((day, i) =>
-              day === null ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: blank cells have nothing else
-                <span key={`blank-${i}`} />
-              ) : (
-                <button
-                  key={day}
-                  type="button"
-                  className="pd-dates-day pd-num"
-                  disabled={(!!min && day < min) || (!!max && day > max)}
-                  aria-pressed={day === from || day === to}
-                  aria-label={dateFormat({ dateStyle: "long" }).format(fromDay(day))}
-                  data-edge={day === from || day === end || undefined}
-                  data-within={(from && end && day > from && day < end) || undefined}
-                  data-today={day === toDay(new Date()) || undefined}
-                  onPointerEnter={() => setHover(day)}
-                  onFocus={() => setHover(day)}
-                  onClick={() => pick(day)}
-                >
-                  {Number(day.slice(8))}
-                </button>
-              ),
-            )}
-          </div>
+          <MonthCalendar
+            view={view}
+            onView={setView}
+            min={min}
+            max={max}
+            from={from}
+            end={end}
+            to={to}
+            onHover={setHover}
+            onPick={pick}
+          />
           <div className="pd-dates-foot">
             <span className="pd-muted">{from && !to ? t("dates.pickEnd") : ""}</span>
             <button
